@@ -1,0 +1,66 @@
+# Staging only. Auto-deploys and preview environments remain disabled.
+# Do not add a production database or enable academic feature gates here.
+previews:
+  generation: "off"
+
+services:
+  - type: web
+    name: naba-academy-staging-api
+    runtime: node
+    branch: staging/render-preparation
+    rootDir: backend
+    region: frankfurt
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: NODE_ENV
+        value: staging
+      - key: API_PREFIX
+        value: api/v1
+      - key: CORS_ORIGINS
+        value: https://naba-academy-staging-web.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_SSL_REJECT_UNAUTHORIZED
+        value: "true"
+      - key: DATABASE_POOL_MAX
+        value: "10"
+      - key: DATABASE_CONNECT_TIMEOUT_MS
+        value: "10000"
+      - key: FRONTEND_BASE_URL
+        value: https://naba-academy-staging-web.onrender.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
+      - key: ACADEMIC_CATALOG_READS_ENABLED
+        value: "false"
+      - key: ACADEMIC_OPERATIONS_ENABLED
+        value: "false"
+      - key: ASSESSMENTS_ENABLED
+        value: "false"
+      - key: ACADEMIC_WORKFLOWS_ENABLED
+        value: "false"
+      - key: COMPLETE_ACADEMIC_ENABLED
+        value: "false"
+
+  - type: web
+    runtime: static
+    name: naba-academy-staging-web
+    branch: staging/render-preparation
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: "off"
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://naba-academy-staging-api.onrender.com/api/v1
+      - key: VITE_ACADEMIC_CATALOG_READS_ENABLED
+        value: "false"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

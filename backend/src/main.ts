@@ -5,10 +5,12 @@ import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { createCorsOriginValidator } from './config/cors.config';
 import { formatValidationErrors, ValidationException } from './common/pipes/validation-formatter';
+import { WsAdapter } from '@nestjs/platform-ws';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
+  app.useWebSocketAdapter(new WsAdapter(app));
 
   // Enable NestJS graceful shutdown hooks for clean termination
   app.enableShutdownHooks();

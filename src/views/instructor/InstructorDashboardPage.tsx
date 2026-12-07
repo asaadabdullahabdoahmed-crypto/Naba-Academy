@@ -19,10 +19,10 @@ export const InstructorDashboardPage: React.FC<InstructorDashboardPageProps> = (
   const { isAr, t } = useTranslation();
   const { user } = useAuth();
   const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
-    || t('instructor.instructorPortalStatus.profileFallback');
+    || t('views.instructor.instructorPortalStatus.profileFallback');
 
   const pendingWorkflows = [
-    { label: t('instructor.instructorPortalStatus.assignedCourses'), icon: BookOpen },
+    { label: t('views.instructor.instructorPortalStatus.assignedCourses'), icon: BookOpen },
     { label: isAr ? 'قوائم الطلاب والشُعب' : 'Student & Section Rosters', icon: GraduationCap },
     { label: isAr ? 'التكليفات ورصد الدرجات' : 'Assignments & Grading', icon: ClipboardCheck },
   ];
@@ -42,14 +42,14 @@ export const InstructorDashboardPage: React.FC<InstructorDashboardPageProps> = (
           className="inline-flex items-center gap-2 rounded-lg bg-[#082B50] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#061E38]"
         >
           <UserRound size={15} />
-          {t('instructor.instructorPortalStatus.profile')}
+          {t('views.instructor.instructorPortalStatus.profile')}
         </Link>
       }
     >
       <div className="space-y-6">
         <section className="rounded-2xl bg-[#082B50] p-6 text-white shadow-xs sm:p-8">
-          <p className="text-sm text-white/75">{t('instructor.instructorPortalStatus.identityDescription')}</p>
-          <h2 className="mt-2 text-2xl font-bold">{t('instructor.instructorPortalStatus.welcome', { name: displayName })}</h2>
+          <p className="text-sm text-white/75">{t('views.instructor.instructorPortalStatus.identityDescription')}</p>
+          <h2 className="mt-2 text-2xl font-bold">{t('views.instructor.instructorPortalStatus.welcome', { name: displayName })}</h2>
           <p className="mt-2 break-all text-sm text-white/80">{user?.email || '—'}</p>
           <Link
             to={`/${locale}/instructor/profile`}
@@ -67,10 +67,10 @@ export const InstructorDashboardPage: React.FC<InstructorDashboardPageProps> = (
             </span>
             <div>
               <h3 className="text-sm font-bold text-[#102033]">
-                {t('instructor.instructorPortalStatus.unavailableLabel')}
+                {t('views.instructor.instructorPortalStatus.unavailableLabel')}
               </h3>
               <p className="mt-1 text-sm leading-6 text-[#607086]">
-                {t('instructor.instructorPortalStatus.academicApprovalBlocker')}
+                {t('views.instructor.instructorPortalStatus.academicApprovalBlocker')}
               </p>
             </div>
           </div>
@@ -94,7 +94,7 @@ export const InstructorDashboardPage: React.FC<InstructorDashboardPageProps> = (
                 <Icon size={20} className="text-[#082B50]" />
                 <h4 className="mt-3 text-sm font-bold text-[#102033]">{label}</h4>
                 <p className="mt-2 text-xs leading-5 text-[#607086]">
-                  {t('instructor.instructorPortalStatus.unavailableLabel')}
+                  {t('views.instructor.instructorPortalStatus.unavailableLabel')}
                 </p>
               </article>
             ))}

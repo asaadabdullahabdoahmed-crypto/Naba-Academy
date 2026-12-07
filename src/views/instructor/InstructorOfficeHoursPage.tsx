@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Plus } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../components/ui/toast';
+import { createCalendarEvent, getCalendarFeed } from '../../services/remainingAcademicClient';
 
 interface InstructorOfficeHoursPageProps {
   locale: Locale;
@@ -10,9 +13,45 @@ interface InstructorOfficeHoursPageProps {
 
 export const InstructorOfficeHoursPage: React.FC<InstructorOfficeHoursPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [appointments, setAppointments] = useState<Array<{id:string;title:string;description:string|null;startsAt:string;endsAt:string}>>([]);
+  const [startsAt, setStartsAt] = useState('');
+  const [endsAt, setEndsAt] = useState('');
+  const [title, setTitle] = useState(isAr ? 'ساعات مكتبية' : 'Office hours');
+  const [saving, setSaving] = useState(false);
 
-  // Honest data-driven container: empty until real appointments exist
-  const appointments: any[] = [];
+  useEffect(() => {
+    getCalendarFeed()
+      .then(setAppointments)
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل المواعيد.' : 'Unable to load appointments.')));
+  }, [isAr, toast]);
+
+  const createSlot = async () => {
+    if (!startsAt || !endsAt || !user?.departmentId) {
+      toast.error(isAr ? 'يتطلب ذلك قسماً مصرحاً به وتواريخ بداية ونهاية.' : 'A department scope and valid start/end dates are required.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await createCalendarEvent({
+        title,
+        description: isAr ? 'موعد إرشاد أكاديمي افتراضي' : 'Virtual academic advising appointment',
+        startsAt: new Date(startsAt).toISOString(),
+        endsAt: new Date(endsAt).toISOString(),
+        scopeType: 'department',
+        scopeId: user.departmentId,
+      });
+      toast.success(isAr ? 'تمت إضافة الفترة الإرشادية.' : 'Office-hours slot added.');
+      setStartsAt('');
+      setEndsAt('');
+      setAppointments(await getCalendarFeed());
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إنشاء الفترة.' : 'Unable to create the slot.'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <PortalPage
@@ -28,21 +67,32 @@ export const InstructorOfficeHoursPage: React.FC<InstructorOfficeHoursPageProps>
       ]}
       locale={locale}
       actions={
-        <button
-          type="button"
-          disabled
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50]/40 text-white/50 rounded-lg text-xs font-semibold cursor-not-allowed border border-[#DCE3EB]"
-          title={isAr ? 'تخصيص الفترات متاح بعد اعتماد الجدول الأسبوعي' : 'Advising slot setup available once weekly schedule is approved'}
-        >
-          <Plus size={14} className="text-[#D6A53A]/60" />
-          <span>{isAr ? 'إضافة فترة إرشادية' : 'Add Advising Slot'}</span>
-        </button>
+        <span className="text-[11px] text-[#607086]">{isAr ? 'فترات مرتبطة بالتقويم الأكاديمي' : 'Department-scoped calendar slots'}</span>
       }
     >
       <div className="space-y-4">
+        <div className="grid gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:grid-cols-4">
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs"
+            aria-label={isAr ? 'عنوان الفترة' : 'Slot title'}
+          />
+          <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" aria-label={isAr ? 'بداية الفترة' : 'Slot start'} />
+          <input type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" aria-label={isAr ? 'نهاية الفترة' : 'Slot end'} />
+          <button type="button" onClick={createSlot} disabled={saving} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+            <Plus size={14} />
+            {saving ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'إضافة فترة إرشادية' : 'Add Advising Slot')}
+          </button>
+        </div>
         {appointments.length > 0 ? (
-          <div className="space-y-3">
-            {/* Populated when real appointments exist */}
+          <div className="grid gap-3">
+            {appointments.map((appointment) => (
+              <div key={appointment.id} className="rounded-2xl border border-[#DCE3EB] bg-white p-4">
+                <div className="text-sm font-bold text-[#102033]">{appointment.title}</div>
+                <div className="mt-1 text-xs text-[#607086]">{new Date(appointment.startsAt).toLocaleString()} — {new Date(appointment.endsAt).toLocaleString()}</div>
+              </div>
+            ))}
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-12 text-center shadow-xs">

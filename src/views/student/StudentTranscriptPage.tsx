@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Printer, Download, ShieldCheck, FileText, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
 import { NabaLogo } from '../../components/common/NabaLogo';
+import { getGpa } from '../../services/remainingAcademicClient';
+import { requestAcademicDocument } from '../../services/completeAcademicClient';
 
 interface StudentTranscriptPageProps {
   locale: Locale;
@@ -13,22 +15,29 @@ interface StudentTranscriptPageProps {
 export const StudentTranscriptPage: React.FC<StudentTranscriptPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
   const { toast } = useToast();
+  const [gpa, setGpa] = useState<number | null>(null);
+  const [scale, setScale] = useState<number | null>(null);
+  useEffect(() => {
+    getGpa()
+      .then((value) => {
+        setGpa(value.gpa);
+        setScale(value.scale ?? null);
+      })
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل المعدل التراكمي.' : 'Unable to load GPA.')));
+  }, [isAr, toast]);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const handlePrint = () => {
-    toast.info(
-      isAr
-        ? 'جاري تجهيز مستند السجل الأكاديمي الرسمي للطباعة'
-        : 'Preparing official academic transcript document for print'
-    );
+    window.print();
   };
 
-  const handleDownloadPdf = () => {
-    toast.info(
-      isAr
-        ? 'تصدير نسخة السجل الأكاديمي يتطلب ربط نظام شؤون الطلاب'
-        : 'Transcript export requires connection to student records backend service'
-    );
+  const handleDownloadPdf = async () => {
+    try {
+      const result = await requestAcademicDocument('transcript');
+      toast.success(isAr ? `تم تسجيل طلب السجل ${result.verificationCode}` : `Transcript request registered ${result.verificationCode}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تقديم طلب السجل.' : 'Unable to request transcript.'));
+    }
   };
 
   return (
@@ -88,7 +97,7 @@ export const StudentTranscriptPage: React.FC<StudentTranscriptPageProps> = ({ lo
           <div className="flex items-center gap-6 text-xs text-[#607086] border-t md:border-t-0 md:border-s border-[#DCE3EB] pt-4 md:pt-0 md:ps-6">
             <div>
               <span className="block text-[11px] text-[#607086]">{isAr ? 'المعدل التراكمي العام:' : 'Cumulative GPA:'}</span>
-              <span className="text-base font-black text-[#082B50] font-mono">—</span>
+              <span className="text-base font-black text-[#082B50] font-mono">{gpa ?? '—'}{scale ? ` / ${scale}` : ''}</span>
             </div>
             <div>
               <span className="block text-[11px] text-[#607086]">{isAr ? 'الساعات المعتمدة:' : 'Earned Credits:'}</span>

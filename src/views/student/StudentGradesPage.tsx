@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, FileText, CheckCircle2, ChevronRight, ChevronLeft, ArrowRight, ArrowLeft, Clock, ShieldCheck } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { listPublishedExaminationResults, PublishedExaminationResult } from '../../services/assessmentClient';
+import { useToast } from '../../components/ui/toast';
+import { getGpa } from '../../services/remainingAcademicClient';
 
 interface StudentGradesPageProps {
   locale: Locale;
@@ -10,7 +13,22 @@ interface StudentGradesPageProps {
 
 export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
+  const [results, setResults] = useState<PublishedExaminationResult[]>([]);
+  const [gpa, setGpa] = useState<number | null>(null);
+  const [scale, setScale] = useState<number | null>(null);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
+  useEffect(() => {
+    listPublishedExaminationResults()
+      .then(setResults)
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الدرجات المنشورة.' : 'Unable to load published grades.')));
+    getGpa()
+      .then((value) => {
+        setGpa(value.gpa);
+        setScale(value.scale ?? null);
+      })
+      .catch(() => undefined);
+  }, [isAr, toast]);
 
   return (
     <PortalPage
@@ -42,9 +60,7 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
             <span className="text-xs text-[#607086] font-medium block">
               {isAr ? 'المعدل الفصلي الحالي' : 'Current Term GPA'}
             </span>
-            <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">
-              —
-            </div>
+            <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">—</div>
             <span className="text-[11px] text-[#607086] mt-1 block">
               {isAr ? 'بانتظار رصد درجات الفصل' : 'Awaiting term grade finalization'}
             </span>
@@ -54,9 +70,7 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
             <span className="text-xs text-[#607086] font-medium block">
               {isAr ? 'المعدل التراكمي العام' : 'Cumulative GPA'}
             </span>
-            <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">
-              —
-            </div>
+            <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">{gpa ?? '—'}{scale ? ` / ${scale}` : ''}</div>
             <span className="text-[11px] text-[#607086] mt-1 block">
               {isAr ? 'حسب السجل الأكاديمي' : 'Per academic record'}
             </span>
@@ -75,7 +89,23 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
           </div>
         </div>
 
-        {/* Course Grades Breakdown Factual Empty State */}
+        {/* Published examination grades returned only by the academic backend */}
+        {results.length > 0 ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {results.map((result) => (
+              <div key={result.attemptId} className="rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs">
+                <div className="text-sm font-bold text-[#102033]">{isAr ? result.titleAr : result.titleEn}</div>
+                <div className="mt-3 flex items-end justify-between">
+                  <span className="text-xs text-[#607086]">{isAr ? 'الدرجة النهائية' : 'Final score'}</span>
+                  <span className="text-2xl font-black text-[#082B50] font-mono">{result.score ?? '—'} / {result.totalMarks}</span>
+                </div>
+                <div className="mt-2 text-[10px] text-[#607086]">
+                  {result.publishedAt ? new Date(result.publishedAt).toLocaleString() : (isAr ? 'تم الاعتماد والنشر' : 'Approved and published')}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
           <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
             <Award size={28} className="text-[#082B50]" />
@@ -109,6 +139,7 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
             </Link>
           </div>
         </div>
+        )}
       </div>
     </PortalPage>
   );

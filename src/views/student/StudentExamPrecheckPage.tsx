@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   Camera,
@@ -28,13 +28,24 @@ export const StudentExamPrecheckPage: React.FC<StudentExamPrecheckPageProps> = (
   const { isAr } = useTranslation();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
-  const [cameraOk, setCameraOk] = useState(true);
-  const [micOk, setMicOk] = useState(true);
-  const [netOk, setNetOk] = useState(true);
-  const [idOk, setIdOk] = useState(true);
+  const [cameraOk, setCameraOk] = useState(false);
+  const [micOk, setMicOk] = useState(false);
+  const [netOk, setNetOk] = useState(typeof navigator !== 'undefined' ? navigator.onLine : false);
   const [agreed, setAgreed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
-  const allPassed = cameraOk && micOk && netOk && idOk && agreed;
+  useEffect(() => () => {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  useEffect(() => {
+    if (!cameraOk || !videoRef.current || !streamRef.current) return;
+    videoRef.current.srcObject = streamRef.current;
+    void videoRef.current.play().catch(() => undefined);
+  }, [cameraOk]);
+
+  const allPassed = cameraOk && micOk && netOk && agreed;
 
   const handleStartExam = () => {
     if (!allPassed) {
@@ -46,6 +57,32 @@ export const StudentExamPrecheckPage: React.FC<StudentExamPrecheckPageProps> = (
       return;
     }
     navigate(`/${locale}/student/exams/${examId || 'active'}/attempt`);
+  };
+
+  const retestHardware = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast.error(isAr ? 'المتصفح لا يدعم اختبار الكاميرا والميكروفون.' : 'This browser does not support camera and microphone checks.');
+      setCameraOk(false);
+      setMicOk(false);
+      return;
+    }
+    try {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => undefined);
+      }
+      setCameraOk(stream.getVideoTracks().some((track) => track.readyState === 'live'));
+      setMicOk(stream.getAudioTracks().some((track) => track.readyState === 'live'));
+      setNetOk(navigator.onLine);
+      toast.success(isAr ? 'تم التحقق من الأجهزة المتاحة فقط.' : 'Available hardware was verified only.');
+    } catch {
+      setCameraOk(false);
+      setMicOk(false);
+      toast.error(isAr ? 'تعذر الوصول إلى الكاميرا والميكروفون؛ وافق على إذن الأجهزة وأعد المحاولة.' : 'Camera or microphone access failed. Grant device permission and retry.');
+    }
   };
 
   return (
@@ -138,11 +175,7 @@ export const StudentExamPrecheckPage: React.FC<StudentExamPrecheckPageProps> = (
 
             <div className="flex items-center gap-3">
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                  idOk
-                    ? 'bg-[#EFF3F8] text-[#082B50] border-[#DCE3EB]'
-                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                }`}
+                className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border bg-amber-50 text-amber-700 border-amber-200"
               >
                 <ShieldCheck size={20} />
               </div>
@@ -175,23 +208,26 @@ export const StudentExamPrecheckPage: React.FC<StudentExamPrecheckPageProps> = (
             </div>
 
             <div className="bg-[#061E38] rounded-xl aspect-4/3 flex flex-col items-center justify-center relative overflow-hidden text-center p-4">
-              <div className="w-16 h-16 rounded-full border-2 border-dashed border-[#D6A53A]/50 flex items-center justify-center mb-2">
-                <Camera size={24} className="text-[#D6A53A]" />
-              </div>
-              <p className="text-white text-xs font-semibold">
-                {isAr ? 'إطار التحقق من الكاميرا' : 'Proctoring Camera Frame'}
-              </p>
-              <p className="text-white/60 text-[10px] mt-1">
-                {isAr ? 'تأكد من وضوح ملامح الوجه في منتصف الإطار' : 'Ensure face is clearly centered and illuminated'}
-              </p>
+              {cameraOk ? (
+                <video ref={videoRef} autoPlay muted playsInline className="absolute inset-0 h-full w-full object-cover" />
+              ) : (
+                <>
+                  <div className="w-16 h-16 rounded-full border-2 border-dashed border-[#D6A53A]/50 flex items-center justify-center mb-2">
+                    <Camera size={24} className="text-[#D6A53A]" />
+                  </div>
+                  <p className="text-white text-xs font-semibold">
+                    {isAr ? 'إطار التحقق من الكاميرا' : 'Proctoring Camera Frame'}
+                  </p>
+                  <p className="text-white/60 text-[10px] mt-1">
+                    {isAr ? 'تأكد من وضوح ملامح الوجه في منتصف الإطار' : 'Ensure face is clearly centered and illuminated'}
+                  </p>
+                </>
+              )}
             </div>
 
             <button
               type="button"
-              onClick={() => {
-                setCameraOk(true);
-                toast.info(isAr ? 'تم التحقق من جاهزية الكاميرا محليًا' : 'Camera device check completed locally');
-              }}
+              onClick={retestHardware}
               className="w-full py-2 bg-[#F7F9FC] hover:bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg text-xs font-bold text-[#082B50] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <RefreshCw size={12} />
@@ -250,7 +286,7 @@ export const StudentExamPrecheckPage: React.FC<StudentExamPrecheckPageProps> = (
                       {isAr ? 'التحقق من الهوية الأكاديمية' : 'Identity Verification'}
                     </span>
                     <span className="text-[10px] text-[#607086]">
-                      {idOk ? (isAr ? 'تم التحقق من بيانات الحساب' : 'Identity Verified') : (isAr ? 'مطلوب التحقق' : 'Verification Required')}
+                      {isAr ? 'يتطلب مراجعة هوية مخولة خارج الفحص الآلي' : 'Requires authorized human identity review'}
                     </span>
                   </div>
                 </div>

@@ -13,18 +13,18 @@ export const InstructorProfilePage: React.FC<InstructorProfilePageProps> = ({ lo
   const { isAr, t, formatDate } = useTranslation();
   const { user } = useAuth();
   const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
-    || t('instructor.instructorPortalStatus.noProfileName');
+    || t('views.instructor.instructorPortalStatus.noProfileName');
   const roles = user?.roles.map((role) =>
     (isAr ? role.nameAr || role.nameEn : role.nameEn || role.nameAr) || role.code,
   ) ?? [];
 
   return (
     <PortalPage
-      title={t('instructor.instructorPortalStatus.profile')}
-      subtitle={t('instructor.instructorPortalStatus.identityDescription')}
+      title={t('views.instructor.instructorPortalStatus.profile')}
+      subtitle={t('views.instructor.instructorPortalStatus.identityDescription')}
       breadcrumbs={[
         { label: isAr ? 'بوابة عضو هيئة التدريس' : 'Teacher Portal', path: `/${locale}/instructor/dashboard` },
-        { label: t('instructor.instructorPortalStatus.profile') },
+        { label: t('views.instructor.instructorPortalStatus.profile') },
       ]}
       locale={locale}
     >
@@ -53,11 +53,11 @@ export const InstructorProfilePage: React.FC<InstructorProfilePageProps> = ({ lo
             </h3>
             <dl className="space-y-4 text-sm">
               <div>
-                <dt className="text-xs text-[#607086]">{t('instructor.instructorPortalStatus.accountStatus')}</dt>
+                <dt className="text-xs text-[#607086]">{t('views.instructor.instructorPortalStatus.accountStatus')}</dt>
                 <dd className="mt-1 font-semibold text-[#102033]">{user?.accountStatus || '—'}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[#607086]">{t('instructor.instructorPortalStatus.roles')}</dt>
+                <dt className="text-xs text-[#607086]">{t('views.instructor.instructorPortalStatus.roles')}</dt>
                 <dd className="mt-1 flex flex-wrap gap-2">
                   {roles.length ? roles.map((role) => (
                     <span key={role} className="rounded-full bg-[#EFF3F8] px-2.5 py-1 text-xs text-[#082B50]">
@@ -69,15 +69,15 @@ export const InstructorProfilePage: React.FC<InstructorProfilePageProps> = ({ lo
               <div>
                 <dt className="text-xs text-[#607086]">
                   {user?.emailVerifiedAt
-                    ? t('instructor.instructorPortalStatus.verifiedEmail')
-                    : t('instructor.instructorPortalStatus.unverifiedEmail')}
+                    ? t('views.instructor.instructorPortalStatus.verifiedEmail')
+                    : t('views.instructor.instructorPortalStatus.unverifiedEmail')}
                 </dt>
                 <dd className="mt-1 font-semibold text-[#102033]">
                   {user?.emailVerifiedAt ? formatDate(user.emailVerifiedAt) : '—'}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-[#607086]">{t('instructor.instructorPortalStatus.createdAt')}</dt>
+                <dt className="text-xs text-[#607086]">{t('views.instructor.instructorPortalStatus.createdAt')}</dt>
                 <dd className="mt-1 font-semibold text-[#102033]">
                   {user?.createdAt ? formatDate(user.createdAt) : '—'}
                 </dd>
@@ -91,11 +91,11 @@ export const InstructorProfilePage: React.FC<InstructorProfilePageProps> = ({ lo
               {isAr ? 'البيانات الأكاديمية' : 'Academic Details'}
             </h3>
             <p className="text-sm leading-7 text-[#607086]">
-              {t('instructor.instructorPortalStatus.academicDataUnavailable')}
+              {t('views.instructor.instructorPortalStatus.academicDataUnavailable')}
             </p>
             <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#EFF3F8] p-3 text-xs font-semibold text-[#607086]">
               <CalendarDays size={15} />
-              {t('instructor.instructorPortalStatus.unavailableLabel')}
+              {t('views.instructor.instructorPortalStatus.unavailableLabel')}
             </div>
           </div>
         </section>

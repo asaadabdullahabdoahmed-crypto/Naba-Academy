@@ -645,6 +645,9 @@ describe('Auth Endpoints & Secure Cookie Transport (e2e)', () => {
         .send({
           email: 'student@naba.edu.sa',
           password: 'StrongStudentPassword2026!',
+          nationalId: '1234567890',
+          fullNameAr: 'طالب تجريبي',
+          fullNameEn: 'Test Student',
         })
         .expect(202);
 
@@ -659,6 +662,9 @@ describe('Auth Endpoints & Secure Cookie Transport (e2e)', () => {
       expect(mockRegistrationService.register).toHaveBeenCalledWith({
         email: 'student@naba.edu.sa',
         password: 'StrongStudentPassword2026!',
+        nationalId: '1234567890',
+        fullNameAr: 'طالب تجريبي',
+        fullNameEn: 'Test Student',
       });
     });
   });

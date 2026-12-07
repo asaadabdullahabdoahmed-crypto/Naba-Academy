@@ -12,7 +12,9 @@
     "preview": "vite preview",
     "test": "vitest run --config vitest.config.ts",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "db:backup:isolated": "node scripts/isolated-db-backup.mjs",
+    "db:restore:isolated": "node scripts/isolated-db-restore.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

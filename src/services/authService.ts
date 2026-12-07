@@ -16,7 +16,7 @@
  * - DELETE /auth/sessions/:id
  */
 
-import { apiClient, setCsrfToken } from './apiClient';
+import { ApiError, apiClient, setCsrfToken } from './apiClient';
 
 export interface SafeUserRole {
   code: string;
@@ -29,6 +29,7 @@ export interface SafeUserRole {
 export interface SafeUserProfile {
   id: string;
   email: string;
+  departmentId?: string | null;
   nameAr?: string;
   nameEn?: string;
   nationalId?: string;
@@ -144,10 +145,17 @@ export const authService = {
    * Fetch current authenticated user profile using HttpOnly cookie session
    */
   async getMe(): Promise<SafeUserProfile> {
-    const response = await apiClient.get<{ user: SafeUserProfile }>('/auth/me', {
-      cache: 'no-store',
-    });
-    return response.user;
+    try {
+      const response = await apiClient.get<{ user: SafeUserProfile }>('/auth/me', {
+        cache: 'no-store',
+      });
+      return response.user;
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        throw new ApiError('Authentication required', 'AUTHENTICATION_REQUIRED', error.status);
+      }
+      throw error;
+    }
   },
 
   /**

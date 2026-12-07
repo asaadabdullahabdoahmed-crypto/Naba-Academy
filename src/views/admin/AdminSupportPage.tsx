@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Headphones, LifeBuoy, Search, Filter, ShieldCheck, CheckCircle2, AlertCircle } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import type { AdminSupportTicketItem } from '../../types';
+import { getTicketList } from '../../services/remainingAcademicClient';
 
 interface AdminSupportPageProps {
   locale: Locale;
@@ -14,7 +15,21 @@ export const AdminSupportPage: React.FC<AdminSupportPageProps> = ({ locale }) =>
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   // Domain tickets from backend (empty state when not connected)
-  const tickets: AdminSupportTicketItem[] = [];
+  const [tickets, setTickets] = useState<AdminSupportTicketItem[]>([]);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
+
+  useEffect(() => {
+    getTicketList()
+      .then((items) => setTickets(items.map((item) => ({
+        id: item.id,
+        subject: item.subject,
+        user: item.requesterUserId,
+        time: new Date(item.createdAt).toLocaleString(),
+        status: item.status === 'in_progress' ? 'IN_PROGRESS' : item.status === 'resolved' ? 'RESOLVED' : item.status === 'closed' ? 'CLOSED' : 'OPEN',
+        priority: item.priority === 'normal' ? 'MEDIUM' : item.priority.toUpperCase() as 'LOW'|'MEDIUM'|'HIGH'|'URGENT',
+      }))))
+      .catch((error: unknown) => setLoadingError(error instanceof Error ? error.message : 'Unable to load support tickets'));
+  }, []);
 
   const filtered = tickets.filter((t) => {
     const matchSearch =
@@ -41,7 +56,7 @@ export const AdminSupportPage: React.FC<AdminSupportPageProps> = ({ locale }) =>
       actions={
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
           <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
+          <span>{isAr ? 'متصل بواجهة التذاكر' : 'Connected to Helpdesk API'}</span>
         </div>
       }
     >
@@ -77,6 +92,7 @@ export const AdminSupportPage: React.FC<AdminSupportPageProps> = ({ locale }) =>
 
         {/* Content / Empty State */}
         <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
+          {loadingError && <div role="alert" className="p-4 text-xs text-rose-700">{loadingError}</div>}
           {filtered.length === 0 ? (
             <div className="py-20 px-4 text-center">
               <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">

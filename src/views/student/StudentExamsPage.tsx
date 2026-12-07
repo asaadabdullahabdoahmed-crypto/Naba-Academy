@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Clock,
@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { getScheduledExamination, listScheduledExaminations, ScheduledExamination } from '../../services/assessmentClient';
+import { useToast } from '../../components/ui/toast';
 
 interface StudentExamsPageProps {
   locale: Locale;
@@ -21,9 +23,27 @@ interface StudentExamsPageProps {
 export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) => {
   const { examId } = useParams<{ examId?: string }>();
   const { isAr } = useTranslation();
+  const { toast } = useToast();
+  const [exams, setExams] = useState<ScheduledExamination[]>([]);
+  const [selectedExam, setSelectedExam] = useState<ScheduledExamination | null>(null);
+  const [loading, setLoading] = useState(true);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const isDetailView = Boolean(examId);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    const load = examId
+      ? getScheduledExamination(examId).then((exam) => setSelectedExam(exam))
+      : listScheduledExaminations().then((items) => setExams(items));
+    load.catch((error: unknown) => {
+      if (active) toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الاختبارات.' : 'Unable to load examinations.'));
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [examId, isAr, toast]);
 
   return (
     <PortalPage
@@ -91,13 +111,15 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#DCE3EB]">
               <div>
                 <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[#EFF3F8] text-[#082B50] mb-2 inline-block">
-                  {examId}
+                  {selectedExam?.id || examId}
                 </span>
                 <h3 className="text-base md:text-lg font-bold text-[#102033]">
-                  {isAr ? 'الاختبار الأكاديمي' : 'Academic Examination'}
+                  {selectedExam ? (isAr ? selectedExam.titleAr : selectedExam.titleEn) : (isAr ? 'الاختبار الأكاديمي' : 'Academic Examination')}
                 </h3>
                 <p className="text-xs text-[#607086] mt-1">
-                  {isAr ? 'نظام الاختبارات الإلكترونية المراقبة — أكاديمية نبا' : 'NABA Academy Proctored Examination System'}
+                  {selectedExam
+                    ? `${new Date(selectedExam.startsAt).toLocaleString()} — ${new Date(selectedExam.endsAt).toLocaleString()} · ${selectedExam.durationMinutes} ${isAr ? 'دقيقة' : 'minutes'}`
+                    : (isAr ? 'نظام الاختبارات الإلكترونية المراقبة — أكاديمية نبا' : 'NABA Academy Proctored Examination System')}
                 </p>
               </div>
 
@@ -129,7 +151,22 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
             </div>
           </div>
         ) : (
-          /* Main Exams List Empty State */
+          /* Main Exams List */
+          loading ? (
+          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 text-center text-xs text-[#607086]">
+            {isAr ? 'جاري تحميل جدول الاختبارات…' : 'Loading examination schedule…'}
+          </div>
+          ) : exams.length > 0 ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            {exams.map((exam) => (
+              <Link key={exam.id} to={`/${locale}/student/exams/${exam.id}`} className="rounded-2xl border border-[#DCE3EB] bg-white p-5 text-start shadow-xs hover:border-[#082B50]">
+                <div className="text-xs font-bold text-[#082B50]">{isAr ? exam.titleAr : exam.titleEn}</div>
+                <div className="mt-2 text-[11px] text-[#607086]">{new Date(exam.startsAt).toLocaleString()} — {exam.durationMinutes} {isAr ? 'دقيقة' : 'minutes'}</div>
+                <div className="mt-3 text-[10px] font-bold text-[#607086]">{exam.requiresProctoring ? (isAr ? 'مراقبة إلكترونية' : 'Proctored') : (isAr ? 'اختبار عادي' : 'Standard examination')}</div>
+              </Link>
+            ))}
+          </div>
+          ) : (
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
             <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
               <CalendarCheck size={28} className="text-[#082B50]" />
@@ -162,7 +199,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
               </Link>
             </div>
           </div>
-        )}
+        ))}
       </div>
     </PortalPage>
   );

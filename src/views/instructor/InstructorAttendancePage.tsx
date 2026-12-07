@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, Search, Filter, Calendar, Users, Clock, Download, ArrowRight, ArrowLeft } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useToast } from '../../components/ui/toast';
+import { createAttendanceSession, listInstructorAttendance, type InstructorAttendanceSession } from '../../services/academicWorkflowClient';
 
 interface InstructorAttendancePageProps {
   locale: Locale;
@@ -10,11 +12,36 @@ interface InstructorAttendancePageProps {
 
 export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
   const [selectedCourse, setSelectedCourse] = useState('ALL');
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [creating, setCreating] = useState(false);
+  const [attendanceSessions, setAttendanceSessions] = useState<InstructorAttendanceSession[]>([]);
+  useEffect(() => {
+    if (!selectedCourse || selectedCourse === 'ALL') {
+      setAttendanceSessions([]);
+      return;
+    }
+    listInstructorAttendance(selectedCourse)
+      .then(setAttendanceSessions)
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل جلسات الحضور.' : 'Unable to load attendance sessions.')));
+  }, [selectedCourse, isAr, toast, creating]);
 
-  // Honest data-driven container: empty until real sessions exist
-  const attendanceSessions: any[] = [];
+  const handleCreateSession = async () => {
+    if (!selectedCourse || selectedCourse === 'ALL') {
+      toast.error(isAr ? 'اختر معرف الشعبة أولاً.' : 'Select a section first.');
+      return;
+    }
+    setCreating(true);
+    try {
+      await createAttendanceSession(selectedCourse, `${selectedDate}T09:00:00`);
+      toast.success(isAr ? 'تم إنشاء جلسة الحضور.' : 'Attendance session created.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إنشاء جلسة الحضور.' : 'Unable to create attendance session.'));
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <PortalPage
@@ -32,16 +59,12 @@ export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> =
       actions={
         <button
           type="button"
-          disabled={attendanceSessions.length === 0}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 border rounded-lg text-xs font-bold transition-colors shadow-xs ${
-            attendanceSessions.length === 0
-              ? 'bg-[#EFF3F8] border-[#DCE3EB] text-[#607086]/60 cursor-not-allowed'
-              : 'bg-white hover:bg-[#EFF3F8] border-[#DCE3EB] text-[#082B50]'
-          }`}
-          title={attendanceSessions.length === 0 ? (isAr ? 'غير متاح دون سجلات حضور' : 'Unavailable without attendance records') : undefined}
+          onClick={handleCreateSession}
+          disabled={creating}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#082B50] rounded-lg bg-[#082B50] text-white text-xs font-bold transition-colors shadow-xs disabled:opacity-60"
         >
-          <Download size={14} />
-          <span>{isAr ? 'تصدير كشف الحضور' : 'Export Attendance'}</span>
+          <Calendar size={14} />
+          <span>{creating ? (isAr ? 'جاري الإنشاء…' : 'Creating…') : (isAr ? 'إنشاء جلسة حضور' : 'Create Session')}</span>
         </button>
       }
     >
@@ -52,13 +75,14 @@ export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> =
             <label className="block text-[11px] font-semibold text-[#607086] mb-1">
               {isAr ? 'المقرر والشعبة' : 'Course & Section'}
             </label>
-            <select
+            <input
+              aria-label={isAr ? 'معرّف الشعبة للحضور' : 'Attendance section UUID'}
+              type="text"
               value={selectedCourse}
               onChange={(e) => setSelectedCourse(e.target.value)}
+              placeholder={isAr ? 'معرّف الشعبة UUID' : 'Section UUID'}
               className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
-            >
-              <option value="ALL">{isAr ? 'جميع المقررات المكلفة' : 'All Assigned Courses'}</option>
-            </select>
+            />
           </div>
 
           <div>
@@ -66,6 +90,7 @@ export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> =
               {isAr ? 'تاريخ جلسة المحاضرة' : 'Lecture Date'}
             </label>
             <input
+              aria-label={isAr ? 'تاريخ جلسة الحضور' : 'Attendance session date'}
               type="date"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
@@ -77,7 +102,26 @@ export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> =
         {/* Content or Honest Empty State */}
         <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
           {attendanceSessions.length > 0 ? (
-            <div className="overflow-x-auto" />
+            <div className="divide-y divide-[#DCE3EB]">
+              {attendanceSessions.map((session) => (
+                <div key={session.id} className="p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="text-xs font-bold text-[#102033]">{new Date(session.startsAt).toLocaleString()}</div>
+                    <span className="text-[11px] text-[#607086]">{session.closedAt ? (isAr ? 'مغلقة' : 'Closed') : (isAr ? 'نشطة' : 'Active')}</span>
+                  </div>
+                  {session.records.length > 0 && (
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {session.records.map((record) => (
+                        <div key={record.id} className="rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 text-xs">
+                          <span className="font-bold text-[#102033]">{isAr ? record.studentNameAr : record.studentNameEn}</span>
+                          <span className="ms-2 text-[#607086]">{record.status}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           ) : (
             <div className="py-16 px-4 text-center max-w-md mx-auto">
               <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">

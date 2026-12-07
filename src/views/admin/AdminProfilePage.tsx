@@ -13,18 +13,18 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({ locale }) =>
   const { isAr, t, formatDate } = useTranslation();
   const { user } = useAuth();
   const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
-    || t('admin.adminPortalStatus.profileFallback');
+    || t('views.admin.adminPortalStatus.profileFallback');
   const roles = user?.roles.map((role) =>
     (isAr ? role.nameAr || role.nameEn : role.nameEn || role.nameAr) || role.code,
   ) ?? [];
 
   return (
     <PortalPage
-      title={t('admin.adminPortalStatus.profile')}
-      subtitle={t('admin.adminPortalStatus.identityDescription')}
+      title={t('views.admin.adminPortalStatus.profile')}
+      subtitle={t('views.admin.adminPortalStatus.identityDescription')}
       breadcrumbs={[
         { label: isAr ? 'بوابة الإدارة' : 'Administrator Portal', path: `/${locale}/admin/dashboard` },
-        { label: t('admin.adminPortalStatus.profile') },
+        { label: t('views.admin.adminPortalStatus.profile') },
       ]}
       locale={locale}
     >

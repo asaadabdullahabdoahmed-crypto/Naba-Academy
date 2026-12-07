@@ -60,6 +60,7 @@ export const InstructorGradingPage: React.FC<InstructorGradingPageProps> = ({ lo
               {isAr ? 'المقرر الأكاديمي' : 'Course'}
             </label>
             <select
+              aria-label={isAr ? 'المقرر للتقييم' : 'Course for grading'}
               value={selectedCourse}
               onChange={(e) => setSelectedCourse(e.target.value)}
               className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
@@ -73,6 +74,7 @@ export const InstructorGradingPage: React.FC<InstructorGradingPageProps> = ({ lo
               {isAr ? 'نوع التقييم' : 'Assessment Item'}
             </label>
             <select
+              aria-label={isAr ? 'التكليف أو الاختبار' : 'Assessment'}
               value={selectedAssessment}
               onChange={(e) => setSelectedAssessment(e.target.value)}
               className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
@@ -88,6 +90,7 @@ export const InstructorGradingPage: React.FC<InstructorGradingPageProps> = ({ lo
             <div className="relative">
               <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
               <input
+                aria-label={isAr ? 'البحث في الدرجات' : 'Search grades'}
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}

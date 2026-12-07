@@ -1,0 +1,46 @@
+import { IsArray, IsEmail, IsEnum, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+
+export class SubmitAdmissionDto {
+  @IsEmail() email!: string;
+  @IsOptional() @IsString() @MaxLength(20) nationalId?: string;
+  @IsOptional() @IsUUID('4') programId?: string;
+}
+
+export class DecideAdmissionDto {
+  @IsEnum(['accepted','rejected','waitlisted']) status!: 'accepted'|'rejected'|'waitlisted';
+  @IsOptional() @IsString() @MaxLength(5000) notes?: string;
+}
+
+export class PostFinanceDto {
+  @IsUUID('4') studentUserId!: string;
+  @IsEnum(['charge','payment','adjustment','waiver']) entryType!: 'charge'|'payment'|'adjustment'|'waiver';
+  @IsInt() amountMinor!: number;
+  @IsString() @MaxLength(3) currency!: string;
+  @IsString() @MaxLength(500) description!: string;
+  @IsOptional() @IsString() @MaxLength(128) reference?: string;
+}
+
+export class RequestDocumentDto {
+  @IsEnum(['transcript','enrollment_letter','certificate','document']) documentType!: 'transcript'|'enrollment_letter'|'certificate'|'document';
+}
+
+export class SendMessageDto {
+  @IsUUID('4') recipientUserId!: string;
+  @IsString() @MaxLength(255) subject!: string;
+  @IsString() @MaxLength(5000) body!: string;
+}
+
+export class OpenSurveyDto {
+  @IsString() @MaxLength(255) titleAr!: string;
+  @IsString() @MaxLength(255) titleEn!: string;
+  @IsString() @MaxLength(32) surveyType!: string;
+  @IsOptional() @IsString() closesAt?: string;
+}
+
+export class SurveyResponseDto {
+  @IsObject() answers!: Record<string, unknown>;
+}
+
+export class SubmitClearanceDto {
+  @IsObject() requirements!: Record<string, unknown>;
+}

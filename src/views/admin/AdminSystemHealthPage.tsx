@@ -44,10 +44,10 @@ const AssessmentUnavailable: React.FC = () => {
     <section className="mx-auto max-w-3xl rounded-2xl border border-[#DCE3EB] bg-white p-8 text-center shadow-xs">
       <CircleAlert size={28} className="mx-auto text-[#082B50]" />
       <h2 className="mt-4 text-base font-bold text-[#102033]">
-        {t('admin.adminPortalStatus.assessmentUnavailable')}
+        {t('views.admin.adminPortalStatus.assessmentUnavailable')}
       </h2>
       <p className="mt-3 text-sm leading-6 text-[#607086]">
-        {t('admin.adminPortalStatus.academicApprovalBlocker')}
+        {t('views.admin.adminPortalStatus.academicApprovalBlocker')}
       </p>
     </section>
   );
@@ -59,10 +59,10 @@ const LiveSystemHealth: React.FC = () => {
 
   const dependencies = healthState.status === 'loaded'
     ? [
-        { key: 'api', label: t('admin.adminPortalStatus.apiService'), status: healthState.health.status === 'ok' ? 'up' : 'degraded', icon: Server },
-        { key: 'database', label: t('admin.adminPortalStatus.database'), status: healthState.health.dependencies.database, icon: Database },
-        { key: 'redis', label: t('admin.adminPortalStatus.redis'), status: healthState.health.dependencies.redis, icon: Activity },
-        { key: 'storage', label: t('admin.adminPortalStatus.storage'), status: healthState.health.dependencies.storage, icon: HardDrive },
+        { key: 'api', label: t('views.admin.adminPortalStatus.apiService'), status: healthState.health.status === 'ok' ? 'up' : 'degraded', icon: Server },
+        { key: 'database', label: t('views.admin.adminPortalStatus.database'), status: healthState.health.dependencies.database, icon: Database },
+        { key: 'redis', label: t('views.admin.adminPortalStatus.redis'), status: healthState.health.dependencies.redis, icon: Activity },
+        { key: 'storage', label: t('views.admin.adminPortalStatus.storage'), status: healthState.health.dependencies.storage, icon: HardDrive },
       ]
     : [];
 
@@ -70,13 +70,13 @@ const LiveSystemHealth: React.FC = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs">
         <div>
-          <h2 className="text-sm font-bold text-[#102033]">{t('admin.adminPortalStatus.systemHealth')}</h2>
+          <h2 className="text-sm font-bold text-[#102033]">{t('views.admin.adminPortalStatus.systemHealth')}</h2>
           <p className="mt-1 text-xs text-[#607086]">
             {healthState.status === 'loaded'
-              ? t('admin.adminPortalStatus.healthLoadedAt', { date: formatDate(healthState.health.timestamp) })
+              ? t('views.admin.adminPortalStatus.healthLoadedAt', { date: formatDate(healthState.health.timestamp) })
               : healthState.status === 'loading'
                 ? t('common.loading')
-                : t('admin.adminPortalStatus.loadHealthError', { message: healthState.message })}
+                : t('views.admin.adminPortalStatus.loadHealthError', { message: healthState.message })}
           </p>
         </div>
         <button
@@ -86,7 +86,7 @@ const LiveSystemHealth: React.FC = () => {
           className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs font-semibold text-[#082B50] hover:bg-[#EFF3F8] disabled:cursor-wait disabled:opacity-50"
         >
           <RefreshCw size={14} />
-          {t('admin.adminPortalStatus.retryHealth')}
+          {t('views.admin.adminPortalStatus.retryHealth')}
         </button>
       </div>
 
@@ -100,19 +100,19 @@ const LiveSystemHealth: React.FC = () => {
             <p className="flex items-center gap-2 text-sm font-bold text-[#102033]">
               {healthState.health.status === 'ok' ? <CheckCircle2 size={17} /> : <CircleAlert size={17} />}
               {healthState.health.status === 'ok'
-                ? t('admin.adminPortalStatus.systemHealthy')
-                : t('admin.adminPortalStatus.systemDegraded')}
+                ? t('views.admin.adminPortalStatus.systemHealthy')
+                : t('views.admin.adminPortalStatus.systemDegraded')}
             </p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             {dependencies.map(({ key, label, status, icon: Icon }) => {
               const statusLabel = status === 'up'
-                ? t('admin.adminPortalStatus.statusOk')
+                ? t('views.admin.adminPortalStatus.statusOk')
                 : status === 'down'
-                  ? t('admin.adminPortalStatus.statusDown')
+                  ? t('views.admin.adminPortalStatus.statusDown')
                   : status === 'degraded'
-                    ? t('admin.adminPortalStatus.statusDegraded')
-                    : t('admin.adminPortalStatus.statusUnconfigured');
+                    ? t('views.admin.adminPortalStatus.statusDegraded')
+                    : t('views.admin.adminPortalStatus.statusUnconfigured');
 
               return (
                 <article key={key} className="flex items-center justify-between gap-4 rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs">

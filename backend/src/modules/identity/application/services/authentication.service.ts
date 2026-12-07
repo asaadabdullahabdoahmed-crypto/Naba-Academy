@@ -37,6 +37,7 @@ export interface SafeUserRole {
 export interface SafeUserProfile {
   id: string;
   email: string;
+  departmentId?: string | null;
   accountStatus: string;
   primaryRole: string;
   roles: SafeUserRole[];
@@ -197,6 +198,7 @@ export class AuthenticationService {
     return {
       id: user.id,
       email: user.email,
+      departmentId: user.departmentId,
       accountStatus: user.accountStatus,
       primaryRole,
       roles,

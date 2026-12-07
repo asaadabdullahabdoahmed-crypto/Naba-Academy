@@ -2,6 +2,7 @@ import React from 'react';
 import { Database, Server, HardDrive, Mail, CreditCard, Cpu, Video, ShieldCheck, AlertCircle } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useSystemHealth } from '../../hooks/useSystemHealth';
 
 interface AdminIntegrationsPageProps {
   locale: Locale;
@@ -9,6 +10,7 @@ interface AdminIntegrationsPageProps {
 
 export const AdminIntegrationsPage: React.FC<AdminIntegrationsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const health = useSystemHealth();
 
   // Exactly the integrations corresponding to real NABA architecture (Rule 4)
   const integrations = [
@@ -107,6 +109,16 @@ export const AdminIntegrationsPage: React.FC<AdminIntegrationsPageProps> = ({ lo
       <div className="space-y-4">
         {integrations.map((item) => {
           const Icon = item.icon;
+          const liveStatus =
+            item.id === 'postgresql' ? (health.status === 'loaded' ? health.health.dependencies.database : 'unconfigured') :
+            item.id === 'redis' ? (health.status === 'loaded' ? health.health.dependencies.redis : 'unconfigured') :
+            item.id === 'object-storage' ? (health.status === 'loaded' ? health.health.dependencies.storage : 'unconfigured') :
+            'unconfigured';
+          const statusText = liveStatus === 'up'
+            ? (isAr ? 'متصل' : 'Connected')
+            : liveStatus === 'down'
+              ? (isAr ? 'غير متصل' : 'Disconnected')
+              : (isAr ? 'غير مهيأ' : 'Not Configured');
           return (
             <div
               key={item.id}
@@ -122,7 +134,7 @@ export const AdminIntegrationsPage: React.FC<AdminIntegrationsPageProps> = ({ lo
                       {isAr ? item.nameAr : item.nameEn}
                     </h4>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#EFF3F8] text-[#607086] border border-[#DCE3EB]">
-                      {isAr ? item.statusAr : item.statusEn}
+                      {statusText}
                     </span>
                   </div>
                   <p className="text-xs text-[#607086] mt-0.5">
@@ -131,14 +143,16 @@ export const AdminIntegrationsPage: React.FC<AdminIntegrationsPageProps> = ({ lo
                 </div>
               </div>
 
-              <button
-                type="button"
-                disabled
-                className="px-3.5 py-1.5 bg-[#EFF3F8] text-[#607086] cursor-not-allowed border border-[#DCE3EB] text-xs font-bold rounded-lg self-start sm:self-center"
-                title={isAr ? 'يتطلب ربط الواجهة الخلفية لتفعيل الاختبار' : 'Requires backend connection to test'}
-              >
-                {isAr ? 'فحص الاتصال' : 'Test Connection'}
-              </button>
+              {(item.id === 'postgresql' || item.id === 'redis' || item.id === 'object-storage') && (
+                <button
+                  type="button"
+                  onClick={health.refresh}
+                  disabled={health.status === 'loading'}
+                  className="px-3.5 py-1.5 bg-white text-[#082B50] border border-[#DCE3EB] text-xs font-bold rounded-lg self-start sm:self-center disabled:opacity-50"
+                >
+                  {isAr ? 'إعادة فحص' : 'Refresh'}
+                </button>
+              )}
             </div>
           );
         })}

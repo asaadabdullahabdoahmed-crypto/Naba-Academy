@@ -26,10 +26,10 @@ export const PortalWorkflowUnavailablePage: React.FC<PortalWorkflowUnavailablePa
       ? 'مسار عمل غير متاح'
       : 'Unavailable workflow';
   const detail = portalKey === 'instructor'
-    ? t('instructor.instructorPortalStatus.workflowUnavailable')
-    : t('admin.adminPortalStatus.workflowUnavailable');
+    ? t('views.instructor.instructorPortalStatus.workflowUnavailable')
+    : t('views.admin.adminPortalStatus.workflowUnavailable');
   const approvalNote = portalKey === 'instructor'
-    ? t('instructor.instructorPortalStatus.academicApprovalBlocker')
+    ? t('views.instructor.instructorPortalStatus.academicApprovalBlocker')
     : null;
   const dashboardPath = `/${locale}/${portalKey}/dashboard`;
 

@@ -25,19 +25,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
   const { user } = useAuth();
   const healthState = useSystemHealth();
   const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
-    || t('admin.adminPortalStatus.profileFallback');
+    || t('views.admin.adminPortalStatus.profileFallback');
 
   const managementLinks = [
     {
       href: `/${locale}/admin/users`,
-      title: t('admin.adminPortalStatus.userDirectory'),
-      description: t('admin.adminPortalStatus.userDirectoryUnavailable'),
+      title: t('views.admin.adminPortalStatus.userDirectory'),
+      description: t('views.admin.adminPortalStatus.userDirectoryUnavailable'),
       icon: Users,
     },
     {
       href: `/${locale}/admin/roles`,
-      title: t('admin.adminPortalStatus.roleManagement'),
-      description: t('admin.adminPortalStatus.roleManagementUnavailable'),
+      title: t('views.admin.adminPortalStatus.roleManagement'),
+      description: t('views.admin.adminPortalStatus.roleManagementUnavailable'),
       icon: KeyRound,
     },
     {
@@ -51,12 +51,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
   const renderDependencyStatus = (status: 'up' | 'down' | 'unconfigured' | 'degraded') => {
     const healthy = status === 'up';
     const label = healthy
-      ? t('admin.adminPortalStatus.statusOk')
+      ? t('views.admin.adminPortalStatus.statusOk')
       : status === 'down'
-        ? t('admin.adminPortalStatus.statusDown')
+        ? t('views.admin.adminPortalStatus.statusDown')
         : status === 'degraded'
-          ? t('admin.adminPortalStatus.statusDegraded')
-          : t('admin.adminPortalStatus.statusUnconfigured');
+          ? t('views.admin.adminPortalStatus.statusDegraded')
+          : t('views.admin.adminPortalStatus.statusUnconfigured');
 
     return (
       <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${healthy ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
@@ -81,14 +81,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
           className="inline-flex items-center gap-2 rounded-lg bg-[#082B50] px-4 py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#061E38]"
         >
           <UserRound size={15} />
-          {t('admin.adminPortalStatus.profile')}
+          {t('views.admin.adminPortalStatus.profile')}
         </Link>
       }
     >
       <div className="space-y-6">
         <section className="rounded-2xl bg-[#082B50] p-6 text-white shadow-xs sm:p-8">
-          <p className="text-sm text-white/75">{t('admin.adminPortalStatus.identityDescription')}</p>
-          <h2 className="mt-2 text-2xl font-bold">{t('admin.adminPortalStatus.welcome', { name: displayName })}</h2>
+          <p className="text-sm text-white/75">{t('views.admin.adminPortalStatus.identityDescription')}</p>
+          <h2 className="mt-2 text-2xl font-bold">{t('views.admin.adminPortalStatus.welcome', { name: displayName })}</h2>
           <p className="mt-2 break-all text-sm text-white/80">{user?.email || '—'}</p>
           <div className="mt-4 flex flex-wrap gap-2">
             {user?.roles.map((role) => (
@@ -130,13 +130,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
                 <Server size={20} />
               </span>
               <div>
-                <h3 className="text-sm font-bold text-[#102033]">{t('admin.adminPortalStatus.liveHealth')}</h3>
+                <h3 className="text-sm font-bold text-[#102033]">{t('views.admin.adminPortalStatus.liveHealth')}</h3>
                 <p className="mt-1 text-xs text-[#607086]">
                   {healthState.status === 'loaded'
-                    ? t('admin.adminPortalStatus.healthLoadedAt', { date: formatDate(healthState.health.timestamp) })
+                    ? t('views.admin.adminPortalStatus.healthLoadedAt', { date: formatDate(healthState.health.timestamp) })
                     : healthState.status === 'loading'
                       ? t('common.loading')
-                      : t('admin.adminPortalStatus.loadHealthError', { message: healthState.message })}
+                      : t('views.admin.adminPortalStatus.loadHealthError', { message: healthState.message })}
                 </p>
               </div>
             </div>
@@ -145,19 +145,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
               className="inline-flex items-center gap-1.5 text-xs font-bold text-[#082B50] underline underline-offset-4"
             >
               <Activity size={14} />
-              {t('admin.adminPortalStatus.systemHealth')}
+              {t('views.admin.adminPortalStatus.systemHealth')}
             </Link>
           </div>
 
           {healthState.status === 'loaded' ? (
             <div className="grid gap-4 pt-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#607086]">{t('admin.adminPortalStatus.apiService')}</span>
+                <span className="text-xs text-[#607086]">{t('views.admin.adminPortalStatus.apiService')}</span>
                 {renderDependencyStatus(healthState.health.status === 'ok' ? 'up' : 'degraded')}
               </div>
               {(['database', 'redis', 'storage'] as const).map((dependency) => (
                 <div key={dependency} className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-[#607086]">{t(`admin.adminPortalStatus.${dependency}`)}</span>
+                  <span className="text-xs text-[#607086]">{t(`views.admin.adminPortalStatus.${dependency}`)}</span>
                   {renderDependencyStatus(healthState.health.dependencies[dependency])}
                 </div>
               ))}
@@ -170,7 +170,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
                 onClick={healthState.refresh}
                 className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs font-semibold text-[#082B50] hover:bg-[#EFF3F8]"
               >
-                {t('admin.adminPortalStatus.retryHealth')}
+                {t('views.admin.adminPortalStatus.retryHealth')}
               </button>
             </div>
           ) : null}
@@ -179,7 +179,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
         <section className="flex items-start gap-3 rounded-2xl border border-[#DCE3EB] bg-[#EFF3F8] p-5">
           <ShieldAlert size={19} className="mt-0.5 shrink-0 text-[#082B50]" />
           <p className="text-sm leading-6 text-[#607086]">
-            {t('admin.adminPortalStatus.academicOperationsUnavailable')}
+            {t('views.admin.adminPortalStatus.academicOperationsUnavailable')}
           </p>
         </section>
       </div>

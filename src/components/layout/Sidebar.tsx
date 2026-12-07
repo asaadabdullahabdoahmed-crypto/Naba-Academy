@@ -32,12 +32,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div
           onClick={onCloseMobile}
           className="fixed inset-0 bg-[#061E38]/60 backdrop-blur-xs z-40 lg:hidden"
+          aria-hidden="true"
         />
       )}
 
       {/* Sidebar Aside Container - Deep Navy Institutional Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 start-0 z-40 w-64 md:w-68 bg-[#082B50] text-white border-e border-[#061E38] flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 shadow-lg ${
+        id="portal-navigation"
+        className={`portal-sidebar fixed top-0 bottom-0 start-0 z-40 w-64 bg-[#09294D] text-white border-e border-[#061C35] flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 shadow-lg ${
           isOpenMobile
             ? 'translate-x-0'
             : isAr
@@ -46,7 +48,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         }`}
       >
         {/* Brand Header */}
-        <div className="p-4 border-b border-white/10 bg-[#061E38] flex items-center justify-between">
+        <div className="portal-sidebar__brand p-4 border-b border-white/10 bg-[#061E38] flex items-center justify-between">
           <Link to={`/${locale}`} className="flex items-center gap-2 group">
             <NabaLogo size="sm" variant="light" showSubtitle={true} />
           </Link>
@@ -61,15 +63,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Portal Role Badge Banner */}
-        <div className="px-4 py-2.5 bg-white/5 border-b border-white/10 flex items-center justify-between text-xs">
+        <div className="portal-sidebar__role px-4 py-2.5 bg-white/5 border-b border-white/10 flex items-center justify-between text-xs">
           <span className="font-semibold text-white/90 truncate">{t(config.nameKey)}</span>
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D6A53A]/20 text-[#D6A53A] border border-[#D6A53A]/30">
+          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E0F2FE]/15 text-[#E0F2FE] border border-[#E0F2FE]/30">
             {t(config.badgeKey)}
           </span>
         </div>
 
         {/* Navigation List */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1 scrollbar-thin">
+        <nav aria-label={isAr ? 'التنقل الرئيسي' : 'Primary navigation'} className="portal-sidebar__nav flex-1 overflow-y-auto px-3 py-3 space-y-1 scrollbar-thin">
           {config.items.map((item: NavItem) => {
             const targetUrl = `/${locale}${item.path}`;
             const isActive =
@@ -86,9 +88,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 key={item.id}
                 to={targetUrl}
                 onClick={onCloseMobile}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all group ${
+                aria-current={isActive ? 'page' : undefined}
+                className={`flex min-h-11 items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                   isActive
-                    ? 'bg-[#174F89] text-white shadow-xs font-bold border-s-4 border-[#D6A53A]'
+                    ? 'bg-[#0284C7] text-white shadow-xs font-bold border-s-4 border-[#E0F2FE]'
                     : 'text-white/80 hover:bg-white/10 hover:text-white'
                 }`}
               >
@@ -96,7 +99,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <IconComponent
                     size={17}
                     className={`shrink-0 transition-colors ${
-                      isActive ? 'text-[#D6A53A]' : 'text-white/70 group-hover:text-white'
+                      isActive ? 'text-white' : 'text-white/70 group-hover:text-white'
                     }`}
                   />
                   <span className="truncate">{t(item.titleKey)}</span>
@@ -106,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <span
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
                       isActive
-                        ? 'bg-white/20 text-[#D6A53A]'
+                        ? 'bg-white/20 text-[#E0F2FE]'
                         : item.availability === 'pending'
                           ? 'bg-amber-100/15 text-amber-100'
                           : 'bg-white/10 text-white/90'
@@ -118,15 +121,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </Link>
             );
           })}
-        </div>
+        </nav>
 
         {/* Bottom Helper / Settings Area */}
-        <div className="p-3 border-t border-white/10 bg-[#061E38]/70">
+        <div className="portal-sidebar__footer p-3 border-t border-white/10 bg-[#061E38]/70">
           <Link
             to={`/${locale}/${portalKey}/settings`}
             className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:bg-white/10 hover:text-white transition-colors"
           >
-            <Icons.Settings size={16} className="text-[#D6A53A]" />
+            <Icons.Settings size={16} className="text-[#7DD3FC]" />
             <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
             {settingsUnavailable && (
               <span className="ms-auto rounded-md bg-amber-100/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-100">

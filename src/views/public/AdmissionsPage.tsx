@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ArrowRight, ArrowLeft, FileText, UserCheck, ShieldCheck, HelpCircle } from 'lucide-react';
 import { Locale } from '../../i18n/dictionaries';
 import { useTranslation } from '../../i18n/useTranslation';
+import { useToast } from '../../components/ui/toast';
+import { submitPublicAdmission } from '../../services/completeAcademicClient';
 
 interface AdmissionsPageProps {
   locale: Locale;
@@ -10,6 +12,10 @@ interface AdmissionsPageProps {
 
 export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
+  const [email, setEmail] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const steps = [
@@ -161,6 +167,50 @@ export const AdmissionsPage: React.FC<AdmissionsPageProps> = ({ locale }) => {
               <span>{isAr ? 'متابعة حالة الطلب' : 'Track Status'}</span>
             </Link>
           </div>
+          <form
+            className="grid gap-3 pt-2"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!email.trim() || !nationalId.trim()) return;
+              setSubmitting(true);
+              try {
+                const result = await submitPublicAdmission(email.trim(), nationalId.trim());
+                toast.success(
+                  isAr
+                    ? `تم إنشاء طلب القبول. الرقم المرجعي: ${result.id}`
+                    : `Admission application created. Reference: ${result.id}`,
+                );
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إنشاء الطلب.' : 'Unable to submit application.'));
+              } finally {
+                setSubmitting(false);
+              }
+            }}
+          >
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder={isAr ? 'البريد الإلكتروني' : 'Email address'}
+              className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              required
+              value={nationalId}
+              onChange={(event) => setNationalId(event.target.value)}
+              placeholder={isAr ? 'الهوية الوطنية / الإقامة' : 'National ID / Iqama'}
+              className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white disabled:opacity-60"
+            >
+              {submitting ? (isAr ? 'جارٍ الإرسال…' : 'Submitting…') : (isAr ? 'إنشاء طلب قبول' : 'Create admission application')}
+            </button>
+          </form>
         </div>
       </div>
     </div>

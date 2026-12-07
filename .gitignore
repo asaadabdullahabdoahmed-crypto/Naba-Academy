@@ -2,10 +2,26 @@ node_modules/
 build/
 dist/
 coverage/
+backups/
 .DS_Store
 *.log
 .env*
 !.env.example
+# Runtime dumps, TLS/private keys, and service-account credentials
+*.rdb
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+*-service-account*.json
+credentials*.json
+secrets/
+**/secrets/
+# Local agent recovery notes can contain development credentials.
+/AGENTS.md
+# Existing local shell-output artifact; keep it out of synchronization.
+/tatus --short
 -e 
 __pycache__/
 *.pyc

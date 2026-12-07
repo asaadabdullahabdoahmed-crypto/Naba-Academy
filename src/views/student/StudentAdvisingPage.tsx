@@ -4,6 +4,7 @@ import { Users, Calendar, MessageSquare, Send, CheckCircle2, ShieldCheck, BookOp
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
+import { createSupportTicket } from '../../services/remainingAcademicClient';
 
 interface StudentAdvisingPageProps {
   locale: Locale;
@@ -17,15 +18,25 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
   const [messageText, setMessageText] = useState('');
   const [inquiryType, setInquiryType] = useState('plan');
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!messageText.trim()) return;
-    toast.info(
-      isAr
-        ? 'خدمة إرسال الاستشارات الأكاديمية تتطلب ربط نظام الإرشاد الطلابي'
-        : 'Advising inquiry dispatch requires connection to the student advising service'
-    );
-    setMessageText('');
+    try {
+      await createSupportTicket(
+        'academic_advising',
+        inquiryType === 'plan'
+          ? (isAr ? 'استشارة تخطيط دراسي' : 'Academic planning consultation')
+          : inquiryType === 'load'
+            ? (isAr ? 'استشارة العبء الدراسي' : 'Course load consultation')
+            : (isAr ? 'استشارة أكاديمية عامة' : 'General academic consultation'),
+        messageText.trim(),
+        'normal',
+      );
+      toast.success(isAr ? 'تم إرسال الاستشارة الأكاديمية.' : 'Academic consultation submitted.');
+      setMessageText('');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إرسال الاستشارة.' : 'Unable to submit the consultation.'));
+    }
   };
 
   return (
@@ -108,6 +119,7 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
                   {isAr ? 'نوع الاستشارة الأكاديمية' : 'Consultation Category'}
                 </label>
                 <select
+                  aria-label={isAr ? 'نوع الاستشارة الأكاديمية' : 'Consultation category'}
                   value={inquiryType}
                   onChange={(e) => setInquiryType(e.target.value)}
                   className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3.5 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50] cursor-pointer"
@@ -123,6 +135,7 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
                   {isAr ? 'تفاصيل الاستفسار أو المشورة المطلوبة' : 'Inquiry Details & Questions'}
                 </label>
                 <textarea
+                  aria-label={isAr ? 'تفاصيل الاستشارة الأكاديمية' : 'Academic consultation details'}
                   rows={5}
                   value={messageText}
                   onChange={(e) => setMessageText(e.target.value)}

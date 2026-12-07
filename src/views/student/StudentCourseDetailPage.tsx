@@ -1,176 +1,230 @@
-import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import {
-  BookOpen,
-  Play,
-  FileText,
-  Clock,
-  ArrowRight,
-  ArrowLeft,
-  Layers,
-  HelpCircle,
-  FolderArchive,
-  CheckCircle2,
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Clock3, MapPin } from 'lucide-react';
+import { AcademicDataStateMessage, getAcademicDataState, type AcademicDataState } from '../../components/academic/AcademicDataState';
 import { PortalPage } from '../../components/scaffold/PortalPage';
-import { Locale, useTranslation } from '../../i18n/dictionaries';
+import type { AcademicSection } from '../../contracts/academicOperations';
+import { useTranslation } from '../../i18n/dictionaries';
+import type { Locale } from '../../i18n/dictionaries';
+import { listAllMyEnrollments } from '../../services/academicOperationsClient';
+import {
+  getStudentLearningLessons,
+  getStudentLearningModules,
+  type StudentLearningLesson,
+  type StudentLearningModule,
+} from '../../services/remainingAcademicClient';
 
 interface StudentCourseDetailPageProps {
   locale: Locale;
 }
 
 export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = ({ locale }) => {
-  const { courseId } = useParams<{ courseId: string }>();
-  const { d, isAr } = useTranslation();
-  const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
+  const { courseId: sectionId } = useParams<{ courseId: string }>();
+  const { isAr } = useTranslation();
+  const [section, setSection] = useState<AcademicSection | null>(null);
+  const [state, setState] = useState<AcademicDataState>('loading');
+  const [retry, setRetry] = useState(0);
+  const [modules, setModules] = useState<Array<StudentLearningModule & { lessons: StudentLearningLesson[] }>>([]);
+  const [learningState, setLearningState] = useState<AcademicDataState>('loading');
+  const [learningRetry, setLearningRetry] = useState(0);
+  const text = (en: string, ar: string) => isAr ? ar : en;
+  const BackIcon = isAr ? ArrowRight : ArrowLeft;
+  const messageState = state === 'ready' ? 'error' : state;
 
-  const [activeTab, setActiveTab] = useState<'modules' | 'syllabus' | 'resources'>('modules');
+  useEffect(() => {
+    if (!sectionId) {
+      setState('error');
+      return;
+    }
+    const controller = new AbortController();
+    setState('loading');
+    setSection(null);
+    setModules([]);
+    setLearningState('loading');
+    listAllMyEnrollments(controller.signal)
+      .then((enrollments) => {
+        if (controller.signal.aborted) return;
+        const enrollment = enrollments.find(
+          (item) => item.status === 'active' && item.section.id === sectionId,
+        );
+        if (!enrollment) {
+          setSection(null);
+          setState('forbidden');
+          return;
+        }
+        setSection(enrollment.section);
+        setState('ready');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setSection(null);
+        setState(getAcademicDataState(error));
+      });
+    return () => controller.abort();
+  }, [retry, sectionId]);
+
+  useEffect(() => {
+    if (state !== 'ready' || !section) return;
+    const controller = new AbortController();
+    setLearningState('loading');
+    getStudentLearningModules(section.id, controller.signal)
+      .then(async (publishedModules) => {
+        const withLessons = await Promise.all(
+          publishedModules.map(async (module) => ({
+            ...module,
+            lessons: await getStudentLearningLessons(module.id, controller.signal),
+          })),
+        );
+        if (controller.signal.aborted) return;
+        setModules(withLessons);
+        setLearningState('ready');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setModules([]);
+        setLearningState(getAcademicDataState(error));
+      });
+    return () => controller.abort();
+  }, [learningRetry, section, state]);
+
+  const daysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const daysAr = ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
 
   return (
     <PortalPage
-      title={isAr ? 'تفاصيل المقرر الدراسي' : 'Course Details'}
-      subtitle={
-        isAr
-          ? 'استعراض محتوى المقرر، المحاضرات التعليمية، والمصادر الأكاديمية'
-          : 'Review course curriculum, learning modules, and academic resources'
-      }
+      title={state === 'ready' && section
+        ? (isAr ? section.course.nameAr : section.course.nameEn)
+        : text('Course Details', 'تفاصيل المقرر')}
+      subtitle={text('Course information returned for your enrolled section.', 'بيانات المقرر الواردة للشعبة المسجل بها الطالب.')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
-        { label: isAr ? 'المقررات الدراسية' : 'Courses', path: `/${locale}/student/courses` },
-        { label: courseId || (isAr ? 'المقرر' : 'Course') },
+        { label: text('Student Portal', 'بوابة الطالب'), path: `/${locale}/student/dashboard` },
+        { label: text('My Courses', 'مقرراتي الدراسية'), path: `/${locale}/student/courses` },
+        { label: state === 'ready' && section ? section.course.code : text('Course details', 'تفاصيل المقرر') },
       ]}
       locale={locale}
       actions={
         <Link
           to={`/${locale}/student/courses`}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] rounded-lg text-xs font-bold transition-colors"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-bold text-[#09294D] hover:bg-[#F1F5F9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
         >
-          <ArrowIcon size={14} />
-          <span>{isAr ? 'العودة للمقررات' : 'Back to Courses'}</span>
+          <BackIcon size={16} aria-hidden="true" />
+          {text('Back to courses', 'العودة للمقررات')}
         </Link>
       }
     >
-      <div className="space-y-6">
-        {/* Course Header Shell */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-[#DCE3EB]">
-            <div>
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-[#EFF3F8] text-[#082B50] text-[11px] font-bold mb-2">
-                <BookOpen size={13} className="text-[#D6A53A]" />
-                <span>{courseId || (isAr ? 'رمز المقرر' : 'Course Code')}</span>
+      {state !== 'ready' || !section ? (
+        <section className="rounded-2xl border border-[#CBD5E1] bg-white px-5 shadow-sm" aria-live="polite" aria-busy={state === 'loading'}>
+          <AcademicDataStateMessage
+            state={messageState}
+            locale={locale}
+            resource={text('course details', 'تفاصيل المقرر')}
+            onRetry={messageState === 'error' ? () => setRetry((value) => value + 1) : undefined}
+          />
+        </section>
+      ) : (
+        <div className="space-y-5">
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
+            <div className="flex items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#E0F2FE] text-[#0284C7]">
+                <BookOpen size={24} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-[#0284C7]">{section.course.code} · {text('Section', 'الشعبة')} {section.code}</p>
+                <h2 className="mt-1 break-words text-xl font-bold text-[#09294D]">{isAr ? section.course.nameAr : section.course.nameEn}</h2>
+                <p className="mt-2 break-words text-sm text-[#64748B]">{isAr ? section.term.nameAr : section.term.nameEn} · {section.term.code}</p>
               </div>
-              <h2 className="text-lg md:text-xl font-bold text-[#102033]">
-                {isAr ? 'مقرر دراسي مسجل' : 'Registered Academic Course'}
-              </h2>
-              <p className="text-xs text-[#607086] mt-1">
-                {isAr ? 'المنصة التعليمية للمقرر والمحاضرات الرقمية' : 'Digital learning portal for course materials and lectures'}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
+            <h2 className="mb-4 border-b border-[#CBD5E1] pb-3 font-bold text-[#09294D]">{text('Section timetable', 'جدول الشعبة')}</h2>
+            {!section.schedule?.length ? (
+              <p role="status" className="rounded-xl bg-[#F1F5F9] p-4 text-sm leading-6 text-[#64748B]">
+                {text('No meeting times were provided for this section.', 'لم تُقدّم مواعيد محاضرات لهذه الشعبة.')}
               </p>
-            </div>
+            ) : (
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {section.schedule.map((meeting, index) => (
+                  <li key={`${meeting.dayOfWeek}-${meeting.startsAt}-${index}`} className="min-w-0 rounded-xl bg-[#F1F5F9] p-4">
+                    <p className="font-bold text-[#09294D]">
+                      {(isAr ? daysAr : daysEn)[meeting.dayOfWeek] || text('Day not provided', 'اليوم غير محدد')}
+                    </p>
+                    <p className="mt-2 flex items-center gap-2 text-sm text-[#334155]">
+                      <Clock3 size={15} className="shrink-0 text-[#0284C7]" aria-hidden="true" />
+                      {meeting.startsAt || text('Start time not provided', 'وقت البدء غير محدد')}
+                      {meeting.endsAt ? `–${meeting.endsAt}` : ` · ${text('End time not provided', 'وقت الانتهاء غير محدد')}`}
+                    </p>
+                    {meeting.location && (
+                      <p className="mt-2 flex items-center gap-2 text-sm text-[#64748B]">
+                        <MapPin size={15} className="shrink-0" aria-hidden="true" /> {meeting.location}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
 
-            <div className="flex items-center gap-2">
-              <Link
-                to={`/${locale}/student/schedule`}
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#EFF3F8] hover:bg-[#DCE3EB]/60 text-[#082B50] rounded-lg text-xs font-semibold transition-colors"
-              >
-                <Clock size={14} />
-                <span>{isAr ? 'جدول المحاضرات' : 'Class Timetable'}</span>
-              </Link>
-            </div>
-          </div>
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
+            <h2 className="mb-4 border-b border-[#CBD5E1] pb-3 font-bold text-[#09294D]">
+              {text('Learning modules', 'الوحدات التعليمية')}
+            </h2>
+            {learningState !== 'ready' ? (
+              <div aria-live="polite" aria-busy={learningState === 'loading'}>
+                <AcademicDataStateMessage
+                  state={learningState}
+                  locale={locale}
+                  resource={text('learning content', 'المحتوى التعليمي')}
+                  onRetry={learningState === 'error' ? () => setLearningRetry((value) => value + 1) : undefined}
+                />
+              </div>
+            ) : modules.length === 0 ? (
+              <p role="status" className="rounded-xl bg-[#F1F5F9] p-4 text-sm leading-6 text-[#64748B]">
+                {text('No published learning modules are available for this section.', 'لا توجد وحدات تعليمية منشورة لهذه الشعبة.')}
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {modules.map((module) => (
+                  <section key={module.id} className="rounded-xl border border-[#CBD5E1] p-4">
+                    <h3 className="font-bold text-[#09294D]">{isAr ? module.titleAr : module.titleEn}</h3>
+                    {(isAr ? module.descriptionAr : module.descriptionEn) && (
+                      <p className="mt-2 text-sm leading-6 text-[#64748B]">
+                        {isAr ? module.descriptionAr : module.descriptionEn}
+                      </p>
+                    )}
+                    {module.lessons.length === 0 ? (
+                      <p className="mt-3 text-sm text-[#64748B]">
+                        {text('No published lessons in this module.', 'لا توجد دروس منشورة في هذه الوحدة.')}
+                      </p>
+                    ) : (
+                      <ul className="mt-3 divide-y divide-[#E2E8F0]">
+                        {module.lessons.map((lesson) => (
+                          <li key={lesson.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                            <Link
+                              to={`/${locale}/student/courses/${section.id}/lessons/${lesson.id}`}
+                              className="min-h-11 flex-1 content-center font-semibold text-[#0F766E] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+                            >
+                              {isAr ? lesson.titleAr : lesson.titleEn}
+                            </Link>
+                            <span className="text-sm text-[#64748B]">
+                              {lesson.progressPercent}% {text('complete', 'مكتمل')}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                ))}
+              </div>
+            )}
+          </section>
 
-          {/* Navigation Tabs */}
-          <div className="pt-4 flex items-center gap-2 border-b border-[#DCE3EB]/60">
-            <button
-              type="button"
-              onClick={() => setActiveTab('modules')}
-              className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                activeTab === 'modules'
-                  ? 'border-[#082B50] text-[#082B50]'
-                  : 'border-transparent text-[#607086] hover:text-[#102033]'
-              }`}
-            >
-              {isAr ? 'الوحدات والمحاضرات' : 'Modules & Lectures'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('syllabus')}
-              className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                activeTab === 'syllabus'
-                  ? 'border-[#082B50] text-[#082B50]'
-                  : 'border-transparent text-[#607086] hover:text-[#102033]'
-              }`}
-            >
-              {isAr ? 'الخطة والتوصيف' : 'Syllabus & Objectives'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('resources')}
-              className={`pb-3 px-3 text-xs font-bold transition-all border-b-2 cursor-pointer ${
-                activeTab === 'resources'
-                  ? 'border-[#082B50] text-[#082B50]'
-                  : 'border-transparent text-[#607086] hover:text-[#102033]'
-              }`}
-            >
-              {isAr ? 'المراجع والمصادر' : 'Resources & Files'}
-            </button>
-          </div>
+          <p className="flex items-start gap-2 rounded-xl border border-[#CBD5E1] bg-white p-4 text-sm leading-6 text-[#64748B]">
+            <CalendarDays size={17} className="mt-0.5 shrink-0 text-[#0284C7]" aria-hidden="true" />
+            {text('Only published learning content and your server-recorded progress are shown.', 'يُعرض المحتوى التعليمي المنشور وتقدمك المسجل على الخادم فقط.')}
+          </p>
         </div>
-
-        {/* Content Area with Professional Empty States (Zero Fake Lessons) */}
-        {activeTab === 'modules' && (
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-8 md:p-14 text-center shadow-xs">
-            <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-              <Layers size={26} />
-            </div>
-            <h3 className="text-base font-bold text-[#102033] mb-1">
-              {isAr ? 'لا توجد دروس أو محاضرات متاحة للعرض حاليًا' : 'No lessons or lecture modules are currently available.'}
-            </h3>
-            <p className="text-xs text-[#607086] max-w-md mx-auto mb-5 leading-relaxed">
-              {isAr
-                ? 'ستظهر الوحدات التعليمية، روابط البث المباشر، والمحاضرات المسجلة هنا فور إتاحتها من أستاذ المقرر.'
-                : 'Learning modules, virtual class links, and recorded sessions will appear here once published.'}
-            </p>
-            <Link
-              to={`/${locale}/student/courses`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold rounded-lg transition-colors"
-            >
-              <span>{isAr ? 'العودة إلى قائمة المقررات' : 'Return to Courses List'}</span>
-            </Link>
-          </div>
-        )}
-
-        {activeTab === 'syllabus' && (
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-8 text-center shadow-xs">
-            <div className="w-12 h-12 rounded-xl bg-[#EFF3F8] text-[#607086] flex items-center justify-center mx-auto mb-3">
-              <FileText size={22} />
-            </div>
-            <h4 className="text-sm font-bold text-[#102033] mb-1">
-              {isAr ? 'خطة المقرر وتوصيف المنهج' : 'Course Syllabus'}
-            </h4>
-            <p className="text-xs text-[#607086] max-w-md mx-auto">
-              {isAr
-                ? 'سيتم إدراج توصيف المقرر، مخرجات التعلم المستهدفة، وتوزيع الدرجات هنا عند اعتمادها.'
-                : 'Course syllabus, learning outcomes, and assessment distribution will appear here once published.'}
-            </p>
-          </div>
-        )}
-
-        {activeTab === 'resources' && (
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-8 text-center shadow-xs">
-            <div className="w-12 h-12 rounded-xl bg-[#EFF3F8] text-[#607086] flex items-center justify-center mx-auto mb-3">
-              <FolderArchive size={22} />
-            </div>
-            <h4 className="text-sm font-bold text-[#102033] mb-1">
-              {isAr ? 'المراجع والملفات الإثرائية' : 'Course Resources'}
-            </h4>
-            <p className="text-xs text-[#607086] max-w-md mx-auto">
-              {isAr
-                ? 'لا توجد ملفات أو كتب منشورة لهذا المقرر حاليًا. ستظهر الملفات المرفوعة هنا.'
-                : 'No course files or textbooks uploaded at this time. Shared files will appear here.'}
-            </p>
-          </div>
-        )}
-      </div>
+      )}
     </PortalPage>
   );
 };

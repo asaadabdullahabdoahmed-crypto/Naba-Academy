@@ -30,24 +30,24 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   const ArrowIcon = isAr ? ChevronLeft : ChevronRight;
 
   return (
-    <div id={id} className="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div id={id} className="portal-page-header mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>
         {breadcrumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#607086] mb-1.5 flex-wrap">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] mb-1.5 flex-wrap">
             {breadcrumbs.map((crumb, idx) => (
               <React.Fragment key={idx}>
                 {crumb.path ? (
                   <Link
                     to={crumb.path}
-                    className="hover:text-[#082B50] hover:underline transition-colors"
+                    className="hover:text-[#09294D] hover:underline transition-colors"
                   >
                     {crumb.label}
                   </Link>
                 ) : (
-                  <span className="text-[#102033] font-semibold">{crumb.label}</span>
+                  <span className="text-[#1E293B] font-semibold" aria-current="page">{crumb.label}</span>
                 )}
                 {idx < breadcrumbs.length - 1 && (
-                  <ArrowIcon size={12} className="text-[#607086]/60 shrink-0" />
+                  <ArrowIcon size={12} className="text-[#64748B]/60 shrink-0" />
                 )}
               </React.Fragment>
             ))}
@@ -55,12 +55,12 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         )}
 
         <div className="flex items-center gap-3">
-          <h1 className="text-xl md:text-2xl font-bold text-[#102033] tracking-tight">{title}</h1>
+          <h1 className="portal-page-header__title text-xl md:text-2xl font-bold text-[#09294D] tracking-tight">{title}</h1>
           {badge}
         </div>
 
         {subtitle && (
-          <p className="text-xs text-[#607086] mt-1 leading-relaxed max-w-2xl">{subtitle}</p>
+          <p className="text-sm text-[#64748B] mt-1 leading-relaxed max-w-2xl">{subtitle}</p>
         )}
       </div>
 

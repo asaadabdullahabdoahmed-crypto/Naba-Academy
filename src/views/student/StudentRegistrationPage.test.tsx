@@ -1,8 +1,9 @@
 import React from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { academicOperationsClient } from '../../services/academicOperationsClient';
+import { academicOperationsClient, listAllMyEnrollments } from '../../services/academicOperationsClient';
 import { ApiError } from '../../services/apiClient';
+import { useConfirm } from '../../components/ui/dialog';
 
 vi.mock('../../components/scaffold/PortalPage', () => ({
   PortalPage: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -19,7 +20,9 @@ vi.mock('../../services/academicOperationsClient', () => ({
     enrollMyself: vi.fn(),
     cancelMyEnrollment: vi.fn(),
   },
+  listAllMyEnrollments: vi.fn(),
 }));
+vi.mock('../../components/ui/dialog', () => ({ useConfirm: vi.fn() }));
 
 vi.mock('../../services/apiClient', () => ({
   ApiError: class ApiError extends Error {
@@ -74,13 +77,18 @@ const section = {
 
 const emptyEnrollments = page([]);
 const operations = vi.mocked(academicOperationsClient);
+const confirm = vi.mocked(useConfirm);
+const confirmAction = vi.fn().mockResolvedValue(true);
 
 let StudentRegistrationPage: typeof import('./StudentRegistrationPage').StudentRegistrationPage;
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  confirmAction.mockClear();
+  confirmAction.mockResolvedValue(true);
+  confirm.mockReturnValue({ confirm: confirmAction });
   operations.listAvailableSections.mockResolvedValue(page([section]));
-  operations.listMyEnrollments.mockResolvedValue(emptyEnrollments);
+  vi.mocked(listAllMyEnrollments).mockResolvedValue([]);
   ({ StudentRegistrationPage } = await import('./StudentRegistrationPage'));
 });
 
@@ -91,24 +99,38 @@ describe('StudentRegistrationPage', () => {
     operations.enrollMyself.mockRejectedValue(new ApiError('Enrollment window is not open', 'HTTP_409', 409));
     render(<StudentRegistrationPage locale="en" />);
 
-    expect(await screen.findByText('SEC-1 · Course One')).toBeTruthy();
+    expect(await screen.findByText('CS1 · Section SEC-1')).toBeTruthy();
+    expect(screen.getByText('Course One')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Enroll' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('Enrollment window is not open');
     expect(operations.enrollMyself).toHaveBeenCalledWith('section-1');
+    expect(confirmAction).toHaveBeenCalledOnce();
     expect(operations.listAvailableSections).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the disabled backend feature state without presenting mock sections', async () => {
-    operations.listAvailableSections.mockRejectedValue(new ApiError('disabled', 'HTTP_503', 503));
-    operations.listMyEnrollments.mockRejectedValue(new ApiError('disabled', 'HTTP_503', 503));
+  it('confirms enrollment and shows success only after the backend accepts it', async () => {
+    operations.enrollMyself.mockResolvedValue({});
     render(<StudentRegistrationPage locale="en" />);
 
-    await waitFor(() => {
-      expect(screen.getAllByRole('alert')).toHaveLength(2);
-    });
-    expect(screen.getAllByText('Academic operations are disabled in this environment.')).toHaveLength(2);
-    expect(screen.queryByText('SEC-1 · Course One')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Enroll' }));
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(confirmAction).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Confirm enrollment',
+      confirmLabel: 'Enroll',
+    }));
+    expect(operations.enrollMyself).toHaveBeenCalledWith('section-1');
+  });
+
+  it('shows the disabled backend feature state without presenting mock sections', async () => {
+    operations.listAvailableSections.mockRejectedValue(
+      new ApiError('Academic operations are disabled in this environment.', 'HTTP_503', 503),
+    );
+    render(<StudentRegistrationPage locale="en" />);
+
+    expect(await screen.findByText('Academic operations are disabled in this environment.')).toBeTruthy();
+    expect(screen.queryByText('CS1 · Section SEC-1')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Enroll' })).toBeNull();
+    expect(listAllMyEnrollments).not.toHaveBeenCalled();
   });
 });

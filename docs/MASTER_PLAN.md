@@ -1,6 +1,8 @@
 # NABA ACADEMY — MASTER IMPLEMENTATION PLAN
 **أكاديمية نبأ للتعلم الإلكتروني**
 
+> Status note (2026-12-01): This file preserves the approved roadmap requirements. Current implementation and release-candidate evidence are tracked in `IMPLEMENTATION_STATUS.md`, `STEP_INDEX.md`, and `FINAL_ACCEPTANCE_REPORT_20261201.md`.
+
 ---
 
 ## 1. Project Overview & Architecture
