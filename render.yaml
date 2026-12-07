@@ -1,4 +1,4 @@
-# Staging only. Auto-deploys and preview environments remain disabled.
+# Staging only. Free-tier resources only; auto-deploys and previews remain disabled.
 # Do not add a production database or enable academic feature gates here.
 previews:
   generation: "off"
@@ -10,6 +10,7 @@ services:
     branch: staging/render-preparation
     rootDir: backend
     region: frankfurt
+    plan: free
     buildCommand: npm ci && npm run build
     startCommand: npm run start:prod
     healthCheckPath: /health
@@ -22,7 +23,14 @@ services:
       - key: CORS_ORIGINS
         value: https://naba-academy-staging-web.onrender.com
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: naba-academy-staging-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: naba-academy-staging-redis
+          type: keyvalue
+          property: connectionString
       - key: DATABASE_SSL
         value: "true"
       - key: DATABASE_SSL_REJECT_UNAUTHORIZED
@@ -64,3 +72,20 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+
+  - type: keyvalue
+    name: naba-academy-staging-redis
+    region: frankfurt
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+    persistenceMode: "off"
+
+databases:
+  - name: naba-academy-staging-db
+    postgresMajorVersion: "16"
+    region: frankfurt
+    plan: free
+    databaseName: naba_academy_staging
+    user: naba_staging
+    ipAllowList: []
