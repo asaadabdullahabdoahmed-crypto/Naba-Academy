@@ -1,7 +1,7 @@
 import * as argon2 from 'argon2';
 import { AppDataSource } from './data-source';
 import {
-  isApprovedStagingDatabaseIdentity,
+  inspectStagingDatabaseIdentity,
   STAGING_DATABASE_NAME,
   STAGING_DATABASE_USER,
   validateStagingDatabaseUrl,
@@ -147,12 +147,21 @@ export function validateUniqueTestPasswords(passwords: readonly string[]): void 
 }
 
 async function assertDatabaseIdentity(): Promise<void> {
-  const [identity] = await AppDataSource.query(
+  const queryResult: unknown = await AppDataSource.query(
     `SELECT current_database() AS database_name,
             current_user AS database_user,
-            current_schema() AS schema_name`,
+            session_user AS session_user_name,
+            current_schema() AS schema_name,
+            current_setting('search_path') AS search_path`,
   );
-  if (!isApprovedStagingDatabaseIdentity(identity)) {
+  const diagnostics = inspectStagingDatabaseIdentity(queryResult);
+  if (!diagnostics.valid) {
+    console.error(
+      JSON.stringify({
+        event: 'staging_database_identity_mismatch',
+        ...diagnostics,
+      }),
+    );
     throw new Error(
       'Connected database identity or schema does not match the staging target.',
     );

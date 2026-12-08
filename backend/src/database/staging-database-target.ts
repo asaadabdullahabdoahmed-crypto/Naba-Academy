@@ -37,14 +37,70 @@ export function validateStagingDatabaseUrl(databaseUrlValue: string): void {
   }
 }
 
-export function isApprovedStagingDatabaseIdentity(identity: {
-  database_name?: unknown;
-  database_user?: unknown;
-  schema_name?: unknown;
-}): boolean {
-  return (
-    identity.database_name === STAGING_DATABASE_NAME &&
-    identity.database_user === STAGING_DATABASE_USER &&
-    identity.schema_name === 'public'
-  );
+type IdentityMismatch = {
+  field: string;
+  expected: string;
+  actual: string | null;
+};
+
+export type StagingDatabaseIdentityDiagnostics = {
+  valid: boolean;
+  queryResultShape: string;
+  returnedRowCount: number | null;
+  returnedFields: string[];
+  searchPath: string | null;
+  mismatches: IdentityMismatch[];
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function safeIdentityValue(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  if (value === null || value === undefined) return null;
+  return `<${typeof value}>`;
+}
+
+export function inspectStagingDatabaseIdentity(
+  queryResult: unknown,
+): StagingDatabaseIdentityDiagnostics {
+  const isRows = Array.isArray(queryResult);
+  const returnedRowCount = isRows ? queryResult.length : null;
+  const identity =
+    isRows && queryResult.length > 0 && isRecord(queryResult[0])
+      ? queryResult[0]
+      : undefined;
+  const mismatches: IdentityMismatch[] = [];
+
+  if (!identity) {
+    mismatches.push({
+      field: 'query_result',
+      expected: 'an array containing an identity row',
+      actual: isRows ? `array with ${queryResult.length} row(s)` : typeof queryResult,
+    });
+  } else {
+    const expectedFields = [
+      ['database_name', STAGING_DATABASE_NAME],
+      ['database_user', STAGING_DATABASE_USER],
+      ['session_user_name', STAGING_DATABASE_USER],
+      ['schema_name', 'public'],
+    ] as const;
+
+    for (const [field, expected] of expectedFields) {
+      const actual = safeIdentityValue(identity[field]);
+      if (actual !== expected) {
+        mismatches.push({ field, expected, actual });
+      }
+    }
+  }
+
+  return {
+    valid: mismatches.length === 0,
+    queryResultShape: isRows ? 'rows' : typeof queryResult,
+    returnedRowCount,
+    returnedFields: identity ? Object.keys(identity) : [],
+    searchPath: safeIdentityValue(identity?.search_path),
+    mismatches,
+  };
 }

@@ -3,7 +3,7 @@ import {
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
 import { validateStagingMigrationTarget } from './run-staging-migrations';
-import { isApprovedStagingDatabaseIdentity } from './staging-database-target';
+import { inspectStagingDatabaseIdentity } from './staging-database-target';
 
 const validTarget = {
   NODE_ENV: 'staging',
@@ -80,33 +80,70 @@ describe('staging authentication initializer target guard', () => {
     ).toThrow(error);
   });
 
+  it('accepts TypeORM PostgreSQL raw rows with the expected aliased identity fields', () => {
+    expect(
+      inspectStagingDatabaseIdentity([
+        {
+          database_name: 'naba_academy_staging',
+          database_user: 'naba_staging_v2',
+          session_user_name: 'naba_staging_v2',
+          schema_name: 'public',
+          search_path: '"$user", public',
+        },
+      ]),
+    ).toEqual({
+      valid: true,
+      queryResultShape: 'rows',
+      returnedRowCount: 1,
+      returnedFields: [
+        'database_name',
+        'database_user',
+        'session_user_name',
+        'schema_name',
+        'search_path',
+      ],
+      searchPath: '"$user", public',
+      mismatches: [],
+    });
+  });
+
   it.each([
-    [
+    ['database_name', 'other_database'],
+    ['database_user', 'naba_staging'],
+    ['session_user_name', 'other_user'],
+    ['schema_name', 'naba_staging_v2'],
+  ])('reports a mismatch in %s without accepting the identity', (field, actual) => {
+    const diagnostics = inspectStagingDatabaseIdentity([
       {
         database_name: 'naba_academy_staging',
         database_user: 'naba_staging_v2',
+        session_user_name: 'naba_staging_v2',
         schema_name: 'public',
+        search_path: '"$user", public',
+        [field]: actual,
       },
-      true,
-    ],
-    [
-      {
-        database_name: 'naba_academy_staging',
-        database_user: 'naba_staging',
-        schema_name: 'public',
-      },
-      false,
-    ],
-    [
-      {
-        database_name: 'naba_academy_staging',
-        database_user: 'naba_staging_v2',
-        schema_name: 'private',
-      },
-      false,
-    ],
-  ])('validates the connected database identity', (identity, expected) => {
-    expect(isApprovedStagingDatabaseIdentity(identity)).toBe(expected);
+    ]);
+
+    expect(diagnostics.valid).toBe(false);
+    expect(diagnostics.mismatches).toContainEqual(
+      expect.objectContaining({ field, actual }),
+    );
+  });
+
+  it('diagnoses an unexpected query result shape without exposing the result', () => {
+    expect(inspectStagingDatabaseIdentity({ records: [] })).toMatchObject({
+      valid: false,
+      queryResultShape: 'object',
+      returnedRowCount: null,
+      returnedFields: [],
+      mismatches: [
+        {
+          field: 'query_result',
+          expected: 'an array containing an identity row',
+          actual: 'object',
+        },
+      ],
+    });
   });
 
   it('requires a distinct password for every staging test account', () => {
