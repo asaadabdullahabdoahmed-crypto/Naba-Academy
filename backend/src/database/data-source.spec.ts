@@ -6,10 +6,12 @@ import { DataSource } from 'typeorm';
 
 describe('migration discovery', () => {
   let dataSource: DataSource;
+  const migrationTestDatabaseUrl =
+    'postgresql://migration-test:unused@127.0.0.1:1/migration-test';
 
   beforeAll(async () => {
     const previousDatabaseUrl = process.env.DATABASE_URL;
-    process.env.DATABASE_URL = 'postgresql://migration-test:unused@127.0.0.1:1/migration-test';
+    process.env.DATABASE_URL = migrationTestDatabaseUrl;
 
     try {
       ({ AppDataSource: dataSource } = await import('./data-source'));
@@ -20,6 +22,14 @@ describe('migration discovery', () => {
         process.env.DATABASE_URL = previousDatabaseUrl;
       }
     }
+  });
+
+  it('uses DATABASE_URL without a separate TypeORM username override', () => {
+    const options = dataSource.options;
+    expect(options).toHaveProperty('url', migrationTestDatabaseUrl);
+    expect('username' in options ? options.username : undefined).toBeUndefined();
+    const extra = 'extra' in options ? options.extra : undefined;
+    expect(extra).not.toHaveProperty('user');
   });
 
   it('loads the existing development TypeScript migrations from the configured glob', async () => {

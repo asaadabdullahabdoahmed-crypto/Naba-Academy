@@ -52,6 +52,19 @@ export type StagingDatabaseIdentityDiagnostics = {
   mismatches: IdentityMismatch[];
 };
 
+export type StagingTypeOrmUsernameDiagnostics = {
+  databaseUrlUsername: string | null;
+  typeOrmUrlUsername: string | null;
+  typeOrmExplicitUsername: string | null;
+  typeOrmExtraUser: string | null;
+  effectiveTypeOrmUsername: string | null;
+  databaseUrlMatchesTypeOrmUrl: boolean;
+  pgUserEnvironmentConfigured: boolean;
+  pgOptionsEnvironmentConfigured: boolean;
+  databaseUserEnvironmentConfigured: boolean;
+  postgresOptionsParameterConfigured: boolean;
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -60,6 +73,58 @@ function safeIdentityValue(value: unknown): string | null {
   if (typeof value === 'string') return value;
   if (value === null || value === undefined) return null;
   return `<${typeof value}>`;
+}
+
+function parseDatabaseUrlUsername(databaseUrl: unknown): string | null {
+  if (typeof databaseUrl !== 'string') return null;
+  try {
+    return decodeURIComponent(new URL(databaseUrl).username);
+  } catch {
+    return null;
+  }
+}
+
+export function inspectStagingTypeOrmUsernameConfiguration(config: {
+  environmentDatabaseUrl?: unknown;
+  typeOrmUrl?: unknown;
+  typeOrmUsername?: unknown;
+  typeOrmExtra?: unknown;
+  pgUserEnvironmentConfigured: boolean;
+  pgOptionsEnvironmentConfigured: boolean;
+  databaseUserEnvironmentConfigured: boolean;
+}): StagingTypeOrmUsernameDiagnostics {
+  const databaseUrlUsername = parseDatabaseUrlUsername(config.environmentDatabaseUrl);
+  const typeOrmUrlUsername = parseDatabaseUrlUsername(config.typeOrmUrl);
+  const typeOrmExplicitUsername = safeIdentityValue(config.typeOrmUsername);
+  const typeOrmExtraUser = isRecord(config.typeOrmExtra)
+    ? safeIdentityValue(config.typeOrmExtra.user)
+    : null;
+  const effectiveTypeOrmUsername =
+    typeOrmUrlUsername ?? typeOrmExtraUser ?? typeOrmExplicitUsername;
+  let postgresOptionsParameterConfigured = false;
+  if (typeof config.typeOrmUrl === 'string') {
+    try {
+      postgresOptionsParameterConfigured = new URL(config.typeOrmUrl).searchParams.has(
+        'options',
+      );
+    } catch {
+      postgresOptionsParameterConfigured = false;
+    }
+  }
+
+  return {
+    databaseUrlUsername,
+    typeOrmUrlUsername,
+    typeOrmExplicitUsername,
+    typeOrmExtraUser,
+    effectiveTypeOrmUsername,
+    databaseUrlMatchesTypeOrmUrl:
+      databaseUrlUsername !== null && databaseUrlUsername === typeOrmUrlUsername,
+    pgUserEnvironmentConfigured: config.pgUserEnvironmentConfigured,
+    pgOptionsEnvironmentConfigured: config.pgOptionsEnvironmentConfigured,
+    databaseUserEnvironmentConfigured: config.databaseUserEnvironmentConfigured,
+    postgresOptionsParameterConfigured,
+  };
 }
 
 export function inspectStagingDatabaseIdentity(

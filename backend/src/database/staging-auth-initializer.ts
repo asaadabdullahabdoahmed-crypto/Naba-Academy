@@ -2,6 +2,7 @@ import * as argon2 from 'argon2';
 import { AppDataSource } from './data-source';
 import {
   inspectStagingDatabaseIdentity,
+  inspectStagingTypeOrmUsernameConfiguration,
   STAGING_DATABASE_NAME,
   STAGING_DATABASE_USER,
   validateStagingDatabaseUrl,
@@ -156,10 +157,20 @@ async function assertDatabaseIdentity(): Promise<void> {
   );
   const diagnostics = inspectStagingDatabaseIdentity(queryResult);
   if (!diagnostics.valid) {
+    const options = AppDataSource.options;
     console.error(
       JSON.stringify({
         event: 'staging_database_identity_mismatch',
-        ...diagnostics,
+        connection: inspectStagingTypeOrmUsernameConfiguration({
+          environmentDatabaseUrl: process.env.DATABASE_URL,
+          typeOrmUrl: 'url' in options ? options.url : undefined,
+          typeOrmUsername: 'username' in options ? options.username : undefined,
+          typeOrmExtra: 'extra' in options ? options.extra : undefined,
+          pgUserEnvironmentConfigured: Boolean(process.env.PGUSER),
+          pgOptionsEnvironmentConfigured: Boolean(process.env.PGOPTIONS),
+          databaseUserEnvironmentConfigured: Boolean(process.env.DATABASE_USER),
+        }),
+        identity: diagnostics,
       }),
     );
     throw new Error(

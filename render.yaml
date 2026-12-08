@@ -90,5 +90,5 @@ databases:
     region: frankfurt
     plan: free
     databaseName: naba_academy_staging
-    user: naba_staging
+    user: naba_staging_v2
     ipAllowList: []

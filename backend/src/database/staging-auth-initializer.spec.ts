@@ -1,9 +1,13 @@
+import { Client } from 'pg';
 import {
   validateStagingTarget,
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
 import { validateStagingMigrationTarget } from './run-staging-migrations';
-import { inspectStagingDatabaseIdentity } from './staging-database-target';
+import {
+  inspectStagingDatabaseIdentity,
+  inspectStagingTypeOrmUsernameConfiguration,
+} from './staging-database-target';
 
 const validTarget = {
   NODE_ENV: 'staging',
@@ -105,6 +109,44 @@ describe('staging authentication initializer target guard', () => {
       searchPath: '"$user", public',
       mismatches: [],
     });
+  });
+
+  it('uses the URL username as the effective TypeORM PostgreSQL user', () => {
+    const diagnostics = inspectStagingTypeOrmUsernameConfiguration({
+      environmentDatabaseUrl: validTarget.DATABASE_URL,
+      typeOrmUrl: validTarget.DATABASE_URL,
+      typeOrmUsername: 'naba_staging',
+      typeOrmExtra: { user: 'naba_staging' },
+      pgUserEnvironmentConfigured: true,
+      pgOptionsEnvironmentConfigured: false,
+      databaseUserEnvironmentConfigured: false,
+    });
+
+    expect(diagnostics).toEqual({
+      databaseUrlUsername: 'naba_staging_v2',
+      typeOrmUrlUsername: 'naba_staging_v2',
+      typeOrmExplicitUsername: 'naba_staging',
+      typeOrmExtraUser: 'naba_staging',
+      effectiveTypeOrmUsername: 'naba_staging_v2',
+      databaseUrlMatchesTypeOrmUrl: true,
+      pgUserEnvironmentConfigured: true,
+      pgOptionsEnvironmentConfigured: false,
+      databaseUserEnvironmentConfigured: false,
+      postgresOptionsParameterConfigured: false,
+    });
+  });
+
+  it('confirms node-postgres connectionString precedence over an explicit username', () => {
+    const client = new Client({
+      connectionString: validTarget.DATABASE_URL,
+      user: 'naba_staging',
+    });
+    const connectionParameters = Object.getOwnPropertyDescriptor(
+      client,
+      'connectionParameters',
+    )?.value;
+
+    expect(connectionParameters).toHaveProperty('user', 'naba_staging_v2');
   });
 
   it.each([
