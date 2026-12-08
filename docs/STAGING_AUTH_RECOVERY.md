@@ -6,7 +6,7 @@ The Render Blueprint starts the API with `npm run start:prod` and does not run m
 
 ## One-time secure initialization
 
-The prepared initializer is deliberately separate from application startup and requires all of the following: `NODE_ENV=staging`, the exact Render staging database name and user in `DATABASE_URL`, a Render PostgreSQL hostname, an explicit target confirmation, and a second confirmation plus `--apply` before it changes anything. It applies pending migrations and creates only missing documented test accounts. Existing accounts must be active, verified, and have the supplied password; existing passwords/status are never reset. The operation does not create courses, lessons, services, or resources.
+The prepared initializer is deliberately separate from application startup and requires all of the following: `NODE_ENV=staging`, the exact Render staging database name and user in `DATABASE_URL`, a Render PostgreSQL hostname, an explicit target confirmation, and a second confirmation plus `--apply` before it changes anything. Its dry run reports the migration ledger, required identity-table state, and account status/roles. Applying it runs pending migrations, creates missing documented test accounts, and initializes the passwords of existing active, verified test accounts using the supplied Argon2id hashes. For only those four named test identities, it also clears login lockout counters; it does not change profile data or account status. Disabled or unverified existing accounts stop the transaction for review instead of being silently reactivated. The operation does not create courses, lessons, services, or resources.
 
 1. In Render, inspect the `naba-academy-staging-api` logs around the failed request. The captured request was at **2026-12-08 10:52:57 UTC**, trace ID `abb3d8e4-4592-412b-8792-6f1ac3d513d5`. Also inspect deploy/start logs for migration output. Record the PostgreSQL error and whether `typeorm_migrations`, `users`, `roles`, `user_role_assignments`, and `user_sessions` exist.
 2. Obtain the staging `DATABASE_URL` from the Render dashboard through an approved secret-handling channel. Do not paste it into chat, commit it, put it in command arguments, or print it. Use a protected local terminal with the repository and backend dependencies installed; set the URL and passwords as environment variables only for this one-time invocation. Supply unique passwords of at least 16 characters for `STAGING_TEST_PASSWORD_ADMIN`, `STAGING_TEST_PASSWORD_STUDENT`, `STAGING_TEST_PASSWORD_INSTRUCTOR`, and `STAGING_TEST_PASSWORD_PROCTOR`. Use a password manager or a hidden terminal prompt, not shell-history literals.
@@ -18,7 +18,7 @@ The prepared initializer is deliberately separate from application startup and r
    npm run staging:initialize-auth
    ```
 
-   The environment must also contain the securely supplied `DATABASE_URL`. This reports pending migrations and whether each documented account exists; it makes no changes.
+   The environment must also contain the securely supplied `DATABASE_URL`. This reports applied/pending migration names, the required identity tables, and each documented account's status, verification, and roles; it makes no changes.
 4. Only after explicit authorization to migrate this staging database and create any missing test accounts, run:
 
    ```sh
@@ -28,7 +28,7 @@ The prepared initializer is deliberately separate from application startup and r
    npm run staging:initialize-auth -- --apply
    ```
 
-   Provide the four password variables securely to that process. The script verifies the connected database identity again, applies migrations transactionally according to TypeORM migration settings, verifies the identity tables, and provisions/validates accounts in one transaction. If an account password or status does not match, it stops without changing that account; resolve it through the approved staging account process rather than resetting it implicitly.
+   Provide the four password variables securely to that process. The script verifies the connected database identity again, applies migrations according to TypeORM migration settings, verifies the identity tables, and initializes accounts in one transaction. If an existing account is disabled or unverified, the transaction stops for review rather than silently reactivating it.
 5. After successful initialization, retry login with `admin@naba.test`; verify the response has a session cookie and CSRF token, then check `/api/v1/auth/me` and an admin-only page/API. Do not share session cookies or passwords. Unset the temporary environment variables immediately afterward.
 
 ## Remote access required

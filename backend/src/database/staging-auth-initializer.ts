@@ -114,13 +114,49 @@ async function assertDatabaseIdentity(): Promise<void> {
 
 async function listAccountStatus(): Promise<void> {
   const queryRunner = AppDataSource.createQueryRunner();
-  let hasUsersTable: boolean;
+  const tableNames = [
+    'typeorm_migrations',
+    'users',
+    'roles',
+    'user_role_assignments',
+    'user_sessions',
+  ];
+  const tableStates = new Map<string, boolean>();
   try {
-    hasUsersTable = await queryRunner.hasTable('users');
+    for (const tableName of tableNames) {
+      tableStates.set(tableName, await queryRunner.hasTable(tableName));
+    }
   } finally {
     await queryRunner.release();
   }
-  if (!hasUsersTable) {
+
+  for (const tableName of tableNames) {
+    console.info(
+      `Table ${tableName}: ${tableStates.get(tableName) ? 'present' : 'missing'}`,
+    );
+  }
+
+  const appliedMigrations = new Set<string>();
+  if (tableStates.get('typeorm_migrations')) {
+    const ledger: Array<{ name: string; timestamp: string }> =
+      await AppDataSource.query(
+        'SELECT name, timestamp FROM typeorm_migrations ORDER BY timestamp',
+      );
+    for (const migration of ledger) {
+      appliedMigrations.add(migration.name);
+      console.info(`Migration ${migration.name}: applied`);
+    }
+  } else {
+    console.info('Migration ledger is missing.');
+  }
+  for (const migration of AppDataSource.migrations) {
+    const migrationName = migration.name ?? migration.constructor.name;
+    if (!appliedMigrations.has(migrationName)) {
+      console.info(`Migration ${migrationName}: pending`);
+    }
+  }
+
+  if (!tableStates.get('users')) {
     console.info('Identity table users: missing; migrations are required.');
     return;
   }
@@ -128,17 +164,58 @@ async function listAccountStatus(): Promise<void> {
   const normalizedEmails = TEST_ACCOUNTS.map(
     ({ email }) => normalizeEmail(email).normalizedEmail,
   );
-  const existing: Array<{ normalized_email: string }> = await AppDataSource.query(
-    'SELECT normalized_email FROM users WHERE normalized_email = ANY($1)',
-    [normalizedEmails],
-  );
-  const existingEmails = new Set(existing.map(({ normalized_email }) => normalized_email));
-
-  for (const { email } of TEST_ACCOUNTS) {
-    const normalizedEmail = normalizeEmail(email).normalizedEmail;
-    console.info(
-      `Test account ${email}: ${existingEmails.has(normalizedEmail) ? 'present' : 'missing'}`,
+  if (tableStates.get('roles') && tableStates.get('user_role_assignments')) {
+    const existing: Array<{
+      normalized_email: string;
+      account_status: string;
+      email_verified: boolean;
+      role_codes: string[];
+    }> = await AppDataSource.query(
+      `SELECT u.normalized_email, u.account_status,
+              (u.email_verified_at IS NOT NULL) AS email_verified,
+              COALESCE(
+                array_agg(DISTINCT r.code)
+                  FILTER (WHERE r.code IS NOT NULL AND ura.revoked_at IS NULL),
+                ARRAY[]::varchar[]
+              ) AS role_codes
+       FROM users u
+       LEFT JOIN user_role_assignments ura ON ura.user_id = u.id
+       LEFT JOIN roles r ON r.id = ura.role_id
+       WHERE u.normalized_email = ANY($1)
+       GROUP BY u.id`,
+      [normalizedEmails],
     );
+    const byEmail = new Map(existing.map((account) => [account.normalized_email, account]));
+    for (const { email } of TEST_ACCOUNTS) {
+      const normalizedEmail = normalizeEmail(email).normalizedEmail;
+      const account = byEmail.get(normalizedEmail);
+      console.info(
+        account
+          ? `Test account ${email}: ${account.account_status}, verified=${account.email_verified}, roles=${account.role_codes.join(',') || 'none'}`
+          : `Test account ${email}: missing`,
+      );
+    }
+  } else {
+    const existing: Array<{
+      normalized_email: string;
+      account_status: string;
+      email_verified: boolean;
+    }> = await AppDataSource.query(
+      `SELECT normalized_email, account_status,
+              (email_verified_at IS NOT NULL) AS email_verified
+       FROM users
+       WHERE normalized_email = ANY($1)`,
+      [normalizedEmails],
+    );
+    const byEmail = new Map(existing.map((account) => [account.normalized_email, account]));
+    for (const { email } of TEST_ACCOUNTS) {
+      const account = byEmail.get(normalizeEmail(email).normalizedEmail);
+      console.info(
+        account
+          ? `Test account ${email}: ${account.account_status}, verified=${account.email_verified}; role tables missing`
+          : `Test account ${email}: missing`,
+      );
+    }
   }
 }
 
@@ -182,11 +259,10 @@ async function provisionAccounts(): Promise<void> {
       const { normalizedEmail } = normalizeEmail(account.email);
       const existingRows: Array<{
         id: string;
-        password_hash: string;
         account_status: string;
         email_verified_at: Date | null;
       }> = await manager.query(
-        `SELECT id, password_hash, account_status, email_verified_at
+        `SELECT id, account_status, email_verified_at
          FROM users
          WHERE normalized_email = $1
          FOR UPDATE`,
@@ -198,15 +274,20 @@ async function provisionAccounts(): Promise<void> {
         const existing = existingRows[0];
         if (existing.account_status !== 'active' || !existing.email_verified_at) {
           throw new Error(
-            `Existing test account ${account.email} is not active and verified; it was not changed.`,
-          );
-        }
-        if (!(await argon2.verify(existing.password_hash, password))) {
-          throw new Error(
-            `Supplied password does not match existing test account ${account.email}; it was not changed.`,
+            `Existing test account ${account.email} is not active and verified; it was not changed. Review it before rerunning.`,
           );
         }
         userId = existing.id;
+        await manager.query(
+          `UPDATE users
+           SET password_hash = $2,
+               failed_login_count = 0,
+               locked_until = NULL,
+               password_changed_at = now(),
+               updated_at = now()
+           WHERE id = $1`,
+          [userId, hashedPasswords[index]],
+        );
       } else {
         const insertRows: Array<{ id: string }> = await manager.query(
           `INSERT INTO users (
