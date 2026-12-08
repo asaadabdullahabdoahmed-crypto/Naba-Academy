@@ -1,11 +1,15 @@
 import * as argon2 from 'argon2';
 import { AppDataSource } from './data-source';
+import {
+  isApprovedStagingDatabaseIdentity,
+  STAGING_DATABASE_NAME,
+  STAGING_DATABASE_USER,
+  validateStagingDatabaseUrl,
+} from './staging-database-target';
 import { normalizeEmail } from '../modules/identity/infrastructure/security/email-normalizer';
 
-const STAGING_DATABASE = 'naba_academy_staging';
-const STAGING_DATABASE_USER = 'naba_staging';
-const STAGING_DATABASE_CONFIRMATION = 'naba_academy_staging';
-const APPLY_CONFIRMATION = 'naba_academy_staging:apply';
+const STAGING_DATABASE_CONFIRMATION = STAGING_DATABASE_NAME;
+const APPLY_CONFIRMATION = `${STAGING_DATABASE_NAME}:apply`;
 
 const TEST_ACCOUNTS = [
   {
@@ -117,25 +121,7 @@ export function validateStagingTarget(
     throw new Error('DATABASE_URL is required.');
   }
 
-  let databaseUrl: URL;
-  try {
-    databaseUrl = new URL(env.DATABASE_URL);
-  } catch {
-    throw new Error('DATABASE_URL is not a valid PostgreSQL URL.');
-  }
-
-  if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)) {
-    throw new Error('DATABASE_URL must use PostgreSQL.');
-  }
-  if (!databaseUrl.hostname.endsWith('.render.com')) {
-    throw new Error('DATABASE_URL must target a Render PostgreSQL hostname.');
-  }
-  if (decodeURIComponent(databaseUrl.pathname.slice(1)) !== STAGING_DATABASE) {
-    throw new Error(`DATABASE_URL must target database "${STAGING_DATABASE}".`);
-  }
-  if (decodeURIComponent(databaseUrl.username) !== STAGING_DATABASE_USER) {
-    throw new Error(`DATABASE_URL must use database user "${STAGING_DATABASE_USER}".`);
-  }
+  validateStagingDatabaseUrl(env.DATABASE_URL);
 }
 
 function getApplyMode(args: string[]): boolean {
@@ -166,16 +152,14 @@ async function assertDatabaseIdentity(): Promise<void> {
             current_user AS database_user,
             current_schema() AS schema_name`,
   );
-  if (
-    identity?.database_name !== STAGING_DATABASE ||
-    identity?.database_user !== STAGING_DATABASE_USER ||
-    identity?.schema_name !== 'public'
-  ) {
+  if (!isApprovedStagingDatabaseIdentity(identity)) {
     throw new Error(
       'Connected database identity or schema does not match the staging target.',
     );
   }
-  console.info(`Verified database ${STAGING_DATABASE}, schema public, user ${STAGING_DATABASE_USER}.`);
+  console.info(
+    `Verified database ${STAGING_DATABASE_NAME}, schema public, user ${STAGING_DATABASE_USER}.`,
+  );
 }
 
 async function listAccountStatus(): Promise<void> {
@@ -479,7 +463,7 @@ async function initialize(): Promise<void> {
     await assertDatabaseIdentity();
     const migrationsPending = await AppDataSource.showMigrations();
     console.info(
-      `Verified Render staging database ${STAGING_DATABASE}; migrations pending: ${migrationsPending ? 'yes' : 'no'}.`,
+      `Verified Render staging database ${STAGING_DATABASE_NAME}; migrations pending: ${migrationsPending ? 'yes' : 'no'}.`,
     );
 
     if (!apply) {

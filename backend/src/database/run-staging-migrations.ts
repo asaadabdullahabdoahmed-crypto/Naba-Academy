@@ -1,7 +1,10 @@
 import { AppDataSource } from './data-source';
-
-const STAGING_DATABASE = 'naba_academy_staging';
-const STAGING_DATABASE_USER = 'naba_staging';
+import {
+  isApprovedStagingDatabaseIdentity,
+  STAGING_DATABASE_NAME,
+  STAGING_DATABASE_USER,
+  validateStagingDatabaseUrl,
+} from './staging-database-target';
 
 export function validateStagingMigrationTarget(env: {
   NODE_ENV?: string;
@@ -11,21 +14,7 @@ export function validateStagingMigrationTarget(env: {
     throw new Error('Staging migrations require NODE_ENV=staging and DATABASE_URL.');
   }
 
-  let databaseUrl: URL;
-  try {
-    databaseUrl = new URL(env.DATABASE_URL);
-  } catch {
-    throw new Error('DATABASE_URL is not a valid PostgreSQL URL.');
-  }
-
-  if (
-    !['postgres:', 'postgresql:'].includes(databaseUrl.protocol) ||
-    !databaseUrl.hostname.endsWith('.render.com') ||
-    decodeURIComponent(databaseUrl.pathname.slice(1)) !== STAGING_DATABASE ||
-    decodeURIComponent(databaseUrl.username) !== STAGING_DATABASE_USER
-  ) {
-    throw new Error('DATABASE_URL does not identify the approved Render staging database.');
-  }
+  validateStagingDatabaseUrl(env.DATABASE_URL);
 }
 
 async function assertDatabaseIdentity(): Promise<void> {
@@ -34,16 +23,14 @@ async function assertDatabaseIdentity(): Promise<void> {
             current_user AS database_user,
             current_schema() AS schema_name`,
   );
-  if (
-    identity?.database_name !== STAGING_DATABASE ||
-    identity?.database_user !== STAGING_DATABASE_USER ||
-    identity?.schema_name !== 'public'
-  ) {
+  if (!isApprovedStagingDatabaseIdentity(identity)) {
     throw new Error(
       'Connected database identity or schema does not match the approved staging target.',
     );
   }
-  console.info(`Verified staging database ${STAGING_DATABASE}, schema public.`);
+  console.info(
+    `Verified staging database ${STAGING_DATABASE_NAME}, schema public, user ${STAGING_DATABASE_USER}.`,
+  );
 }
 
 async function runStagingMigrations(): Promise<void> {

@@ -3,11 +3,12 @@ import {
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
 import { validateStagingMigrationTarget } from './run-staging-migrations';
+import { isApprovedStagingDatabaseIdentity } from './staging-database-target';
 
 const validTarget = {
   NODE_ENV: 'staging',
   DATABASE_URL:
-    'postgresql://naba_staging:secret@dpg-example-a.frankfurt-postgres.render.com/naba_academy_staging',
+    'postgresql://naba_staging_v2:secret@dpg-dcbslfkipgvc7385qqr0-a:5432/naba_academy_staging',
   STAGING_DATABASE_CONFIRMATION: 'naba_academy_staging',
 };
 
@@ -26,15 +27,15 @@ describe('staging authentication initializer target guard', () => {
       {
         ...validTarget,
         DATABASE_URL:
-          'postgresql://naba_staging:secret@localhost/naba_academy_staging',
+          'postgresql://naba_staging_v2:secret@dpg-other-render-host/naba_academy_staging',
       },
-      'Render PostgreSQL hostname',
+      'approved Render staging hostname',
     ],
     [
       {
         ...validTarget,
         DATABASE_URL:
-          'postgresql://naba_staging:secret@dpg-example-a.frankfurt-postgres.render.com/production',
+          'postgresql://naba_staging_v2:secret@dpg-dcbslfkipgvc7385qqr0-a/naba_academy_production',
       },
       'database "naba_academy_staging"',
     ],
@@ -42,12 +43,70 @@ describe('staging authentication initializer target guard', () => {
       {
         ...validTarget,
         DATABASE_URL:
-          'postgresql://postgres:secret@dpg-example-a.frankfurt-postgres.render.com/naba_academy_staging',
+          'postgresql://naba_staging:secret@dpg-dcbslfkipgvc7385qqr0-a/naba_academy_staging',
       },
-      'database user "naba_staging"',
+      'database user "naba_staging_v2"',
     ],
   ])('rejects unsafe target configuration', (env, error) => {
     expect(() => validateStagingTarget(env)).toThrow(error);
+  });
+
+  it('accepts the rotated staging username and exact internal hostname for both guards', () => {
+    expect(() => validateStagingTarget(validTarget)).not.toThrow();
+    expect(() =>
+      validateStagingMigrationTarget({
+        NODE_ENV: validTarget.NODE_ENV,
+        DATABASE_URL: validTarget.DATABASE_URL,
+      }),
+    ).not.toThrow();
+  });
+
+  it.each([
+    [
+      'postgresql://naba_staging_v2:secret@dpg-dcbslfkipgvc7385qqr0-a/naba_academy_production',
+      'database "naba_academy_staging"',
+    ],
+    [
+      'postgresql://naba_staging_v2:secret@dpg-unapproved/naba_academy_staging',
+      'approved Render staging hostname',
+    ],
+    [
+      'postgresql://naba_staging:secret@dpg-dcbslfkipgvc7385qqr0-a/naba_academy_staging',
+      'database user "naba_staging_v2"',
+    ],
+  ])('rejects unsafe migration target URLs', (DATABASE_URL, error) => {
+    expect(() =>
+      validateStagingMigrationTarget({ NODE_ENV: 'staging', DATABASE_URL }),
+    ).toThrow(error);
+  });
+
+  it.each([
+    [
+      {
+        database_name: 'naba_academy_staging',
+        database_user: 'naba_staging_v2',
+        schema_name: 'public',
+      },
+      true,
+    ],
+    [
+      {
+        database_name: 'naba_academy_staging',
+        database_user: 'naba_staging',
+        schema_name: 'public',
+      },
+      false,
+    ],
+    [
+      {
+        database_name: 'naba_academy_staging',
+        database_user: 'naba_staging_v2',
+        schema_name: 'private',
+      },
+      false,
+    ],
+  ])('validates the connected database identity', (identity, expected) => {
+    expect(isApprovedStagingDatabaseIdentity(identity)).toBe(expected);
   });
 
   it('requires a distinct password for every staging test account', () => {
@@ -72,8 +131,8 @@ describe('staging authentication initializer target guard', () => {
       validateStagingMigrationTarget({
         ...target,
         DATABASE_URL:
-          'postgresql://naba_staging:secret@dpg-example-a.frankfurt-postgres.render.com/production',
+          'postgresql://naba_staging_v2:secret@dpg-dcbslfkipgvc7385qqr0-a/naba_academy_production',
       }),
-    ).toThrow('approved Render staging database');
+    ).toThrow('database "naba_academy_staging"');
   });
 });
