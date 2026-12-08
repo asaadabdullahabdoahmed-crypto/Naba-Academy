@@ -44,6 +44,60 @@ const TEST_ACCOUNTS = [
 
 type TestAccount = (typeof TEST_ACCOUNTS)[number];
 
+const IDENTITY_TABLES = [
+  'users',
+  'roles',
+  'permissions',
+  'role_permissions',
+  'user_role_assignments',
+  'user_sessions',
+  'email_verification_tokens',
+  'password_reset_tokens',
+  'user_account_status_events',
+] as const;
+
+const IDENTITY_CONSTRAINTS = [
+  'uq_users_national_id',
+  'uq_users_normalized_email',
+  'chk_users_account_status',
+  'chk_users_failed_login_count',
+  'fk_users_disabled_by_user',
+  'uq_roles_code',
+  'uq_permissions_code',
+  'fk_role_permissions_role',
+  'fk_role_permissions_permission',
+  'fk_user_role_assignments_user',
+  'fk_user_role_assignments_role',
+  'fk_user_role_assignments_assigned_by',
+  'fk_user_role_assignments_revoked_by',
+  'chk_user_role_assignments_scope_type',
+  'chk_user_role_assignments_scope_consistency',
+  'uq_user_sessions_token_hash',
+  'fk_user_sessions_user',
+  'uq_email_verification_tokens_hash',
+  'fk_email_verification_tokens_user',
+  'uq_password_reset_tokens_hash',
+  'fk_password_reset_tokens_user',
+  'fk_user_account_status_events_user',
+  'fk_user_account_status_events_actor',
+  'chk_user_status_events_new_status',
+  'chk_user_status_events_prev_status',
+] as const;
+
+const IDENTITY_INDEXES = [
+  'idx_user_role_assignments_user_id',
+  'idx_user_role_assignments_role_id',
+  'uq_active_global_role_assignment',
+  'uq_active_scoped_role_assignment',
+  'idx_user_sessions_user_id',
+  'idx_user_sessions_expires_at',
+  'idx_user_sessions_revoked_at',
+  'idx_user_sessions_active_lookup',
+  'idx_email_verification_tokens_lookup',
+  'idx_password_reset_tokens_lookup',
+  'idx_user_status_events_user_created',
+] as const;
+
 export function validateStagingTarget(
   env: {
     NODE_ENV?: string;
@@ -100,26 +154,35 @@ function getPassword(account: TestAccount): string {
   return password;
 }
 
+export function validateUniqueTestPasswords(passwords: readonly string[]): void {
+  if (new Set(passwords).size !== passwords.length) {
+    throw new Error('Each staging test account must have a unique password.');
+  }
+}
+
 async function assertDatabaseIdentity(): Promise<void> {
   const [identity] = await AppDataSource.query(
-    'SELECT current_database() AS database_name, current_user AS database_user',
+    `SELECT current_database() AS database_name,
+            current_user AS database_user,
+            current_schema() AS schema_name`,
   );
   if (
     identity?.database_name !== STAGING_DATABASE ||
-    identity?.database_user !== STAGING_DATABASE_USER
+    identity?.database_user !== STAGING_DATABASE_USER ||
+    identity?.schema_name !== 'public'
   ) {
-    throw new Error('Connected database identity does not match the staging target.');
+    throw new Error(
+      'Connected database identity or schema does not match the staging target.',
+    );
   }
+  console.info(`Verified database ${STAGING_DATABASE}, schema public, user ${STAGING_DATABASE_USER}.`);
 }
 
 async function listAccountStatus(): Promise<void> {
   const queryRunner = AppDataSource.createQueryRunner();
   const tableNames = [
     'typeorm_migrations',
-    'users',
-    'roles',
-    'user_role_assignments',
-    'user_sessions',
+    ...IDENTITY_TABLES,
   ];
   const tableStates = new Map<string, boolean>();
   try {
@@ -135,6 +198,12 @@ async function listAccountStatus(): Promise<void> {
       `Table ${tableName}: ${tableStates.get(tableName) ? 'present' : 'missing'}`,
     );
   }
+
+  const schema = await inspectIdentitySchema();
+  console.info(
+    `Identity constraints missing: ${schema.missingConstraints.join(', ') || 'none'}`,
+  );
+  console.info(`Identity indexes missing: ${schema.missingIndexes.join(', ') || 'none'}`);
 
   const appliedMigrations = new Set<string>();
   if (tableStates.get('typeorm_migrations')) {
@@ -219,21 +288,53 @@ async function listAccountStatus(): Promise<void> {
   }
 }
 
-async function ensureIdentityTables(): Promise<void> {
-  const queryRunner = AppDataSource.createQueryRunner();
-  try {
-    for (const tableName of [
-      'users',
-      'roles',
-      'user_role_assignments',
-      'user_sessions',
-    ]) {
-      if (!(await queryRunner.hasTable(tableName))) {
-        throw new Error(`Required identity table "${tableName}" is missing after migrations.`);
-      }
-    }
-  } finally {
-    await queryRunner.release();
+async function inspectIdentitySchema(): Promise<{
+  missingTables: string[];
+  missingConstraints: string[];
+  missingIndexes: string[];
+}> {
+  const tables: Array<{ table_name: string }> = await AppDataSource.query(
+    `SELECT table_name
+     FROM information_schema.tables
+     WHERE table_schema = 'public' AND table_name = ANY($1::text[])`,
+    [IDENTITY_TABLES],
+  );
+  const constraints: Array<{ constraint_name: string }> = await AppDataSource.query(
+    `SELECT constraint_name
+     FROM information_schema.table_constraints
+     WHERE constraint_schema = 'public' AND constraint_name = ANY($1::text[])`,
+    [IDENTITY_CONSTRAINTS],
+  );
+  const indexes: Array<{ indexname: string }> = await AppDataSource.query(
+    `SELECT indexname
+     FROM pg_indexes
+     WHERE schemaname = 'public' AND indexname = ANY($1::text[])`,
+    [IDENTITY_INDEXES],
+  );
+  const existingTables = new Set(tables.map(({ table_name }) => table_name));
+  const existingConstraints = new Set(
+    constraints.map(({ constraint_name }) => constraint_name),
+  );
+  const existingIndexes = new Set(indexes.map(({ indexname }) => indexname));
+
+  return {
+    missingTables: IDENTITY_TABLES.filter((name) => !existingTables.has(name)),
+    missingConstraints: IDENTITY_CONSTRAINTS.filter(
+      (name) => !existingConstraints.has(name),
+    ),
+    missingIndexes: IDENTITY_INDEXES.filter((name) => !existingIndexes.has(name)),
+  };
+}
+
+async function ensureIdentitySchema(): Promise<void> {
+  const schema = await inspectIdentitySchema();
+  const missing = [
+    ...schema.missingTables.map((name) => `table ${name}`),
+    ...schema.missingConstraints.map((name) => `constraint ${name}`),
+    ...schema.missingIndexes.map((name) => `index ${name}`),
+  ];
+  if (missing.length > 0) {
+    throw new Error(`Required public identity schema objects are missing: ${missing.join(', ')}.`);
   }
 }
 
@@ -242,6 +343,7 @@ async function provisionAccounts(): Promise<void> {
     account,
     password: getPassword(account),
   }));
+  validateUniqueTestPasswords(credentials.map(({ password }) => password));
   const hashedPasswords = await Promise.all(
     credentials.map(({ password }) =>
       argon2.hash(password, {
@@ -323,13 +425,28 @@ async function provisionAccounts(): Promise<void> {
         throw new Error(`Required role "${account.roleCode}" is missing or ambiguous.`);
       }
 
-      const assignmentRows: Array<{ id: string }> = await manager.query(
-        `SELECT id
-         FROM user_role_assignments
-         WHERE user_id = $1 AND role_id = $2
-           AND scope_type = 'global' AND scope_id IS NULL AND revoked_at IS NULL`,
-        [userId, roleRows[0].id],
+      const assignmentRows: Array<{
+        code: string;
+        scope_type: string;
+        scope_id: string | null;
+      }> = await manager.query(
+        `SELECT r.code, ura.scope_type, ura.scope_id
+         FROM user_role_assignments ura
+         JOIN roles r ON r.id = ura.role_id
+         WHERE ura.user_id = $1 AND ura.revoked_at IS NULL`,
+        [userId],
       );
+      if (
+        assignmentRows.length > 0 &&
+        (assignmentRows.length !== 1 ||
+          assignmentRows[0].code !== account.roleCode ||
+          assignmentRows[0].scope_type !== 'global' ||
+          assignmentRows[0].scope_id !== null)
+      ) {
+        throw new Error(
+          `Existing role assignments for ${account.email} do not match the documented staging role; review them before rerunning.`,
+        );
+      }
       if (assignmentRows.length === 0) {
         await manager.query(
           `INSERT INTO user_role_assignments (user_id, role_id, scope_type, scope_id)
@@ -372,7 +489,7 @@ async function initialize(): Promise<void> {
     }
 
     const appliedMigrations = await AppDataSource.runMigrations();
-    await ensureIdentityTables();
+    await ensureIdentitySchema();
     if (await AppDataSource.showMigrations()) {
       throw new Error('Pending migrations remain after migration execution.');
     }

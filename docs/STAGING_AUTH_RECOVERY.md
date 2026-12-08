@@ -1,38 +1,57 @@
 # Render staging authentication recovery
 
-The staging API returned `HTTP 500` from `POST /api/v1/auth/login` even for a syntactically valid login with a deliberately invalid password. `/health` reported PostgreSQL and Redis as up, but checks connectivity only; it does not verify the identity schema or test accounts.
+Render's staging backend log confirmed the failure: PostgreSQL reports `relation "users" does not exist` for `POST /api/v1/auth/login` (HTTP 500). `/health` returning HTTP 200 confirms connectivity only, not schema readiness. The live staging migration ledger and schema still need to be inspected by the guarded preflight before changes are applied.
 
-The Render Blueprint starts the API with `npm run start:prod` and does not run migrations or seed accounts. TypeORM schema synchronization is disabled, and the repository has no tracked account seed script. This makes an uninitialized identity schema/test-account set the likely cause; confirm the exact PostgreSQL error and migration state before calling it the confirmed runtime root cause.
+The staging API now uses `npm run start:staging`: on each Render start it verifies the exact staging database, user, and `public` schema, applies pending TypeORM migrations transactionally, verifies no migrations remain, then starts the API. This uses the existing free web service's start command (no paid pre-deploy job), keeps `synchronize` and `dropSchema` disabled, and fails closed if the target or migration run is wrong. Blueprint auto-deploy remains off; deploy the staging branch explicitly. Account creation/password initialization is separate and never runs during API startup.
 
 ## One-time secure initialization
 
-The prepared initializer is deliberately separate from application startup and requires all of the following: `NODE_ENV=staging`, the exact Render staging database name and user in `DATABASE_URL`, a Render PostgreSQL hostname, an explicit target confirmation, and a second confirmation plus `--apply` before it changes anything. Its dry run reports the migration ledger, required identity-table state, and account status/roles. Applying it runs pending migrations, creates missing documented test accounts, and initializes the passwords of existing active, verified test accounts using the supplied Argon2id hashes. For only those four named test identities, it also clears login lockout counters; it does not change profile data or account status. Disabled or unverified existing accounts stop the transaction for review instead of being silently reactivated. The operation does not create courses, lessons, services, or resources.
+The guarded initializer requires `NODE_ENV=staging`, the exact Render staging database name and user in `DATABASE_URL`, a Render PostgreSQL hostname, an explicit target confirmation, and a second confirmation plus `--apply` before it changes anything. Its dry run reports the migration ledger, required identity tables, identity constraints/indexes, and account status/roles. Applying it runs pending migrations in TypeORM order, verifies the identity schema, creates missing documented test accounts, and initializes passwords of existing active, verified test accounts using Argon2id hashes. The four passwords must be unique and at least 16 characters. For only those four named test identities, it clears login lockout counters; it does not change profile data or account status. Disabled/unverified accounts or unexpected active role assignments stop the transaction for review. It does not create courses, lessons, services, or resources.
 
-1. In Render, inspect the `naba-academy-staging-api` logs around the failed request. The captured request was at **2026-12-08 10:52:57 UTC**, trace ID `abb3d8e4-4592-412b-8792-6f1ac3d513d5`. Also inspect deploy/start logs for migration output. Record the PostgreSQL error and whether `typeorm_migrations`, `users`, `roles`, `user_role_assignments`, and `user_sessions` exist.
-2. Obtain the staging `DATABASE_URL` from the Render dashboard through an approved secret-handling channel. Do not paste it into chat, commit it, put it in command arguments, or print it. Use a protected local terminal with the repository and backend dependencies installed; set the URL and passwords as environment variables only for this one-time invocation. Supply unique passwords of at least 16 characters for `STAGING_TEST_PASSWORD_ADMIN`, `STAGING_TEST_PASSWORD_STUDENT`, `STAGING_TEST_PASSWORD_INSTRUCTOR`, and `STAGING_TEST_PASSWORD_PROCTOR`. Use a password manager or a hidden terminal prompt, not shell-history literals.
-3. From `backend/`, first run the read-only preflight:
+1. In Render, confirm the `naba-academy-staging-api` request log showing `relation "users" does not exist`; inspect deploy/start logs and database metadata if available. Obtain the staging `DATABASE_URL` only through Render's dashboard or another approved secret channel. Do not paste it into chat, commit it, print it, or put it in command arguments. If Cloud Shell cannot reach the database, use an approved network that can; do not broaden the database IP allowlist merely to make this procedure work.
+2. From the repository's `backend/` directory in a protected interactive Bash terminal, use hidden prompts. Do not enable shell tracing (`set -x`). The inputs are kept in process environment only; use a password manager to supply four different passwords, each at least 16 characters:
 
    ```sh
-   NODE_ENV=staging \
-   STAGING_DATABASE_CONFIRMATION=naba_academy_staging \
+   set +x
+   read -rsp 'Render staging DATABASE_URL: ' DATABASE_URL; printf '\n'; export DATABASE_URL
+   read -rsp 'Unique admin test password: ' STAGING_TEST_PASSWORD_ADMIN; printf '\n'; export STAGING_TEST_PASSWORD_ADMIN
+   read -rsp 'Unique student test password: ' STAGING_TEST_PASSWORD_STUDENT; printf '\n'; export STAGING_TEST_PASSWORD_STUDENT
+   read -rsp 'Unique instructor test password: ' STAGING_TEST_PASSWORD_INSTRUCTOR; printf '\n'; export STAGING_TEST_PASSWORD_INSTRUCTOR
+   read -rsp 'Unique proctor test password: ' STAGING_TEST_PASSWORD_PROCTOR; printf '\n'; export STAGING_TEST_PASSWORD_PROCTOR
+   export NODE_ENV=staging
+   export STAGING_DATABASE_CONFIRMATION=naba_academy_staging
+   export DATABASE_SSL=true
+   export DATABASE_SSL_REJECT_UNAUTHORIZED=false
+   ```
+
+3. Run the read-only preflight. It verifies database name/user/schema and Render hostname, reports applied/pending migration names, required tables/constraints/indexes, and each test account's state/roles. It makes no changes:
+
+   ```sh
    npm run staging:initialize-auth
    ```
 
-   The environment must also contain the securely supplied `DATABASE_URL`. This reports applied/pending migration names, the required identity tables, and each documented account's status, verification, and roles; it makes no changes.
-4. Only after explicit authorization to migrate this staging database and create any missing test accounts, run:
+4. Review the preflight output and confirm it identifies only the approved staging database and `public` schema. Then run the authorized, non-destructive migration/account initialization:
 
    ```sh
-   NODE_ENV=staging \
-   STAGING_DATABASE_CONFIRMATION=naba_academy_staging \
-   STAGING_INIT_CONFIRMATION=naba_academy_staging:apply \
+   export STAGING_INIT_CONFIRMATION=naba_academy_staging:apply
    npm run staging:initialize-auth -- --apply
    ```
 
-   Provide the four password variables securely to that process. The script verifies the connected database identity again, applies migrations according to TypeORM migration settings, verifies the identity tables, and initializes accounts in one transaction. If an existing account is disabled or unverified, the transaction stops for review rather than silently reactivating it.
-5. After successful initialization, retry login with `admin@naba.test`; verify the response has a session cookie and CSRF token, then check `/api/v1/auth/me` and an admin-only page/API. Do not share session cookies or passwords. Unset the temporary environment variables immediately afterward.
+   The command applies all pending migrations in timestamp order via the configured TypeORM DataSource and verifies the identity tables, relationships, indexes, and constraints before account changes. Account creation/password updates and role checks run in one transaction. If an existing account is disabled, unverified, or has unexpected active roles, stop and review rather than changing it.
 
-## Remote access required
+5. Confirm the final report shows no pending migrations or missing identity schema objects. Clear the shell environment:
 
-This workspace has GitHub access but no Render CLI, Render API credential, or staging `DATABASE_URL`. Render service logs and the staging PostgreSQL tables/accounts therefore could not be inspected remotely here, and no remote migration/account operation was attempted. To confirm the exact root cause, provide either (a) read access to the Render API service logs and staging database metadata, or (b) the log excerpt for the trace ID/time above plus the migration list and read-only results for the five table names and four normalized test-account emails. Do not provide database credentials, password values, or cookies.
+   ```sh
+   unset DATABASE_URL NODE_ENV STAGING_DATABASE_CONFIRMATION STAGING_INIT_CONFIRMATION
+   unset DATABASE_SSL DATABASE_SSL_REJECT_UNAUTHORIZED
+   unset STAGING_TEST_PASSWORD_ADMIN STAGING_TEST_PASSWORD_STUDENT
+   unset STAGING_TEST_PASSWORD_INSTRUCTOR STAGING_TEST_PASSWORD_PROCTOR
+   ```
 
-The deployed frontend points to `https://naba-academy-staging-api.onrender.com/api/v1`, sends credentials, and the API's CORS preflight allows the deployed frontend origin with credentials. Authentication uses opaque server-side sessions stored in PostgreSQL (only token hashes persist), not JWTs. Redis is healthy and used by rate limiting; it is not the session store. No Render deployment, migration, account creation, push, paid resource, or production resource was changed by this preparation.
+6. Push/deploy only `staging/render-preparation` through the authorized GitHub/Render controls. Because auto-deploy is off, manually deploy the existing staging API and frontend services; do not create services or plans. The API start logs must show staging database/schema verification, zero pending migrations, and successful startup. Then, for each test account, use the deployed frontend to verify login, dashboard load, refresh/session persistence, logout, and role-scoped access. Confirm the admin-only `/api/v1/admin/users` request succeeds only for the admin and is forbidden for the other three. Never save/share cookies or credentials.
+
+## Remote access status
+
+This workspace has GitHub access but no Render CLI, Render API credential, or staging `DATABASE_URL`. The supplied actual log evidence confirms the missing `users` relation, but the live staging ledger, schema objects, accounts, and deployed authentication could not be inspected or changed from this workspace. The guarded terminal procedure above is required to complete those operations without guessing the database identity.
+
+The deployed frontend points to `https://naba-academy-staging-api.onrender.com/api/v1`, sends credentials, and the API's CORS preflight allows the deployed frontend origin with credentials. Authentication uses opaque server-side sessions stored in PostgreSQL (only token hashes persist), not JWTs. Redis is used by rate limiting; it is not the session store. No production resource or paid resource is part of this procedure.

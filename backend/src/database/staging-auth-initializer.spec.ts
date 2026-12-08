@@ -1,4 +1,8 @@
-import { validateStagingTarget } from './staging-auth-initializer';
+import {
+  validateStagingTarget,
+  validateUniqueTestPasswords,
+} from './staging-auth-initializer';
+import { validateStagingMigrationTarget } from './run-staging-migrations';
 
 const validTarget = {
   NODE_ENV: 'staging',
@@ -44,5 +48,32 @@ describe('staging authentication initializer target guard', () => {
     ],
   ])('rejects unsafe target configuration', (env, error) => {
     expect(() => validateStagingTarget(env)).toThrow(error);
+  });
+
+  it('requires a distinct password for every staging test account', () => {
+    expect(() =>
+      validateUniqueTestPasswords(['one-long-password', 'another-password']),
+    ).not.toThrow();
+    expect(() =>
+      validateUniqueTestPasswords(['same-long-password', 'same-long-password']),
+    ).toThrow('Each staging test account must have a unique password.');
+  });
+
+  it('allows automatic migrations only for the exact staging database target', () => {
+    const target = {
+      NODE_ENV: 'staging',
+      DATABASE_URL: validTarget.DATABASE_URL,
+    };
+    expect(() => validateStagingMigrationTarget(target)).not.toThrow();
+    expect(() =>
+      validateStagingMigrationTarget({ ...target, NODE_ENV: 'production' }),
+    ).toThrow('NODE_ENV=staging');
+    expect(() =>
+      validateStagingMigrationTarget({
+        ...target,
+        DATABASE_URL:
+          'postgresql://naba_staging:secret@dpg-example-a.frankfurt-postgres.render.com/production',
+      }),
+    ).toThrow('approved Render staging database');
   });
 });
