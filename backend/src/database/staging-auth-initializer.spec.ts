@@ -1,9 +1,15 @@
 import { Client } from 'pg';
+import { DataSource } from 'typeorm';
 import {
   validateStagingTarget,
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
-import { validateStagingMigrationTarget } from './run-staging-migrations';
+import {
+  createStagingDatabaseIdentityDiagnostic,
+  runStagingMigrations,
+  STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY,
+  validateStagingMigrationTarget,
+} from './run-staging-migrations';
 import {
   inspectStagingDatabaseIdentity,
   inspectStagingTypeOrmUsernameConfiguration,
@@ -108,6 +114,123 @@ describe('staging authentication initializer target guard', () => {
       ],
       searchPath: '"$user", public',
       mismatches: [],
+    });
+  });
+
+  describe('staging migration identity diagnostic', () => {
+    it('uses a read-only query to collect identity, role membership, and role attributes', () => {
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toMatch(/^\s*SELECT\b/i);
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toContain(
+        "current_setting('role')",
+      );
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toContain(
+        "current_setting('search_path')",
+      );
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toContain('pg_auth_members');
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toContain(
+        "pg_has_role(session_user, current_user, 'SET')",
+      );
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toContain("'can_login'");
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).toContain("'superuser'");
+      expect(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY).not.toMatch(
+        /\b(?:INSERT|UPDATE|DELETE|ALTER|CREATE|DROP)\b/i,
+      );
+    });
+
+    it('logs only allowlisted identity fields and never connection secrets', () => {
+      const diagnostic = createStagingDatabaseIdentityDiagnostic(
+        {
+          current_user: 'naba_staging',
+          session_user: 'naba_staging_v2',
+          current_database: 'naba_academy_staging',
+          current_schema: 'public',
+          role_setting: 'naba_staging',
+          search_path: '"$user", public',
+          server_version_num: '160000',
+          session_user_can_assume_effective_role: true,
+          session_user_is_member_of_effective_role: true,
+          role_memberships: [{ member: 'naba_staging_v2', role: 'naba_staging' }],
+          relevant_roles: [
+            { name: 'naba_staging', can_login: false, superuser: false, inherit: true },
+          ],
+          password: 'must-not-be-logged',
+          connectionString: 'postgresql://user:must-not-be-logged@host/database',
+        },
+        'naba_staging_v2',
+      );
+
+      expect(diagnostic).toMatchObject({
+        event: 'staging_database_identity_diagnostic',
+        configuredConnectionUsername: 'naba_staging_v2',
+        current_user: 'naba_staging',
+        session_user: 'naba_staging_v2',
+        session_user_can_assume_effective_role: true,
+        role_memberships: [{ member: 'naba_staging_v2', role: 'naba_staging' }],
+      });
+      expect(JSON.stringify(diagnostic)).not.toContain('must-not-be-logged');
+      expect(diagnostic).not.toHaveProperty('connectionString');
+    });
+
+    it('logs identity before failing the existing guard and never starts migrations', async () => {
+      const dataSource = new DataSource({
+        type: 'postgres',
+        url: validTarget.DATABASE_URL,
+      });
+      const query = jest.spyOn(dataSource, 'query').mockResolvedValue([
+        {
+          database_name: 'naba_academy_staging',
+          database_user: 'naba_staging',
+          session_user_name: 'naba_staging_v2',
+          schema_name: 'public',
+          search_path: '"$user", public',
+          current_user: 'naba_staging',
+          session_user: 'naba_staging_v2',
+          current_database: 'naba_academy_staging',
+          current_schema: 'public',
+          role_setting: 'naba_staging',
+          server_version_num: '160000',
+          session_user_can_assume_effective_role: true,
+          session_user_is_member_of_effective_role: true,
+          role_memberships: [],
+          relevant_roles: [],
+        },
+      ]);
+      const initialize = jest
+        .spyOn(dataSource, 'initialize')
+        .mockResolvedValue(dataSource);
+      const runMigrations = jest
+        .spyOn(dataSource, 'runMigrations')
+        .mockResolvedValue([]);
+      const destroy = jest.spyOn(dataSource, 'destroy').mockResolvedValue(undefined);
+      const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      try {
+        await expect(
+          runStagingMigrations(dataSource, {
+            NODE_ENV: 'staging',
+            DATABASE_URL: validTarget.DATABASE_URL,
+          }),
+        ).rejects.toThrow(
+          'Connected database identity or schema does not match the approved staging target.',
+        );
+
+        expect(initialize).toHaveBeenCalledTimes(1);
+        expect(query).toHaveBeenCalledTimes(1);
+        expect(runMigrations).not.toHaveBeenCalled();
+        expect(destroy).toHaveBeenCalledTimes(1);
+        expect(
+          info.mock.calls
+            .map(([message]) => JSON.parse(message as string))
+            .find(({ event }) => event === 'staging_database_identity_diagnostic'),
+        ).toMatchObject({
+          configuredConnectionUsername: 'naba_staging_v2',
+          current_user: 'naba_staging',
+          session_user: 'naba_staging_v2',
+        });
+      } finally {
+        jest.restoreAllMocks();
+      }
     });
   });
 
