@@ -2,8 +2,9 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { UserEntity } from '../../identity/infrastructure/persistence/entities/user.entity';
+import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
 import {
   LearningModuleEntity, LearningLessonEntity, LearningProgressEntity,
   GraduationProjectEntity, GraduationProjectMilestoneEntity, FieldTrainingEntity,
@@ -11,6 +12,7 @@ import {
   AcademicCalendarEventEntity, AlumniProfileEntity, AcademicPolicyValueEntity,
 } from '../infrastructure/persistence/remaining-academic.entity';
 import { AcademicStudentEnrollmentEntity, AcademicTeacherSectionAssignmentEntity } from '../infrastructure/persistence/academic-operations.entity';
+import { AcademicAuthorizationService } from './academic-authorization.service';
 
 @Injectable()
 export class RemainingAcademicService {
@@ -29,6 +31,7 @@ export class RemainingAcademicService {
     @InjectRepository(AcademicPolicyValueEntity) private readonly policies: Repository<AcademicPolicyValueEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly config: ConfigService,
+    private readonly authorization: AcademicAuthorizationService,
   ) {}
 
   private assertEnabled(): void {
@@ -43,6 +46,16 @@ export class RemainingAcademicService {
     this.assertActive(user);
     const assignment = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({ where: { sectionId, teacherUserId: user.id, status: 'active' } });
     if (!assignment) throw new ForbiddenException('Instructor is not assigned to this section.');
+  }
+  private activeRoleAssignments(user: UserEntity): Promise<UserRoleAssignmentEntity[]> {
+    return this.dataSource.getRepository(UserRoleAssignmentEntity).find({
+      where: {
+        userId: user.id,
+        revokedAt: IsNull(),
+        assignedAt: LessThanOrEqual(new Date()),
+      },
+      relations: { role: true },
+    });
   }
   private async audit(actor: UserEntity, action: string, entityType: string, entityId: string, details: unknown): Promise<void> {
     await this.dataSource.query(`INSERT INTO "complete_academic_audit_events" ("actor_user_id","action","entity_type","entity_id","details") VALUES ($1,$2,$3,$4,$5)`, [actor.id, action, entityType, entityId, JSON.stringify(details || {})]);
@@ -184,7 +197,34 @@ export class RemainingAcademicService {
     project.status='submitted'; const saved=await this.projects.save(project); await this.audit(user,'GRADUATION_PROJECT_SUBMITTED','graduation_project',id,{}); return saved;
   }
   async reviewProject(id:string,status:'approved'|'rejected',notes:string|undefined,user:UserEntity) {
-    this.assertEnabled(); const project=await this.projects.findOneBy({id}); if(!project) throw new NotFoundException('Graduation project not found.');
+    this.assertEnabled(); this.assertActive(user);
+    const project=await this.projects.findOneBy({id}); if(!project) throw new NotFoundException('Graduation project not found.');
+    if (project.supervisorUserId !== user.id) {
+      const placements = await this.dataSource.query(
+        `SELECT program."department_id" AS "departmentId"
+         FROM "student_academic_placements" placement
+         INNER JOIN "academic_programs" program
+           ON program."id" = placement."academic_program_id"
+         WHERE placement."user_id" = $1
+           AND placement."effective_to" IS NULL
+           AND placement."effective_from" <= CURRENT_DATE
+           AND program."status" = 'active'
+           AND program."deleted_at" IS NULL
+         ORDER BY placement."effective_from" DESC, placement."recorded_at" DESC
+         LIMIT 1`,
+        [project.studentUserId],
+      ) as Array<{ departmentId: string }>;
+      const departmentId = placements[0]?.departmentId;
+      if (!departmentId) {
+        throw new ForbiddenException('Project review requires the assigned supervisor or a department-scoped reviewer.');
+      }
+      await this.authorization.assertScopedPermission(user, {
+        permissionCode: 'academic.graduation.manage',
+        roleCodes: ['department_head', 'system_admin'],
+        scopeType: 'department',
+        scopeId: departmentId,
+      });
+    }
     project.status=status; const saved=await this.projects.save(project); await this.audit(user,'GRADUATION_PROJECT_REVIEWED','graduation_project',id,{status,notes}); return saved;
   }
   async createMilestone(projectId:string,title:string,description:string|undefined,dueAt:string|undefined,user:UserEntity) {
@@ -221,8 +261,20 @@ export class RemainingAcademicService {
     const saved=await this.tickets.save(ticket); await this.audit(user,'HELPDESK_TICKET_UPDATED','helpdesk_ticket',id,{status,priority}); return saved;
   }
   async addTicketComment(id:string,body:string,isInternal:boolean,user:UserEntity) {
-    this.assertEnabled(); const ticket=await this.tickets.findOneBy({id}); if(!ticket) throw new NotFoundException('Ticket not found.');
-    if(ticket.requesterUserId!==user.id&&isInternal) throw new ForbiddenException('Internal comments require staff access.');
+    this.assertEnabled(); this.assertActive(user);
+    const ticket=await this.tickets.findOneBy({id}); if(!ticket) throw new NotFoundException('Ticket not found.');
+    if (ticket.requesterUserId === user.id) {
+      if (isInternal) throw new ForbiddenException('Ticket requesters cannot post internal comments.');
+    } else {
+      const staffRoles = new Set(['instructor', 'department_head', 'system_admin']);
+      const assignments = await this.activeRoleAssignments(user);
+      const hasStaffRole = assignments.some((assignment) =>
+        staffRoles.has(assignment.role?.code ?? ''),
+      );
+      if (ticket.assignedToUserId !== user.id || !hasStaffRole) {
+        throw new ForbiddenException('Only the requester or assigned support staff can comment on this ticket.');
+      }
+    }
     const saved=await this.ticketComments.save(this.ticketComments.create({ticketId:id,authorUserId:user.id,body,isInternal}));
     await this.audit(user,'HELPDESK_COMMENT_ADDED','helpdesk_ticket_comment',saved.id,{ticketId:id}); return saved;
   }
@@ -328,9 +380,68 @@ export class RemainingAcademicService {
     if (!Number.isInteger(input.pointsEarned)||!Number.isInteger(input.pointsPossible)||input.pointsEarned<0||input.pointsPossible<=0||input.pointsEarned>input.pointsPossible) {
       throw new BadRequestException('Grade points are invalid.');
     }
+    const sectionRows = await this.dataSource.query(
+      `SELECT course."id" AS "courseId",
+              course."department_id" AS "departmentId",
+              offering."academic_term_id" AS "termId"
+       FROM "academic_sections" section
+       INNER JOIN "course_offerings" offering
+         ON offering."id" = section."course_offering_id"
+       INNER JOIN "courses" course
+         ON course."id" = offering."course_id"
+       WHERE section."id" = $1`,
+      [input.sectionId],
+    ) as Array<{ courseId: string; departmentId: string; termId: string }>;
+    const section = sectionRows[0];
+    if (!section) throw new NotFoundException('Academic section not found.');
+    if (section.courseId !== input.courseId) {
+      throw new BadRequestException('Course does not match the selected section.');
+    }
+    if (input.termId && section.termId !== input.termId) {
+      throw new BadRequestException('Term does not match the selected section.');
+    }
+
+    const assignments = await this.activeRoleAssignments(user);
+    const teacherAssignment = await this.dataSource
+      .getRepository(AcademicTeacherSectionAssignmentEntity)
+      .findOne({
+        where: {
+          sectionId: input.sectionId,
+          teacherUserId: user.id,
+          status: 'active',
+        },
+      });
+    const isAssignedInstructor = Boolean(teacherAssignment) && assignments.some(
+      (assignment) =>
+        assignment.role?.code === 'instructor' &&
+        assignment.scopeType === 'department' &&
+        assignment.scopeId === section.departmentId,
+    );
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.grades.manage',
+      roleCodes: isAssignedInstructor
+        ? ['instructor']
+        : ['department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: section.departmentId,
+    });
+
+    const enrollment = await this.dataSource
+      .getRepository(AcademicStudentEnrollmentEntity)
+      .findOne({
+        where: {
+          sectionId: input.sectionId,
+          studentUserId: input.studentUserId,
+          status: 'active',
+        },
+      });
+    if (!enrollment) {
+      throw new ForbiddenException('The student must have an active enrollment in this section.');
+    }
+
     const rows = await this.dataSource.query(
       `INSERT INTO "academic_grade_records" ("student_user_id","section_id","course_id","term_id","points_earned","points_possible","letter_grade","status","approved_by_user_id","approved_at") VALUES ($1,$2,$3,$4,$5,$6,$7,'approved',$8,now()) RETURNING "id","student_user_id","section_id","course_id","points_earned","points_possible","letter_grade","status"`,
-      [input.studentUserId,input.sectionId,input.courseId,input.termId||null,input.pointsEarned,input.pointsPossible,input.letterGrade||null,user.id],
+      [input.studentUserId,input.sectionId,input.courseId,input.termId||section.termId,input.pointsEarned,input.pointsPossible,input.letterGrade||null,user.id],
     );
     await this.audit(user,'ACADEMIC_GRADE_APPROVED','academic_grade_record',rows[0].id,{courseId:input.courseId,sectionId:input.sectionId});
     return rows[0];
