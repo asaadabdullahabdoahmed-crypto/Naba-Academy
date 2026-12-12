@@ -1,7 +1,10 @@
-import heroGraduates from '../images/naba_hero_graduates_1791063898935.jpg';
-import loginVisual from '../images/naba_login_visual_1791063914385.jpg';
+import campus from '../images/naba-campus.webp';
+import digitalLearning from '../images/naba-digital-learning.webp';
+import heroGraduates from '../images/naba-students.webp';
 
 export const ASSET_IMAGES = {
+  campus,
+  digitalLearning,
   heroGraduates,
-  loginVisual,
+  loginVisual: digitalLearning,
 };

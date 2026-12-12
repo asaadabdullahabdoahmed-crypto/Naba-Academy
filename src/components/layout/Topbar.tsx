@@ -23,6 +23,7 @@ import { canAccessPortal } from '../../security/portal-access';
 
 interface TopbarProps {
   locale: Locale;
+  isMobileSidebarOpen: boolean;
   onToggleMobileSidebar?: () => void;
   onOpenRouteVerifier: () => void;
   currentPortalKey?: string;
@@ -30,13 +31,14 @@ interface TopbarProps {
 
 export const Topbar: React.FC<TopbarProps> = ({
   locale,
+  isMobileSidebarOpen,
   onToggleMobileSidebar,
   currentPortalKey = 'student',
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { t, d, isAr } = useTranslation();
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [isPortalDropdownOpen, setIsPortalDropdownOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -74,16 +76,18 @@ export const Topbar: React.FC<TopbarProps> = ({
   const currentPortalObj = portalsList.find((p) => p.key === currentPortalKey) || portalsList[1];
 
   return (
-    <header className="sticky top-0 z-50 h-16 bg-white border-b border-[#DCE3EB] shadow-xs">
-      <div className="h-full px-4 md:px-6 flex items-center justify-between gap-4">
+    <header className="portal-topbar sticky top-0 z-50 h-16 bg-white border-b border-[#CBD5E1] shadow-xs">
+      <div className="portal-topbar__inner h-full px-4 md:px-6 flex items-center justify-between gap-4">
         {/* Left Side: Brand Logo & Mobile Toggle */}
-        <div className="flex items-center gap-3 md:gap-4">
+        <div className="portal-topbar__brand flex items-center gap-3 md:gap-4">
           {onToggleMobileSidebar && (
             <button
               type="button"
               onClick={onToggleMobileSidebar}
-              className="p-2 -ms-2 rounded-lg text-[#102033] hover:bg-[#EFF3F8] lg:hidden"
-              aria-label="Toggle navigation"
+              className="min-h-11 min-w-11 rounded-lg text-[#1E293B] hover:bg-[#F1F5F9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7] lg:hidden"
+              aria-label={isAr ? 'فتح أو إغلاق التنقل' : 'Open or close navigation'}
+              aria-controls="portal-navigation"
+              aria-expanded={isMobileSidebarOpen}
             >
               <Menu size={20} />
             </button>
@@ -93,8 +97,9 @@ export const Topbar: React.FC<TopbarProps> = ({
           <Link
             to={`/${locale}`}
             className="flex items-center gap-2 group focus:outline-hidden"
+            aria-label={isAr ? 'الصفحة الرئيسية لأكاديمية نبا' : 'NABA Academy home'}
           >
-            <NabaLogo size="sm" variant="dark" showSubtitle={false} />
+            <NabaLogo size="sm" variant="dark" showText={false} showSubtitle={false} />
           </Link>
         </div>
 
@@ -104,11 +109,11 @@ export const Topbar: React.FC<TopbarProps> = ({
             <button
               type="button"
               onClick={() => setIsPortalDropdownOpen(!isPortalDropdownOpen)}
-              className="flex items-center gap-2 px-3 py-1.5 bg-[#EFF3F8] hover:bg-[#DCE3EB]/60 border border-[#DCE3EB] text-[#082B50] rounded-lg text-xs font-semibold transition-colors"
+              className="flex items-center gap-2 px-3 py-1.5 bg-[#E0F2FE] hover:bg-sky-100 border border-[#CBD5E1] text-[#09294D] rounded-lg text-xs font-semibold transition-colors"
             >
-              <currentPortalObj.icon size={15} className="text-[#082B50]" />
+              <currentPortalObj.icon size={15} className="text-[#09294D]" />
               <span>{t(currentPortalObj.titleKey)}</span>
-              <ChevronDown size={14} className="text-[#607086]" />
+              <ChevronDown size={14} className="text-[#64748B]" />
             </button>
 
             {isPortalDropdownOpen && (
@@ -118,8 +123,8 @@ export const Topbar: React.FC<TopbarProps> = ({
                   onClick={() => setIsPortalDropdownOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute top-full mt-1.5 start-0 z-30 w-56 bg-white rounded-xl border border-[#DCE3EB] shadow-lg py-1.5 animate-in fade-in slide-in-from-top-1">
-                  <div className="px-3 py-1.5 text-[11px] font-bold text-[#607086] border-b border-[#DCE3EB] uppercase">
+                <div className="absolute top-full mt-1.5 start-0 z-30 w-56 bg-white rounded-xl border border-[#CBD5E1] shadow-lg py-1.5 animate-in fade-in slide-in-from-top-1">
+                  <div className="px-3 py-1.5 text-[11px] font-bold text-[#64748B] border-b border-[#CBD5E1] uppercase">
                     {d.common.selectPortal}
                   </div>
                   {portalsList
@@ -131,11 +136,11 @@ export const Topbar: React.FC<TopbarProps> = ({
                       onClick={() => setIsPortalDropdownOpen(false)}
                       className={`flex items-center gap-2.5 px-3 py-2 text-xs font-medium transition-colors ${
                         currentPortalKey === portal.key
-                          ? 'bg-[#EFF3F8] text-[#082B50] font-bold'
-                          : 'text-[#102033] hover:bg-[#EFF3F8]'
+                          ? 'bg-[#E0F2FE] text-[#09294D] font-bold'
+                          : 'text-[#1E293B] hover:bg-[#F1F5F9]'
                       }`}
                     >
-                      <portal.icon size={15} className="text-[#082B50]" />
+                      <portal.icon size={15} className="text-[#09294D]" />
                       <span>{t(portal.titleKey)}</span>
                     </Link>
                     ))}
@@ -146,15 +151,16 @@ export const Topbar: React.FC<TopbarProps> = ({
         </div>
 
         {/* Right Controls */}
-        <div className="flex items-center gap-2 md:gap-3">
+        <div className="portal-topbar__controls flex items-center gap-2 md:gap-3">
           {/* Language Switch */}
           <button
             type="button"
             onClick={handleLanguageSwitch}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#102033] hover:bg-[#EFF3F8] border border-[#DCE3EB] transition-colors"
+            aria-label={d.common.switchLanguage}
+            className="flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[#1E293B] hover:bg-[#F1F5F9] border border-[#CBD5E1] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
           >
-            <Globe size={14} className="text-[#082B50]" />
-            <span>{isAr ? 'English' : 'العربية'}</span>
+            <Globe size={14} className="text-[#09294D]" />
+            <span className="hidden sm:inline">{isAr ? 'English' : 'العربية'}</span>
           </button>
 
           {/* Notifications Button */}
@@ -162,7 +168,9 @@ export const Topbar: React.FC<TopbarProps> = ({
             <button
               type="button"
               onClick={() => setIsNotifOpen(!isNotifOpen)}
-              className="relative p-2 rounded-lg text-[#607086] hover:text-[#102033] hover:bg-[#EFF3F8] border border-[#DCE3EB] transition-colors"
+              className="relative min-h-10 min-w-10 rounded-lg text-[#64748B] hover:text-[#1E293B] hover:bg-[#F1F5F9] border border-[#CBD5E1] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+              aria-expanded={isNotifOpen}
+              aria-controls="notification-panel"
               aria-label={d.common.notifications}
             >
               <Bell size={16} />
@@ -171,12 +179,12 @@ export const Topbar: React.FC<TopbarProps> = ({
             {isNotifOpen && (
               <>
                 <div className="fixed inset-0 z-20" onClick={() => setIsNotifOpen(false)} aria-hidden="true" />
-                <div className="absolute top-full mt-1.5 end-0 z-30 w-72 md:w-80 bg-white rounded-xl border border-[#DCE3EB] shadow-xl p-3">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#DCE3EB]">
-                    <span className="text-xs font-bold text-[#102033]">{d.common.notifications}</span>
+                <div id="notification-panel" role="region" aria-label={d.common.notifications} className="absolute top-full mt-1.5 end-0 z-30 w-[min(20rem,calc(100vw-2rem))] bg-white rounded-xl border border-[#CBD5E1] shadow-xl p-3">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#CBD5E1]">
+                    <span className="text-xs font-bold text-[#1E293B]">{d.common.notifications}</span>
                   </div>
-                  <div className="p-4 text-center text-xs text-[#607086]">
-                    {isAr ? 'لا توجد إشعارات جديدة حالياً' : 'No new notifications at this time'}
+                  <div className="p-4 text-center text-xs leading-6 text-[#64748B]" role="status">
+                    {isAr ? 'خدمة الإشعارات الأكاديمية غير متاحة حالياً.' : 'Academic notifications are not available in this environment.'}
                   </div>
                 </div>
               </>
@@ -188,8 +196,10 @@ export const Topbar: React.FC<TopbarProps> = ({
             <button
               type="button"
               onClick={() => setIsUserDropdownOpen(!isUserDropdownOpen)}
-              className="w-9 h-9 rounded-full bg-[#082B50] text-[#D6A53A] flex items-center justify-center border border-[#061E38] hover:ring-2 hover:ring-[#D6A53A]/30 transition-all cursor-pointer"
-              aria-label="User profile"
+              className="w-10 h-10 rounded-full bg-[#09294D] text-white flex items-center justify-center border border-[#061C35] hover:ring-2 hover:ring-[#0284C7]/30 transition-all cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+              aria-label={isAr ? 'قائمة الملف الشخصي' : 'Profile menu'}
+              aria-expanded={isUserDropdownOpen}
+              aria-controls="profile-panel"
             >
               <User size={16} />
             </button>
@@ -201,21 +211,30 @@ export const Topbar: React.FC<TopbarProps> = ({
                   onClick={() => setIsUserDropdownOpen(false)}
                   aria-hidden="true"
                 />
-                <div className="absolute top-full mt-1.5 end-0 z-30 w-56 bg-white rounded-xl border border-[#DCE3EB] shadow-xl py-2">
-                  <div className="px-4 py-2 border-b border-[#DCE3EB]">
-                    <p className="text-xs font-bold text-[#102033] truncate">
-                      {user ? (user.nameAr || user.nameEn || user.email) : t(currentPortalObj.titleKey)}
+                <div id="profile-panel" role="region" aria-label={isAr ? 'الملف الشخصي' : 'Profile'} className="absolute top-full mt-1.5 end-0 z-30 w-56 bg-white rounded-xl border border-[#CBD5E1] shadow-xl py-2">
+                  <div className="px-4 py-2 border-b border-[#CBD5E1]">
+                    <p className="text-xs font-bold text-[#1E293B] truncate">
+                      {user
+                        ? (locale === 'ar' ? user.nameAr || user.nameEn : user.nameEn || user.nameAr) || user.email
+                        : t(currentPortalObj.titleKey)}
                     </p>
-                    <p className="text-[11px] text-[#607086] mt-0.5 truncate">
+                    <p className="text-[11px] text-[#64748B] mt-0.5 truncate">
                       {user ? user.email : (isAr ? 'جلسة مستخدم نشطة' : 'Active user session')}
                     </p>
                   </div>
 
                   <div className="py-1">
+                    <Link
+                      to={`/${locale}/${currentPortalKey}/profile`}
+                      onClick={() => setIsUserDropdownOpen(false)}
+                      className="block px-4 py-2 text-xs font-semibold text-[#09294D] hover:bg-[#F1F5F9]"
+                    >
+                      {isAr ? 'الملف الشخصي' : 'Profile'}
+                    </Link>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#C93C3C] hover:bg-red-50 transition-colors"
+                      className="w-full flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#B91C1C] hover:bg-red-50 transition-colors"
                     >
                       <LogOut size={14} />
                       <span>{d.common.logout}</span>

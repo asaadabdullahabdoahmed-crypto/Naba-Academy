@@ -48,6 +48,7 @@ export const InstructorSettingsPage: React.FC<InstructorSettingsPageProps> = ({ 
                 </span>
               </div>
               <input
+                aria-label={isAr ? 'التسجيل التلقائي للمحاضرات' : 'Automatic lecture recording'}
                 type="checkbox"
                 checked={autoRecord}
                 onChange={(e) => setAutoRecord(e.target.checked)}
@@ -65,6 +66,7 @@ export const InstructorSettingsPage: React.FC<InstructorSettingsPageProps> = ({ 
                 </span>
               </div>
               <input
+                aria-label={isAr ? 'كتم الميكروفون عند الانضمام' : 'Mute microphone on entry'}
                 type="checkbox"
                 checked={muteOnEntry}
                 onChange={(e) => setMuteOnEntry(e.target.checked)}
@@ -82,6 +84,7 @@ export const InstructorSettingsPage: React.FC<InstructorSettingsPageProps> = ({ 
                 </span>
               </div>
               <input
+                aria-label={isAr ? 'تنبيهات البريد الإلكتروني' : 'Email alerts'}
                 type="checkbox"
                 checked={emailAlerts}
                 onChange={(e) => setEmailAlerts(e.target.checked)}

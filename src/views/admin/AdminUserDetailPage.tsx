@@ -15,11 +15,11 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
 
   return (
     <PortalPage
-      title={t('admin.adminPortalStatus.usersTitle')}
-      subtitle={t('admin.adminPortalStatus.userDetailUnavailable')}
+      title={t('views.admin.adminPortalStatus.usersTitle')}
+      subtitle={t('views.admin.adminPortalStatus.userDetailUnavailable')}
       breadcrumbs={[
         { label: isAr ? 'بوابة الإدارة' : 'Administrator Portal', path: `/${locale}/admin/dashboard` },
-        { label: t('admin.adminPortalStatus.usersTitle'), path: `/${locale}/admin/users` },
+        { label: t('views.admin.adminPortalStatus.usersTitle'), path: `/${locale}/admin/users` },
         { label: userId || (isAr ? 'تفاصيل الحساب' : 'Account details') },
       ]}
       locale={locale}
@@ -36,10 +36,10 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
       <section className="mx-auto max-w-3xl rounded-2xl border border-[#DCE3EB] bg-white p-8 text-center shadow-xs">
         <CircleAlert size={28} className="mx-auto text-[#082B50]" />
         <h2 className="mt-4 text-base font-bold text-[#102033]">
-          {t('admin.adminPortalStatus.userDetailUnavailable')}
+          {t('views.admin.adminPortalStatus.userDetailUnavailable')}
         </h2>
         <p className="mt-2 text-sm leading-6 text-[#607086]">
-          {t('admin.adminPortalStatus.userDirectoryDetails')}
+          {t('views.admin.adminPortalStatus.userDirectoryDetails')}
         </p>
         <p className="mt-4 font-mono text-xs text-[#607086]">
           {isAr ? 'معرف الحساب المطلوب' : 'Requested account ID'}: {userId || '—'}

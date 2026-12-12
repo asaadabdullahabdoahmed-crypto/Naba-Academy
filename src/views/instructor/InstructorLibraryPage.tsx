@@ -47,6 +47,7 @@ export const InstructorLibraryPage: React.FC<InstructorLibraryPageProps> = ({ lo
           <div className="relative flex-1 w-full">
             <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
             <input
+              aria-label={isAr ? 'البحث في المكتبة' : 'Search library'}
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -56,6 +57,7 @@ export const InstructorLibraryPage: React.FC<InstructorLibraryPageProps> = ({ lo
           </div>
 
           <select
+            aria-label={isAr ? 'تصنيف المكتبة' : 'Library category'}
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="w-full sm:w-56 bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"

@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, BookOpen, ArrowRight, ArrowLeft, PlusCircle, ChevronDown } from 'lucide-react';
+import { BookOpen, CalendarDays, Clock3, PlusCircle, Search } from 'lucide-react';
+import { AcademicDataStateMessage, getAcademicDataState, type AcademicDataState } from '../../components/academic/AcademicDataState';
 import { PortalPage } from '../../components/scaffold/PortalPage';
-import { Locale, useTranslation } from '../../i18n/dictionaries';
+import type { AcademicEnrollment } from '../../contracts/academicOperations';
+import { useTranslation } from '../../i18n/dictionaries';
+import type { Locale } from '../../i18n/dictionaries';
+import { listAllMyEnrollments } from '../../services/academicOperationsClient';
 
 interface StudentCoursesPageProps {
   locale: Locale;
@@ -10,98 +14,169 @@ interface StudentCoursesPageProps {
 
 export const StudentCoursesPage: React.FC<StudentCoursesPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
-  const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
+  const [enrollments, setEnrollments] = useState<AcademicEnrollment[]>([]);
+  const [state, setState] = useState<AcademicDataState>('loading');
+  const [search, setSearch] = useState('');
+  const [retry, setRetry] = useState(0);
+  const text = (en: string, ar: string) => isAr ? ar : en;
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedSort, setSelectedSort] = useState('newest');
+  useEffect(() => {
+    const controller = new AbortController();
+    setState('loading');
+    listAllMyEnrollments(controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setEnrollments(data);
+        setState('ready');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setEnrollments([]);
+        setState(getAcademicDataState(error));
+      });
+    return () => controller.abort();
+  }, [retry]);
+
+  const activeEnrollments = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase(locale);
+    return enrollments.filter((enrollment) => {
+      if (enrollment.status !== 'active') return false;
+      if (!query) return true;
+      const section = enrollment.section;
+      const searchable = [
+        section.course.code,
+        section.course.nameAr,
+        section.course.nameEn,
+        section.code,
+        section.term.code,
+        section.term.nameAr,
+        section.term.nameEn,
+      ].join(' ').toLocaleLowerCase(locale);
+      return searchable.includes(query);
+    });
+  }, [enrollments, locale, search]);
+
+  const handleRetry = () => setRetry((value) => value + 1);
+  const formatMeeting = (enrollment: AcademicEnrollment) => {
+    const meetings = enrollment.section.schedule;
+    if (!meetings?.length) return text('Meeting times not provided', 'مواعيد المحاضرات غير متوفرة');
+    const daysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const daysAr = ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
+    return meetings.map((meeting) => {
+      const day = (isAr ? daysAr : daysEn)[meeting.dayOfWeek] || text('Day not provided', 'اليوم غير محدد');
+      const time = meeting.startsAt && meeting.endsAt ? `${meeting.startsAt}–${meeting.endsAt}` : text('Time not provided', 'الوقت غير محدد');
+      return `${day} ${time}`;
+    }).join(' · ');
+  };
 
   return (
     <PortalPage
-      title={isAr ? 'المقررات الدراسية' : 'Courses & Curricula'}
-      subtitle={
-        isAr
-          ? 'استعراض المقررات الدراسية والبرامج الأكاديمية'
-          : 'Browse academic courses and curricula'
-      }
+      title={text('My Courses', 'مقرراتي الدراسية')}
+      subtitle={text('Courses and terms attached to your active academic enrollments.', 'المقررات والفصول المرتبطة بتسجيلاتك الأكاديمية النشطة.')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
-        { label: isAr ? 'المقررات الدراسية' : 'Courses' },
+        { label: text('Student Portal', 'بوابة الطالب'), path: `/${locale}/student/dashboard` },
+        { label: text('My Courses', 'مقرراتي الدراسية') },
       ]}
       locale={locale}
       actions={
         <Link
           to={`/${locale}/student/registration`}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs"
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#09294D] px-4 py-2 text-sm font-bold text-white hover:bg-[#061C35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
         >
-          <PlusCircle size={14} className="text-[#D6A53A]" />
-          <span>{isAr ? 'التسجيل الفصلي للمقررات' : 'Course Registration'}</span>
+          <PlusCircle size={16} aria-hidden="true" />
+          {text('Course registration', 'التسجيل الفصلي')}
         </Link>
       }
     >
-      <div className="space-y-6">
-        {/* Structurally Valid Search & Sorting Bar (No fabricated academic categories) */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          {/* Main Search Input */}
-          <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3.5 text-[#607086]" />
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-sm">
+          <label htmlFor="student-course-search" className="mb-2 block text-sm font-semibold text-[#1E293B]">
+            {text('Search your courses', 'البحث في مقرراتك')}
+          </label>
+          <div className="relative max-w-xl">
+            <Search size={17} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#64748B]" aria-hidden="true" />
             <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              disabled
-              placeholder={isAr ? 'البحث في المقررات الأكاديمية...' : 'Search academic courses...'}
-              className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl ps-10 pe-4 py-2.5 text-xs text-[#102033] disabled:cursor-not-allowed disabled:opacity-70"
+              id="student-course-search"
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={text('Course name, code, section, or term', 'اسم المقرر أو رمزه أو الشعبة أو الفصل')}
+              className="min-h-11 w-full rounded-xl border border-[#CBD5E1] bg-white py-2 ps-10 pe-3 text-sm text-[#1E293B] placeholder:text-[#64748B] focus:border-[#0284C7] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/20"
             />
           </div>
-
-          {/* Sort Dropdown */}
-          <div className="relative w-full sm:w-56">
-            <select
-              value={selectedSort}
-              onChange={(e) => setSelectedSort(e.target.value)}
-              disabled
-              className="w-full appearance-none bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3 py-2.5 text-xs text-[#102033] disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              <option value="newest">{isAr ? 'الترتيب: الأحدث إدراجاً' : 'Sort: Newest First'}</option>
-              <option value="title">{isAr ? 'الترتيب: أبجدياً' : 'Sort: Alphabetical'}</option>
-            </select>
-            <ChevronDown size={14} className="absolute top-1/2 -translate-y-1/2 end-3 text-[#607086] pointer-events-none" />
-          </div>
         </div>
 
-        {/* Corrected Empty State: Factual, Honest, No Fabricated Explanations */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
-            <BookOpen size={28} />
-          </div>
+        {state !== 'ready' ? (
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white px-5 shadow-sm" aria-live="polite" aria-busy={state === 'loading'}>
+            <AcademicDataStateMessage
+              state={state}
+              locale={locale}
+              resource={text('enrolled courses', 'المقررات المسجلة')}
+              onRetry={state === 'error' ? handleRetry : undefined}
+            />
+          </section>
+        ) : activeEnrollments.length === 0 ? (
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white p-8 text-center shadow-sm sm:p-12" role="status">
+            <BookOpen size={30} className="mx-auto text-[#0284C7]" aria-hidden="true" />
+            <h2 className="mt-4 text-lg font-bold text-[#09294D]">
+              {search.trim()
+                ? text('No active courses match this search.', 'لا توجد مقررات نشطة تطابق البحث.')
+                : text('No active course enrollments were returned.', 'لم تُرجع الخدمة تسجيلات مقررات نشطة.')}
+            </h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-[#64748B]">
+              {text('Course records are shown only when returned by the academic service.', 'تُعرض المقررات عند إرجاعها من خدمة البيانات الأكاديمية فقط.')}
+            </p>
+            {!search.trim() && (
+              <Link to={`/${locale}/student/registration`} className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#09294D] px-4 py-2 text-sm font-bold text-white">
+                <PlusCircle size={16} aria-hidden="true" /> {text('Review registration', 'مراجعة التسجيل')}
+              </Link>
+            )}
+          </section>
+        ) : (
+          <section aria-label={text('Enrolled courses', 'المقررات المسجلة')} className="grid min-w-0 gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+            {activeEnrollments.map((enrollment) => {
+              const { section } = enrollment;
+              return (
+                <article key={enrollment.enrollmentId} className="flex min-w-0 flex-col rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#E0F2FE] px-2.5 py-1 text-xs font-bold text-[#09294D]">
+                      <BookOpen size={14} aria-hidden="true" /> {section.course.code}
+                    </span>
+                    <span className="max-w-[45%] truncate rounded-lg bg-[#F1F5F9] px-2.5 py-1 text-xs font-semibold text-[#334155]">
+                      {text('Section', 'الشعبة')} {section.code}
+                    </span>
+                  </div>
+                  <h2 className="mt-4 break-words text-lg font-bold leading-7 text-[#09294D]">
+                    {isAr ? section.course.nameAr : section.course.nameEn}
+                  </h2>
+                  <p className="mt-2 flex items-start gap-2 text-sm text-[#64748B]">
+                    <CalendarDays size={16} className="mt-0.5 shrink-0 text-[#0284C7]" aria-hidden="true" />
+                    <span className="break-words">{isAr ? section.term.nameAr : section.term.nameEn} · {section.term.code}</span>
+                  </p>
+                  <p className="mt-2 flex items-start gap-2 text-sm text-[#64748B]">
+                    <Clock3 size={16} className="mt-0.5 shrink-0 text-[#0284C7]" aria-hidden="true" />
+                    <span className="break-words">{formatMeeting(enrollment)}</span>
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-[#64748B]">
+                    {text('Instructor details are not included in the student enrollment response.', 'بيانات المحاضر غير متضمنة في استجابة تسجيل الطالب.')}
+                  </p>
+                  <Link
+                    to={`/${locale}/student/courses/${section.id}`}
+                    className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl border border-[#0284C7] px-4 py-2 text-sm font-bold text-[#09294D] hover:bg-[#E0F2FE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+                  >
+                    {text('Course details', 'تفاصيل المقرر')}
+                  </Link>
+                </article>
+              );
+            })}
+          </section>
+        )}
 
-          <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'دليل المقررات غير متاح بعد' : 'Course catalog is not available yet.'}
-          </h3>
-
-          <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
-            {isAr
-              ? 'لم يتم ربط دليل المقررات بالخدمة الأكاديمية بعد؛ هذا لا يعني عدم وجود مقررات أو تسجيلات.'
-              : 'The course catalog is not connected to the academic service yet; this does not mean courses or enrollments are absent.'}
+        {state === 'ready' && enrollments.some((enrollment) => enrollment.status === 'cancelled') && (
+          <p className="text-sm text-[#64748B]">
+            {text('Cancelled enrollment records remain available in registration history.', 'تظل التسجيلات الملغاة متاحة في سجل التسجيل.')}
           </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to={`/${locale}/student/registration`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold transition-colors shadow-xs"
-            >
-              <PlusCircle size={14} className="text-[#D6A53A]" />
-              <span>{isAr ? 'الانتقال إلى التسجيل الفصلي' : 'Go to Course Registration'}</span>
-            </Link>
-
-            <Link
-              to={`/${locale}/student/advising`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white hover:bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] text-xs font-semibold transition-colors"
-            >
-              <span>{isAr ? 'استشارة المرشد الأكاديمي' : 'Consult Academic Advisor'}</span>
-            </Link>
-          </div>
-        </div>
+        )}
       </div>
     </PortalPage>
   );

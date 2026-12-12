@@ -16,9 +16,9 @@ export const PortalLayout: React.FC<PortalLayoutProps> = ({ locale, portalKey })
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-[#F7F9FC] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-3 border-[#082B50] border-t-transparent rounded-full animate-spin" />
+      <div className="portal-loading-screen min-h-screen bg-[#F1F5F9] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3" role="status" aria-live="polite">
+          <div className="w-8 h-8 border-3 border-[#09294D] border-t-transparent rounded-full animate-spin" />
           <span className="text-xs text-slate-500 font-medium">
             {locale === 'ar' ? 'جاري التحقق من الجلسة...' : 'Verifying session...'}
           </span>

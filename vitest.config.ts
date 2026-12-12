@@ -7,10 +7,13 @@ export default defineConfig({
     environment: 'jsdom',
     include: [
       'src/components/academic/**/*.test.tsx',
+      'src/components/layout/**/*.test.tsx',
       'src/data/**/*.test.ts',
       'src/contracts/**/*.test.ts',
       'src/services/**/*.test.ts',
       'src/views/admin/**/*.test.tsx',
+      'src/views/auth/**/*.test.tsx',
+      'src/views/instructor/**/*.test.tsx',
       'src/views/student/**/*.test.tsx',
     ],
     clearMocks: true,

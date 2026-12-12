@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Search,
@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { academicOperationsClient } from '../../services/academicOperationsClient';
+import type { AcademicSectionStudent } from '../../contracts/academicOperations';
 
 interface InstructorCourseStudentsPageProps {
   locale: Locale;
@@ -20,7 +22,19 @@ export const InstructorCourseStudentsPage: React.FC<InstructorCourseStudentsPage
   const [searchTerm, setSearchTerm] = useState('');
 
   // Data-driven student roster container: empty until real backend data is connected
-  const students: any[] = [];
+  const [students, setStudents] = useState<AcademicSectionStudent[]>([]);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!courseId) return;
+    academicOperationsClient.listStudents(courseId, { page: 1, pageSize: 100 })
+      .then((page) => setStudents(page.data))
+      .catch((error: unknown) => setLoadingError(error instanceof Error ? error.message : 'Unable to load roster'));
+  }, [courseId]);
+
+  const filteredStudents = students.filter((student) =>
+    `${student.nameAr} ${student.nameEn} ${student.studentUserId}`.toLowerCase().includes(searchTerm.toLowerCase()),
+  );
 
   return (
     <PortalPage
@@ -59,6 +73,7 @@ export const InstructorCourseStudentsPage: React.FC<InstructorCourseStudentsPage
           <div className="relative">
             <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
             <input
+              aria-label={isAr ? 'البحث عن الطلاب' : 'Search students'}
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -70,7 +85,8 @@ export const InstructorCourseStudentsPage: React.FC<InstructorCourseStudentsPage
 
         {/* Content or Honest Empty State */}
         <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
-          {students.length > 0 ? (
+          {loadingError && <div role="alert" className="p-4 text-xs text-rose-700">{loadingError}</div>}
+          {filteredStudents.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-start text-xs">
                 <thead className="bg-[#EFF3F8] border-b border-[#DCE3EB] text-[#607086] font-semibold text-[11px]">
@@ -81,7 +97,16 @@ export const InstructorCourseStudentsPage: React.FC<InstructorCourseStudentsPage
                     <th className="py-3 px-4 text-start">{isAr ? 'الحالة الأكاديمية' : 'Status'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DCE3EB]" />
+                <tbody className="divide-y divide-[#DCE3EB]">
+                  {filteredStudents.map((student) => (
+                    <tr key={student.enrollmentId}>
+                      <td className="py-3.5 px-4 font-mono text-[#607086]">{student.studentUserId}</td>
+                      <td className="py-3.5 px-4 font-bold text-[#102033]">{isAr ? student.nameAr : student.nameEn}</td>
+                      <td className="py-3.5 px-4 text-[#607086]">—</td>
+                      <td className="py-3.5 px-4 font-bold text-[#16835d]">{isAr ? 'مسجل' : 'Enrolled'}</td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </div>
           ) : (

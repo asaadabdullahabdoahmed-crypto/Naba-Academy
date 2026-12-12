@@ -69,6 +69,33 @@ export class EnvironmentVariables {
     if (value === 'false' || value === false) return false;
     return value;
   })
+  @IsBoolean({ message: 'ASSESSMENTS_ENABLED must be a boolean' })
+  @IsOptional()
+  ASSESSMENTS_ENABLED = false;
+
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean({ message: 'ACADEMIC_WORKFLOWS_ENABLED must be a boolean' })
+  @IsOptional()
+  ACADEMIC_WORKFLOWS_ENABLED = false;
+
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
+  @IsBoolean({ message: 'COMPLETE_ACADEMIC_ENABLED must be a boolean' })
+  @IsOptional()
+  COMPLETE_ACADEMIC_ENABLED = false;
+
+  @Transform(({ value }) => {
+    if (value === 'true' || value === true) return true;
+    if (value === 'false' || value === false) return false;
+    return value;
+  })
   @IsBoolean({ message: 'DATABASE_SSL must be a boolean' })
   @IsOptional()
   DATABASE_SSL?: boolean = false;

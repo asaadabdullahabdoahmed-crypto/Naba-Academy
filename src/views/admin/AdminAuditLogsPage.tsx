@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Shield, Search, Filter, History, ShieldCheck, Download, AlertCircle } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import type { AuditLogItem } from '../../types';
+import { listAdministrationAuditEvents } from '../../services/completeAcademicClient';
 
 interface AdminAuditLogsPageProps {
   locale: Locale;
@@ -14,7 +15,28 @@ export const AdminAuditLogsPage: React.FC<AdminAuditLogsPageProps> = ({ locale }
   const [actionFilter, setActionFilter] = useState('ALL');
 
   // Domain audit log records from backend (empty state when not connected)
-  const logs: AuditLogItem[] = [];
+  const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listAdministrationAuditEvents()
+      .then((events) => setLogs(events.map((event) => ({
+        id: event.id,
+        timestamp: new Date(event.occurredAt).toLocaleString(),
+        actorAr: event.actorUserId,
+        actorEn: event.actorUserId,
+        action: event.action,
+        actionAr: event.action,
+        actionEn: event.action,
+        user: event.actorUserId,
+        role: event.entityType,
+        detailsAr: JSON.stringify(event.details),
+        detailsEn: JSON.stringify(event.details),
+        ip: '—',
+        status: 'success',
+      }))))
+      .catch((error: unknown) => setLoadingError(error instanceof Error ? error.message : 'Unable to load audit events'));
+  }, []);
 
   const filtered = logs.filter((l) => {
     const matchSearch =
@@ -42,7 +64,7 @@ export const AdminAuditLogsPage: React.FC<AdminAuditLogsPageProps> = ({ locale }
       actions={
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
           <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
+          <span>{isAr ? 'مربوط بسجل التدقيق المؤسسي' : 'Connected to Institutional Audit'}</span>
         </div>
       }
     >
@@ -78,6 +100,9 @@ export const AdminAuditLogsPage: React.FC<AdminAuditLogsPageProps> = ({ locale }
 
         {/* Content / Empty State */}
         <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
+          {loadingError && (
+            <div role="alert" className="p-4 text-xs text-rose-700">{loadingError}</div>
+          )}
           {filtered.length === 0 ? (
             <div className="py-20 px-4 text-center">
               <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">

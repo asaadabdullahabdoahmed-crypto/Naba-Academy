@@ -28,8 +28,8 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
   } else if (isSecurityView) {
     pageTitle = isAr ? 'الأمان وجلسات الدخول' : 'Security & Access Settings';
     pageSubtitle = isAr
-      ? 'سياسات المصادقة الثنائية (2FA)، مهلة خمول الجلسات، وتأمين الحسابات'
-      : 'Two-factor authentication policies, session timeouts, and account security';
+      ? 'مهلة خمول الجلسات، وتدابير تأمين الحسابات، وسياسات النسخ الاحتياطي'
+      : 'Session timeout, account security, and backup policies';
   }
 
   return (
@@ -83,7 +83,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'السماح للطلاب بإضافة وحذف المقررات إلكترونياً' : 'Permit enrolled students to add/drop courses online'}
                   </span>
                 </div>
-                <input type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
+                <input aria-label={isAr ? 'تفعيل التسجيل الذاتي للفصل' : 'Enable student self-registration'} type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
               </div>
 
               <div className="flex items-center justify-between py-2 border-b border-[#DCE3EB]">
@@ -95,7 +95,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'منع التسجيل في المقررات المتقدمة دون اجتياز المتطلب' : 'Block registration if prerequisites are not completed'}
                   </span>
                 </div>
-                <input type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
+                <input aria-label={isAr ? 'التحقق الآلي من المتطلبات السابقة' : 'Enforce prerequisite checking'} type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
               </div>
 
               <div className="grid grid-cols-2 gap-4 pt-2">
@@ -104,6 +104,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'الحد الأدنى للعبء الفصلي (ساعة)' : 'Minimum Term Credits'}
                   </label>
                   <input
+                    aria-label={isAr ? 'الحد الأدنى للعبء الفصلي' : 'Minimum term credits'}
                     type="number"
                     defaultValue={12}
                     disabled
@@ -115,6 +116,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'الحد الأقصى للعبء الفصلي (ساعة)' : 'Maximum Term Credits'}
                   </label>
                   <input
+                    aria-label={isAr ? 'الحد الأقصى للعبء الفصلي' : 'Maximum term credits'}
                     type="number"
                     defaultValue={19}
                     disabled
@@ -154,13 +156,13 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
               <div className="flex items-center justify-between py-2 border-b border-[#DCE3EB]">
                 <div>
                   <span className="font-bold text-[#102033] block">
-                    {isAr ? 'إلزامية المصادقة الثنائية (2FA) للمشرفين' : 'Mandatory 2FA for Administrators'}
+                    {isAr ? 'حماية الجلسات المفعلة' : 'Session Protection Active'}
                   </span>
                   <span className="text-[#607086] text-[11px]">
-                    {isAr ? 'طلب رمز تحقق إضافي عند تسجيل الدخول' : 'Require one-time passcode for admin logins'}
+                    {isAr ? 'ملفات تعريف ارتباط HTTP-only، تحقق الجلسة في الخادم، وحماية CSRF' : 'HTTP-only cookies, server session validation, and CSRF protection'}
                   </span>
                 </div>
-                <input type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
+                <Shield size={16} className="text-[#16835d]" />
               </div>
 
               <div className="grid grid-cols-2 gap-4 pt-2">
@@ -169,6 +171,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'مهلة خمول الجلسة (دقائق)' : 'Session Idle Timeout (min)'}
                   </label>
                   <input
+                    aria-label={isAr ? 'مهلة خمول الجلسة بالدقائق' : 'Session idle timeout minutes'}
                     type="number"
                     defaultValue={30}
                     disabled
@@ -180,6 +183,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'الحد الأقصى لمحاولات الدخول الخاطئة' : 'Max Failed Login Attempts'}
                   </label>
                   <input
+                    aria-label={isAr ? 'الحد الأقصى لمحاولات الدخول' : 'Maximum failed login attempts'}
                     type="number"
                     defaultValue={5}
                     disabled
@@ -221,6 +225,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                   {isAr ? 'اسم المنظومة الأكاديمية' : 'Platform Name'}
                 </label>
                 <input
+                  aria-label={isAr ? 'اسم المنظومة الأكاديمية' : 'Platform name'}
                   type="text"
                   defaultValue="NABA Academy"
                   disabled
@@ -233,7 +238,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                   <label className="block text-xs font-semibold text-[#102033] mb-1">
                     {isAr ? 'اللغة الافتراضية' : 'Default Language'}
                   </label>
-                  <select disabled className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg p-2.5 text-[#102033] cursor-not-allowed">
+                  <select aria-label={isAr ? 'اللغة الافتراضية' : 'Default language'} disabled className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg p-2.5 text-[#102033] cursor-not-allowed">
                     <option value="ar">{isAr ? 'العربية' : 'Arabic'}</option>
                     <option value="en">{isAr ? 'الإنجليزية' : 'English'}</option>
                   </select>
@@ -243,6 +248,7 @@ export const AdminSettingsPage: React.FC<AdminSettingsPageProps> = ({ locale }) 
                     {isAr ? 'الفصل الأكاديمي النشط' : 'Active Term'}
                   </label>
                   <input
+                    aria-label={isAr ? 'الفصل الأكاديمي النشط' : 'Active term'}
                     type="text"
                     defaultValue="—"
                     disabled

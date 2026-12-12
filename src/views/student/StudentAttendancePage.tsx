@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { UserCheck, CheckCircle2, AlertTriangle, Clock, ArrowRight, ArrowLeft, ShieldCheck, FileText } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { listMyAttendance, type StudentAttendanceRecord } from '../../services/academicWorkflowClient';
+import { useToast } from '../../components/ui/toast';
 
 interface StudentAttendancePageProps {
   locale: Locale;
@@ -10,6 +12,16 @@ interface StudentAttendancePageProps {
 
 export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
+  const [records, setRecords] = useState<StudentAttendanceRecord[]>([]);
+  useEffect(() => {
+    listMyAttendance()
+      .then(setRecords)
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل سجل الحضور.' : 'Unable to load attendance.')));
+  }, [isAr, toast]);
+  const presentCount = records.filter((record) => record.status === 'present' || record.status === 'late').length;
+  const excusedCount = records.filter((record) => record.status === 'excused').length;
+  const overall = records.length ? `${Math.round((presentCount / records.length) * 100)}%` : '—';
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   return (
@@ -27,7 +39,7 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
       locale={locale}
       actions={
         <Link
-          to={`/${locale}/student/appeals`}
+          to={`/${locale}/student/support`}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] rounded-lg text-xs font-bold transition-colors shadow-xs"
         >
           <FileText size={14} className="text-[#D6A53A]" />
@@ -60,7 +72,7 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
               {isAr ? 'نسبة الحضور الإجمالية' : 'Overall Attendance'}
             </span>
             <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">
-              —
+              {overall}
             </div>
             <span className="text-[11px] text-[#607086] mt-1 block">
               {isAr ? 'تحسب من الفصول الافتراضية' : 'Calculated from virtual classes'}
@@ -72,7 +84,7 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
               {isAr ? 'الأعذار المقبولة' : 'Excused Absences'}
             </span>
             <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">
-              —
+              {excusedCount || '—'}
             </div>
             <span className="text-[11px] text-[#607086] mt-1 block">
               {isAr ? 'عبر البوابة الأكاديمية' : 'Via academic portal'}
@@ -92,7 +104,30 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
           </div>
         </div>
 
-        {/* Factual Academic Empty State */}
+        {records.length > 0 ? (
+          <div className="bg-white rounded-2xl border border-[#DCE3EB] overflow-hidden shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead className="bg-[#F7F9FC] text-[#607086]">
+                  <tr>
+                    <th className="px-4 py-3 text-start">{isAr ? 'تاريخ الجلسة' : 'Session Date'}</th>
+                    <th className="px-4 py-3 text-start">{isAr ? 'الحالة' : 'Status'}</th>
+                    <th className="px-4 py-3 text-start">{isAr ? 'ملاحظات' : 'Notes'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DCE3EB]">
+                  {records.map((record) => (
+                    <tr key={record.id}>
+                      <td className="px-4 py-3 text-[#102033]">{new Date(record.startsAt).toLocaleString()}</td>
+                      <td className="px-4 py-3 font-bold text-[#082B50]">{record.status}</td>
+                      <td className="px-4 py-3 text-[#607086]">{record.notes || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
         <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
           <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
             <UserCheck size={28} className="text-[#082B50]" />
@@ -125,6 +160,7 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
             </Link>
           </div>
         </div>
+        )}
       </div>
     </PortalPage>
   );

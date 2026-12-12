@@ -33,6 +33,7 @@ export const InstructorAnalyticsPage: React.FC<InstructorAnalyticsPageProps> = (
               {isAr ? 'تصفية حسب المقرر:' : 'Filter by Course:'}
             </span>
             <select
+              aria-label={isAr ? 'تصفية حسب المقرر' : 'Filter by course'}
               value={selectedCourse}
               onChange={(e) => setSelectedCourse(e.target.value)}
               className="bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-1.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"

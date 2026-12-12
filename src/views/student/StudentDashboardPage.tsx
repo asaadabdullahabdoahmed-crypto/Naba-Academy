@@ -1,29 +1,27 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  GraduationCap,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
-  Calendar,
-  Clock,
-  Award,
-  Video,
+  CalendarDays,
   ClipboardList,
   Bell,
-  ArrowRight,
-  ArrowLeft,
-  FolderArchive,
+  GraduationCap,
+  MapPin,
   PlusCircle,
-  Headphones,
-  CheckCircle2,
-  Tv,
-  CircleAlert,
-  LoaderCircle,
-  RotateCw,
+  UserRound,
 } from 'lucide-react';
+import { AcademicDataStateMessage, getAcademicDataState, type AcademicDataState } from '../../components/academic/AcademicDataState';
 import { PortalPage } from '../../components/scaffold/PortalPage';
+import type { StudentAcademicPlacement } from '../../contracts/academicCatalog';
+import type { AcademicEnrollment } from '../../contracts/academicOperations';
 import { useAuth } from '../../context/AuthContext';
+import { useTranslation } from '../../i18n/dictionaries';
+import type { Locale } from '../../i18n/dictionaries';
 import { ApiError, apiClient } from '../../services/apiClient';
-import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { academicCatalogClient } from '../../services/academicCatalogClient';
+import { listAllMyEnrollments } from '../../services/academicOperationsClient';
 
 interface StudentDashboardPageProps {
   locale: Locale;
@@ -37,396 +35,368 @@ interface StudentAcademicProfile {
   collegeEn: string | null;
 }
 
-type AcademicProfileState =
-  | 'loading'
-  | 'ready'
-  | 'error'
-  | 'forbidden'
-  | 'unauthenticated';
+const catalogReadsEnabled = import.meta.env.VITE_ACADEMIC_CATALOG_READS_ENABLED === 'true';
+
+interface WeeklyMeeting {
+  enrollment: AcademicEnrollment;
+  dayOfWeek: number;
+  startsAt: string;
+  endsAt: string;
+  location?: string;
+}
+
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAYS_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
   const { user, isLoading: isAuthLoading, refreshUser } = useAuth();
+  const [profile, setProfile] = useState<StudentAcademicProfile | null>(null);
+  const [profileState, setProfileState] = useState<AcademicDataState>('loading');
+  const [placement, setPlacement] = useState<StudentAcademicPlacement | null>(null);
+  const [placementState, setPlacementState] = useState<AcademicDataState>(
+    catalogReadsEnabled ? 'loading' : 'disabled',
+  );
+  const [enrollments, setEnrollments] = useState<AcademicEnrollment[]>([]);
+  const [enrollmentsState, setEnrollmentsState] = useState<AcademicDataState>('loading');
+  const [retry, setRetry] = useState(0);
+  const text = (en: string, ar: string) => isAr ? ar : en;
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
-  const [academicProfile, setAcademicProfile] = useState<StudentAcademicProfile | null>(null);
-  const [academicProfileState, setAcademicProfileState] =
-    useState<AcademicProfileState>('loading');
-  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     if (isAuthLoading) return;
     if (!user) {
-      setAcademicProfileState('unauthenticated');
+      setProfileState('unauthenticated');
+      setEnrollmentsState('unauthenticated');
       return;
     }
 
-    let active = true;
-    const controller = new AbortController();
-    setAcademicProfileState('loading');
+    const profileController = new AbortController();
+    const enrollmentsController = new AbortController();
+    setProfileState('loading');
+    setEnrollmentsState('loading');
 
     apiClient
-      .get<StudentAcademicProfile>('/students/me/academic-profile', {
-        signal: controller.signal,
-      })
-      .then((profile) => {
-        if (!active) return;
-        setAcademicProfile(profile);
-        setAcademicProfileState('ready');
+      .get<StudentAcademicProfile>('/students/me/academic-profile', { signal: profileController.signal })
+      .then((result) => {
+        if (profileController.signal.aborted) return;
+        setProfile(result);
+        setProfileState('ready');
       })
       .catch((error: unknown) => {
-        if (!active) return;
-        if (
-          error instanceof ApiError &&
-          (error.status === 401 || error.code === 'SESSION_REVOKED')
-        ) {
-          setAcademicProfileState('unauthenticated');
+        if (profileController.signal.aborted) return;
+        setProfileState(getAcademicDataState(error));
+        if (error instanceof ApiError && (error.status === 401 || error.code === 'SESSION_REVOKED')) {
           void refreshUser();
-          return;
         }
-        setAcademicProfileState(
-          error instanceof ApiError && error.status === 403 ? 'forbidden' : 'error',
-        );
+      });
+
+    listAllMyEnrollments(enrollmentsController.signal)
+      .then((data) => {
+        if (enrollmentsController.signal.aborted) return;
+        setEnrollments(data);
+        setEnrollmentsState('ready');
+      })
+      .catch((error: unknown) => {
+        if (enrollmentsController.signal.aborted) return;
+        setEnrollmentsState(getAcademicDataState(error));
+        if (error instanceof ApiError && (error.status === 401 || error.code === 'SESSION_REVOKED')) {
+          void refreshUser();
+        }
       });
 
     return () => {
-      active = false;
-      controller.abort();
+      profileController.abort();
+      enrollmentsController.abort();
     };
-  }, [isAuthLoading, refreshUser, retryCount, user]);
+  }, [isAuthLoading, refreshUser, retry, user]);
 
-  const notAvailable = isAr ? 'غير متوفر' : 'Not available';
-  const department =
-    (isAr ? academicProfile?.departmentAr : academicProfile?.departmentEn) ||
-    (isAr ? academicProfile?.departmentEn : academicProfile?.departmentAr) ||
-    notAvailable;
-  const college =
-    (isAr ? academicProfile?.collegeAr : academicProfile?.collegeEn) ||
-    (isAr ? academicProfile?.collegeEn : academicProfile?.collegeAr) ||
-    notAvailable;
+  useEffect(() => {
+    if (!catalogReadsEnabled) {
+      setPlacement(null);
+      setPlacementState('disabled');
+      return;
+    }
+    if (isAuthLoading) return;
+    if (!user) {
+      setPlacementState('unauthenticated');
+      return;
+    }
+
+    const controller = new AbortController();
+    setPlacementState('loading');
+    academicCatalogClient
+      .getMyPlacement(controller.signal)
+      .then(({ current }) => {
+        if (controller.signal.aborted) return;
+        setPlacement(current);
+        setPlacementState('ready');
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setPlacementState(getAcademicDataState(error));
+        if (error instanceof ApiError && (error.status === 401 || error.code === 'SESSION_REVOKED')) {
+          void refreshUser();
+        }
+      });
+
+    return () => controller.abort();
+  }, [isAuthLoading, refreshUser, retry, user]);
+
+  const activeEnrollments = useMemo(
+    () => enrollments.filter((enrollment) => enrollment.status === 'active'),
+    [enrollments],
+  );
+  const meetings = useMemo<WeeklyMeeting[]>(() => activeEnrollments.flatMap((enrollment) => (
+    enrollment.section.schedule?.map((meeting) => ({ enrollment, ...meeting })) ?? []
+  )).filter((meeting) => meeting.dayOfWeek >= 0 && meeting.dayOfWeek < 7)
+    .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startsAt.localeCompare(b.startsAt)), [activeEnrollments]);
+  const displayName = (locale === 'ar' ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr) || user?.email;
+  const department = (isAr ? profile?.departmentAr : profile?.departmentEn)
+    || (isAr ? profile?.departmentEn : profile?.departmentAr);
+  const college = (isAr ? profile?.collegeAr : profile?.collegeEn)
+    || (isAr ? profile?.collegeEn : profile?.collegeAr);
+  const days = isAr ? DAYS_AR : DAYS_EN;
 
   return (
     <PortalPage
-      title={isAr ? 'لوحة تحكم الطالب' : 'Student Dashboard'}
-      subtitle={
-        isAr
-          ? 'مرحباً بك في رحلتك التعليمية مع أكاديمية نبا'
-          : 'Welcome to your academic journey with NABA Academy'
-      }
+      title={text('Student Dashboard', 'لوحة تحكم الطالب')}
+      subtitle={text('Your academic activity and verified student information.', 'ملخص نشاطك الأكاديمي وبياناتك الطلابية المعتمدة.')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
-        { label: isAr ? 'الرئيسية' : 'Dashboard' },
+        { label: text('Student Portal', 'بوابة الطالب'), path: `/${locale}/student/dashboard` },
+        { label: text('Dashboard', 'لوحة التحكم') },
       ]}
       locale={locale}
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link
             to={`/${locale}/student/registration`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#09294D] px-4 py-2 text-sm font-bold text-white hover:bg-[#061C35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
           >
-            <PlusCircle size={14} className="text-[#D6A53A]" />
-            <span>{isAr ? 'التسجيل الفصلي للمقررات' : 'Course Registration'}</span>
+            <PlusCircle size={16} aria-hidden="true" />
+            {text('Registration', 'التسجيل')}
           </Link>
           <Link
             to={`/${locale}/student/schedule`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] rounded-lg text-xs font-bold transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-bold text-[#09294D] hover:bg-[#F1F5F9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
           >
-            <Calendar size={14} />
-            <span>{isAr ? 'الجدول الدراسي' : 'Class Schedule'}</span>
+            <CalendarDays size={16} aria-hidden="true" />
+            {text('Timetable', 'الجدول الدراسي')}
           </Link>
         </div>
       }
     >
       <div className="space-y-6">
-        <div
-          role="status"
-          className="rounded-xl border border-[#DCE3EB] bg-[#F7F9FC] px-4 py-3 text-xs leading-relaxed text-[#607086]"
-        >
-          {isAr
-            ? 'بيانات المقررات والواجبات والجدول الأكاديمي غير متاحة بعد. هذه الحالة لا تعني عدم وجود سجلات للطالب.'
-            : 'Course, assignment, and timetable data are not available yet. These placeholders do not mean that no student records exist.'}
-        </div>
+        <section className="rounded-2xl bg-[#09294D] p-5 text-white shadow-sm sm:p-7">
+          <p className="text-sm text-sky-100">{text('Welcome back', 'مرحباً بعودتك')}</p>
+          <h2 className="mt-1 break-words text-2xl font-bold">{displayName || text('Student', 'الطالب')}</h2>
+          <p className="mt-2 text-sm text-sky-100">
+            {text('Use this dashboard to review information provided by your academic records.', 'استخدم لوحة التحكم لمراجعة البيانات الواردة من سجلك الأكاديمي.')}
+          </p>
+        </section>
 
-        <section
-          className="rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs sm:p-6"
-          aria-live="polite"
-          aria-busy={academicProfileState === 'loading'}
-        >
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCE3EB] pb-3">
-            <div>
-              <h3 className="text-sm font-bold text-[#102033]">
-                {isAr ? 'البيانات الأكاديمية الحالية في الحساب' : 'Academic profile on your account'}
-              </h3>
-              <p className="mt-1 text-xs text-[#607086]">
-                {isAr
-                  ? 'هذه بيانات الحساب الحالية وليست تسكينًا موحدًا معتمدًا.'
-                  : 'These are existing account fields, not a verified normalized placement.'}
-              </p>
+        <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#CBD5E1] pb-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E0F2FE] text-[#0284C7]">
+                <UserRound size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-[#09294D]">{text('Academic profile', 'الملف الأكاديمي')}</h2>
+                <p className="mt-1 text-sm text-[#64748B]">{text('College and department linked to your account.', 'الكلية والقسم المرتبطان بحسابك.')}</p>
+              </div>
             </div>
-            <Link
-              to={`/${locale}/student/profile`}
-              className="text-xs font-bold text-[#082B50] underline underline-offset-4"
-            >
-              {isAr ? 'الملف الأكاديمي' : 'Academic profile'}
+            <Link to={`/${locale}/student/profile`} className="text-sm font-bold text-[#0284C7] underline underline-offset-4">
+              {text('View profile', 'عرض الملف')}
             </Link>
           </div>
-
-          {academicProfileState === 'loading' && (
-            <p className="flex items-center gap-2 py-4 text-xs text-[#607086]" role="status">
-              <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
-              {isAr ? 'جارٍ تحميل البيانات الأكاديمية...' : 'Loading academic profile...'}
-            </p>
-          )}
-          {academicProfileState === 'ready' && (
+          {profileState === 'ready' ? (
             <dl className="grid gap-4 pt-4 sm:grid-cols-2">
               <div>
-                <dt className="text-xs text-[#607086]">{isAr ? 'الكلية' : 'College'}</dt>
-                <dd className="mt-1 text-sm font-semibold text-[#102033]">{college}</dd>
+                <dt className="text-sm text-[#64748B]">{text('College', 'الكلية')}</dt>
+                <dd className="mt-1 break-words font-semibold text-[#1E293B]">{college || text('Not available', 'غير متوفر')}</dd>
               </div>
               <div>
-                <dt className="text-xs text-[#607086]">{isAr ? 'القسم' : 'Department'}</dt>
-                <dd className="mt-1 text-sm font-semibold text-[#102033]">{department}</dd>
+                <dt className="text-sm text-[#64748B]">{text('Department', 'القسم')}</dt>
+                <dd className="mt-1 break-words font-semibold text-[#1E293B]">{department || text('Not available', 'غير متوفر')}</dd>
               </div>
             </dl>
-          )}
-          {academicProfileState === 'unauthenticated' && (
-            <p className="py-4 text-xs text-[#607086]" role="status">
-              {isAr
-                ? 'الجلسة غير متاحة لعرض البيانات الأكاديمية.'
-                : 'A valid session is required to view your academic profile.'}
-            </p>
-          )}
-          {academicProfileState === 'forbidden' && (
-            <p className="py-4 text-xs text-[#607086]" role="status">
-              {isAr
-                ? 'ليست لديك صلاحية عرض هذه البيانات الأكاديمية.'
-                : 'You are not authorized to view this academic profile.'}
-            </p>
-          )}
-          {academicProfileState === 'error' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-              <p className="flex items-center gap-2 text-xs text-[#607086]" role="alert">
-                <CircleAlert size={15} aria-hidden="true" />
-                {isAr ? 'تعذر تحميل البيانات الأكاديمية.' : 'Could not load academic profile.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setRetryCount((count) => count + 1)}
-                className="inline-flex items-center gap-2 rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs font-bold text-[#082B50] hover:bg-[#EFF3F8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#082B50]"
-              >
-                <RotateCw size={14} aria-hidden="true" />
-                {isAr ? 'إعادة المحاولة' : 'Retry'}
-              </button>
-            </div>
+          ) : (
+            <AcademicDataStateMessage
+              state={profileState}
+              locale={locale}
+              resource={text('academic profile', 'الملف الأكاديمي')}
+              onRetry={profileState === 'error' ? () => setRetry((value) => value + 1) : undefined}
+            />
           )}
         </section>
 
-        {/* Top Section: دوراتي الحالية (Current Courses) */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs">
-          <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#DCE3EB]">
+        <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-3 flex items-center gap-3">
+            <GraduationCap size={20} className="text-[#0284C7]" aria-hidden="true" />
             <div>
-              <h3 className="text-base font-bold text-[#082B50]">
-                {isAr ? 'المقررات الدراسية' : 'Enrolled Courses'}
-              </h3>
-              <p className="text-xs text-[#607086] mt-0.5">
-                {isAr ? 'قائمة المقررات المسجلة للطالب' : 'List of enrolled academic courses'}
+              <h2 className="font-bold text-[#09294D]">{text('Current program placement', 'التسكين الأكاديمي الحالي')}</h2>
+              <p className="mt-1 text-sm text-[#64748B]">{text('Program placement returned by the academic catalog service.', 'بيانات البرنامج الواردة من خدمة الهيكل الأكاديمي.')}</p>
+            </div>
+          </div>
+          {placementState === 'ready' ? (
+            placement ? (
+              <dl className="grid gap-3 rounded-xl bg-[#F1F5F9] p-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-sm text-[#64748B]">{text('Program', 'البرنامج')}</dt>
+                  <dd className="mt-1 break-words font-semibold text-[#1E293B]">
+                    {isAr ? placement.program.nameAr : placement.program.nameEn} · {placement.program.code}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-[#64748B]">{text('Credential level', 'المستوى العلمي')}</dt>
+                  <dd className="mt-1 break-words font-semibold text-[#1E293B]">
+                    {isAr ? placement.program.credentialLevel.nameAr : placement.program.credentialLevel.nameEn}
+                  </dd>
+                </div>
+              </dl>
+            ) : (
+              <p role="status" className="rounded-xl bg-[#F1F5F9] p-4 text-sm leading-6 text-[#64748B]">
+                {text('No current program placement was returned.', 'لم تُرجع الخدمة تسكيناً أكاديمياً حالياً.')}
               </p>
-            </div>
-            <Link
-              to={`/${locale}/student/courses`}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#082B50] hover:text-[#174F89]"
-            >
-              <span>{isAr ? 'عرض الكل' : 'View All'}</span>
-              <ArrowIcon size={13} />
-            </Link>
-          </div>
-
-          {/* Corrected Neutral Empty State (No assumed operational facts) */}
-          <div className="py-12 px-4 text-center max-w-md mx-auto">
-            <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-              <BookOpen size={24} />
-            </div>
-            <h4 className="text-sm font-bold text-[#102033] mb-1">
-              {isAr ? 'بيانات المقررات غير متاحة بعد' : 'Course information is not available yet.'}
-            </h4>
-            <p className="text-xs text-[#607086] leading-relaxed mb-5">
-              {isAr
-                ? 'يتطلب عرض المقررات ربط النظام بخدمة البيانات الأكاديمية المعتمدة.'
-                : 'Displaying courses requires a connection to the approved academic data service.'}
+            )
+          ) : !catalogReadsEnabled ? (
+            <p role="status" className="rounded-xl bg-[#F1F5F9] p-4 text-sm leading-6 text-[#64748B]">
+              {text('Academic catalog reads are disabled in this environment.', 'قراءة بيانات الهيكل الأكاديمي غير مفعّلة في هذه البيئة.')}
             </p>
-            <Link
-              to={`/${locale}/student/registration`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold transition-colors shadow-xs"
-            >
-              <PlusCircle size={14} className="text-[#D6A53A]" />
-              <span>{isAr ? 'التسجيل الفصلي للمقررات' : 'Go to Course Registration'}</span>
-            </Link>
-          </div>
-        </div>
+          ) : (
+            <AcademicDataStateMessage
+              state={placementState}
+              locale={locale}
+              resource={text('program placement', 'التسكين الأكاديمي')}
+              onRetry={placementState === 'error' ? () => setRetry((value) => value + 1) : undefined}
+            />
+          )}
+        </section>
 
-        {/* Bottom Three Cards (Neutral Empty States, No assumptions) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Card 1: المحاضرات */}
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#DCE3EB]">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center">
-                    <Tv size={15} />
-                  </div>
-                  <h4 className="text-xs font-bold text-[#082B50]">
-                    {isAr ? 'المحاضرات المجدولة' : 'Scheduled Lectures'}
-                  </h4>
-                </div>
-              </div>
-
-              <div className="py-8 text-center">
-                <div className="w-10 h-10 rounded-xl bg-[#EFF3F8] text-[#607086] flex items-center justify-center mx-auto mb-2">
-                  <Video size={18} />
-                </div>
-                <h5 className="text-xs font-bold text-[#102033] mb-1">
-                  {isAr ? 'بيانات المحاضرات غير متاحة بعد' : 'Lecture information is not available yet.'}
-                </h5>
-                <p className="text-[11px] text-[#607086]">
-                  {isAr ? 'لم يتم ربط جدول المحاضرات بالخدمة الأكاديمية بعد.' : 'The lecture timetable is not connected to the academic service yet.'}
+        <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#CBD5E1] pb-4">
+            <div className="flex items-center gap-3">
+              <BookOpen size={20} className="text-[#0284C7]" aria-hidden="true" />
+              <div>
+                <h2 className="text-base font-bold text-[#09294D]">{text('My courses', 'مقرراتي الدراسية')}</h2>
+                <p className="mt-1 text-sm text-[#64748B]">
+                  {text('Enrolled courses returned by the academic service.', 'المقررات المسجلة حسب خدمة البيانات الأكاديمية.')}
                 </p>
               </div>
             </div>
-
-            <Link
-              to={`/${locale}/student/schedule`}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#EFF3F8] hover:bg-[#DCE3EB]/60 text-[#082B50] text-xs font-semibold transition-colors mt-2"
-            >
-              <span>{isAr ? 'الجدول الدراسي' : 'View Schedule'}</span>
-              <ArrowIcon size={12} />
+            <Link to={`/${locale}/student/courses`} className="inline-flex items-center gap-1 text-sm font-bold text-[#0284C7]">
+              {text('All courses', 'كل المقررات')} <ArrowIcon size={16} aria-hidden="true" />
             </Link>
           </div>
+          {enrollmentsState !== 'ready' ? (
+            <AcademicDataStateMessage
+              state={enrollmentsState}
+              locale={locale}
+              resource={text('enrolled courses', 'المقررات المسجلة')}
+              onRetry={enrollmentsState === 'error' ? () => setRetry((value) => value + 1) : undefined}
+            />
+          ) : activeEnrollments.length === 0 ? (
+            <p className="rounded-xl bg-[#F1F5F9] p-5 text-sm leading-6 text-[#64748B]" role="status">
+              {text('No active enrollments were returned for your account.', 'لم تُرجع الخدمة تسجيلات نشطة لهذا الحساب.')}
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {activeEnrollments.slice(0, 6).map((enrollment) => (
+                <Link
+                  key={enrollment.enrollmentId}
+                  to={`/${locale}/student/courses/${enrollment.section.id}`}
+                  className="min-w-0 rounded-xl border border-[#CBD5E1] p-4 transition hover:border-[#0284C7] hover:shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
+                >
+                  <p className="text-xs font-bold text-[#0284C7]">{enrollment.section.course.code} · {enrollment.section.code}</p>
+                  <h3 className="mt-2 break-words font-bold text-[#09294D]">
+                    {isAr ? enrollment.section.course.nameAr : enrollment.section.course.nameEn}
+                  </h3>
+                  <p className="mt-2 break-words text-sm text-[#64748B]">
+                    {isAr ? enrollment.section.term.nameAr : enrollment.section.term.nameEn}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          )}
+          {enrollmentsState === 'ready' && activeEnrollments.length > 6 && (
+            <p className="mt-3 text-sm text-[#64748B]">{text('Showing the first 6 enrollments.', 'عرض أول 6 تسجيلات.')}</p>
+          )}
+        </section>
 
-          {/* Card 2: الواجبات والتكليفات */}
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#DCE3EB]">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center">
-                    <ClipboardList size={15} />
-                  </div>
-                  <h4 className="text-xs font-bold text-[#082B50]">
-                    {isAr ? 'الواجبات والتكليفات' : 'Assignments & Coursework'}
-                  </h4>
-                </div>
+        <div className="grid gap-6 xl:grid-cols-2">
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-6">
+            <div className="mb-4 flex items-center gap-3 border-b border-[#CBD5E1] pb-4">
+              <CalendarDays size={20} className="text-[#0284C7]" aria-hidden="true" />
+              <div>
+                <h2 className="font-bold text-[#09294D]">{text('Weekly meetings', 'المحاضرات الأسبوعية')}</h2>
+                <p className="mt-1 text-sm text-[#64748B]">{text('Times attached to your active enrolled sections.', 'المواعيد المرتبطة بشعبك المسجلة النشطة.')}</p>
               </div>
+            </div>
+            {enrollmentsState !== 'ready' ? (
+              <p role={enrollmentsState === 'error' ? 'alert' : 'status'} className="rounded-xl bg-[#F1F5F9] p-4 text-sm leading-6 text-[#64748B]">
+                {enrollmentsState === 'loading'
+                  ? text('Loading meeting times from your enrollment records…', 'جارٍ تحميل مواعيد المحاضرات من سجلات تسجيلك…')
+                  : text('Meeting times cannot be shown until your enrollment data is available above.', 'لا يمكن عرض المواعيد حتى تتوفر بيانات التسجيل أعلاه.')}
+              </p>
+            ) : meetings.length === 0 ? (
+              <p className="rounded-xl bg-[#F1F5F9] p-4 text-sm leading-6 text-[#64748B]" role="status">
+                {text('No meeting times are available for your active enrollments.', 'لا تتوفر مواعيد محاضرات للتسجيلات النشطة.')}
+              </p>
+            ) : (
+              <ul className="space-y-3">
+                {meetings.slice(0, 4).map((meeting, index) => (
+                  <li key={`${meeting.enrollment.enrollmentId}-${meeting.dayOfWeek}-${meeting.startsAt}-${index}`} className="flex min-w-0 items-start justify-between gap-3 rounded-xl bg-[#F1F5F9] p-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#1E293B]">
+                        {isAr ? meeting.enrollment.section.course.nameAr : meeting.enrollment.section.course.nameEn}
+                      </p>
+                      <p className="mt-1 text-sm text-[#64748B]">
+                        {days[meeting.dayOfWeek]} · {meeting.startsAt || text('Time not provided', 'الوقت غير محدد')}
+                        {meeting.endsAt ? `–${meeting.endsAt}` : ''}
+                      </p>
+                    </div>
+                    {meeting.location && (
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-[#64748B]">
+                        <MapPin size={13} aria-hidden="true" /> {meeting.location}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link to={`/${locale}/student/schedule`} className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-[#0284C7]">
+              {text('Open timetable', 'فتح الجدول')} <ArrowIcon size={16} aria-hidden="true" />
+            </Link>
+          </section>
 
-              <div className="py-8 text-center">
-                <div className="w-10 h-10 rounded-xl bg-[#EFF3F8] text-[#607086] flex items-center justify-center mx-auto mb-2">
-                  <CheckCircle2 size={18} />
+          <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="mb-4 border-b border-[#CBD5E1] pb-4 font-bold text-[#09294D]">{text('Academic updates', 'المستجدات الأكاديمية')}</h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-xl bg-[#F1F5F9] p-4">
+                <div className="flex items-center gap-2 font-semibold text-[#1E293B]">
+                  <ClipboardList size={17} className="text-[#0284C7]" aria-hidden="true" />
+                  {text('Assignments', 'الواجبات')}
                 </div>
-                <h5 className="text-xs font-bold text-[#102033] mb-1">
-                  {isAr ? 'بيانات الواجبات غير متاحة بعد' : 'Assignment information is not available yet.'}
-                </h5>
-                <p className="text-[11px] text-[#607086]">
-                  {isAr ? 'لم يتم ربط الواجبات بالخدمة الأكاديمية بعد.' : 'Assignments are not connected to the academic service yet.'}
+                <p className="mt-2 text-sm leading-6 text-[#64748B]">
+                  {text('Assignment records and deadlines are not provided by the available student API.', 'لا توفر واجهة الطالب الحالية سجلات الواجبات أو مواعيدها.')}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[#F1F5F9] p-4">
+                <div className="flex items-center gap-2 font-semibold text-[#1E293B]">
+                  <Bell size={17} className="text-[#0284C7]" aria-hidden="true" />
+                  {text('Notifications', 'الإشعارات')}
+                </div>
+                <p className="mt-2 text-sm leading-6 text-[#64748B]">
+                  {text('Academic notifications are not connected in this environment.', 'خدمة الإشعارات الأكاديمية غير متصلة في هذه البيئة.')}
                 </p>
               </div>
             </div>
-
-            <Link
-              to={`/${locale}/student/assignments`}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#EFF3F8] hover:bg-[#DCE3EB]/60 text-[#082B50] text-xs font-semibold transition-colors mt-2"
-            >
-              <span>{isAr ? 'قائمة الواجبات' : 'Assignments List'}</span>
-              <ArrowIcon size={12} />
+            <Link to={`/${locale}/student/courses`} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-bold text-[#09294D] hover:bg-[#F1F5F9]">
+              <GraduationCap size={16} aria-hidden="true" />
+              {text('Review courses', 'مراجعة المقررات')}
             </Link>
-          </div>
-
-          {/* Card 3: الإشعارات */}
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[#DCE3EB]">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center">
-                    <Bell size={15} />
-                  </div>
-                  <h4 className="text-xs font-bold text-[#082B50]">
-                    {isAr ? 'الإشعارات الأكاديمية' : 'Academic Notices'}
-                  </h4>
-                </div>
-              </div>
-
-              <div className="py-8 text-center">
-                <div className="w-10 h-10 rounded-xl bg-[#EFF3F8] text-[#607086] flex items-center justify-center mx-auto mb-2">
-                  <Clock size={18} />
-                </div>
-                <h5 className="text-xs font-bold text-[#102033] mb-1">
-                  {isAr ? 'لا توجد إشعارات حالية' : 'No current notifications.'}
-                </h5>
-                <p className="text-[11px] text-[#607086]">
-                  {isAr ? 'ستظهر الإشعارات هنا عند صدورها.' : 'Notifications will appear here as they are issued.'}
-                </p>
-              </div>
-            </div>
-
-            <Link
-              to={`/${locale}/student/messages`}
-              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#EFF3F8] hover:bg-[#DCE3EB]/60 text-[#082B50] text-xs font-semibold transition-colors mt-2"
-            >
-              <span>{isAr ? 'مركز الرسائل' : 'Message Center'}</span>
-              <ArrowIcon size={12} />
-            </Link>
-          </div>
-        </div>
-
-        {/* Quick Academic Hub Links */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Link
-            to={`/${locale}/student/library`}
-            className="p-4 rounded-xl bg-white border border-[#DCE3EB] hover:border-[#082B50]/30 transition-all shadow-xs flex items-center gap-3"
-          >
-            <div className="w-9 h-9 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center shrink-0">
-              <FolderArchive size={18} />
-            </div>
-            <div>
-              <h5 className="text-xs font-bold text-[#102033]">{isAr ? 'المكتبة الرقمية' : 'Digital Library'}</h5>
-              <p className="text-[10px] text-[#607086]">{isAr ? 'المراجع والمقررات' : 'Scholarly texts'}</p>
-            </div>
-          </Link>
-
-          <Link
-            to={`/${locale}/student/exams`}
-            className="p-4 rounded-xl bg-white border border-[#DCE3EB] hover:border-[#082B50]/30 transition-all shadow-xs flex items-center gap-3"
-          >
-            <div className="w-9 h-9 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center shrink-0">
-              <Award size={18} />
-            </div>
-            <div>
-              <h5 className="text-xs font-bold text-[#102033]">{isAr ? 'جدول الاختبارات' : 'Exam Schedule'}</h5>
-              <p className="text-[10px] text-[#607086]">{isAr ? 'مواعيد التقييم' : 'Assessment calendar'}</p>
-            </div>
-          </Link>
-
-          <Link
-            to={`/${locale}/student/advising`}
-            className="p-4 rounded-xl bg-white border border-[#DCE3EB] hover:border-[#082B50]/30 transition-all shadow-xs flex items-center gap-3"
-          >
-            <div className="w-9 h-9 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center shrink-0">
-              <GraduationCap size={18} />
-            </div>
-            <div>
-              <h5 className="text-xs font-bold text-[#102033]">{isAr ? 'الإرشاد الأكاديمي' : 'Academic Advising'}</h5>
-              <p className="text-[10px] text-[#607086]">{isAr ? 'التواصل مع المرشد' : 'Advisor contact'}</p>
-            </div>
-          </Link>
-
-          <Link
-            to={`/${locale}/student/support`}
-            className="p-4 rounded-xl bg-white border border-[#DCE3EB] hover:border-[#082B50]/30 transition-all shadow-xs flex items-center gap-3"
-          >
-            <div className="w-9 h-9 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center shrink-0">
-              <Headphones size={18} />
-            </div>
-            <div>
-              <h5 className="text-xs font-bold text-[#102033]">{isAr ? 'الدعم الأكاديمي' : 'Academic Support'}</h5>
-              <p className="text-[10px] text-[#607086]">{isAr ? 'خدمات المستفيدين' : 'Helpdesk tickets'}</p>
-            </div>
-          </Link>
+          </section>
         </div>
       </div>
     </PortalPage>

@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useToast } from '../../components/ui/toast';
+import { createAssignment, publishAssignment } from '../../services/academicWorkflowClient';
 
 interface InstructorAssignmentsPageProps {
   locale: Locale;
@@ -19,8 +21,13 @@ interface InstructorAssignmentsPageProps {
 
 export const InstructorAssignmentsPage: React.FC<InstructorAssignmentsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCourse, setSelectedCourse] = useState('ALL');
+  const [assignmentTitle, setAssignmentTitle] = useState('');
+  const [assignmentId, setAssignmentId] = useState('');
+  const [dueAt, setDueAt] = useState('');
+  const [saving, setSaving] = useState(false);
 
   // Honest data-driven container: empty until real backend data is connected
   const assignments: any[] = [];
@@ -48,12 +55,12 @@ export const InstructorAssignmentsPage: React.FC<InstructorAssignmentsPageProps>
           </Link>
           <button
             type="button"
-            disabled
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50]/40 text-white/50 rounded-lg text-xs font-semibold cursor-not-allowed border border-[#DCE3EB]"
-            title={isAr ? 'إنشاء التكليفات متاح عند اتصال نظام التقييم' : 'Assignment creation available upon assessment system connection'}
+            disabled={saving || selectedCourse === 'ALL' || !assignmentTitle.trim() || !dueAt}
+            onClick={async()=>{setSaving(true);try{const result=await createAssignment({sectionId:selectedCourse,titleAr:assignmentTitle,titleEn:assignmentTitle,briefAr:assignmentTitle,briefEn:assignmentTitle,dueAt:new Date(dueAt).toISOString(),maxPoints:100,allowLate:false});setAssignmentId(result.id);toast.success(isAr?'تم إنشاء التكليف.':'Assignment created.')}catch(error){toast.error(error instanceof Error?error.message:'Unable to create assignment')}finally{setSaving(false)}}}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] text-white rounded-lg text-xs font-semibold border border-[#DCE3EB] disabled:opacity-50"
           >
             <Plus size={14} className="text-[#D6A53A]/60" />
-            <span>{isAr ? 'إنشاء واجب جديد' : 'New Assignment'}</span>
+            <span>{saving ? (isAr?'جاري الحفظ…':'Saving…') : (isAr?'إنشاء واجب جديد':'New Assignment')}</span>
           </button>
         </div>
       }
@@ -64,6 +71,7 @@ export const InstructorAssignmentsPage: React.FC<InstructorAssignmentsPageProps>
           <div className="relative flex-1 w-full">
             <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
             <input
+              aria-label={isAr ? 'البحث في التكليفات' : 'Search assignments'}
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -72,13 +80,18 @@ export const InstructorAssignmentsPage: React.FC<InstructorAssignmentsPageProps>
             />
           </div>
 
-          <select
-            value={selectedCourse}
-            onChange={(e) => setSelectedCourse(e.target.value)}
+          <input
+             aria-label={isAr ? 'معرّف الشعبة' : 'Section UUID'}
+            value={selectedCourse === 'ALL' ? '' : selectedCourse}
+            onChange={(event) => setSelectedCourse(event.target.value.trim() || 'ALL')}
+            placeholder={isAr ? 'معرّف الشعبة UUID' : 'Section UUID'}
             className="w-full sm:w-56 bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
-          >
-            <option value="ALL">{isAr ? 'جميع المقررات المكلفة' : 'All Assigned Courses'}</option>
-          </select>
+          />
+        </div>
+        <div className="grid gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:grid-cols-3">
+          <input aria-label={isAr?'عنوان التكليف':'Assignment title'} value={assignmentTitle} onChange={(event)=>setAssignmentTitle(event.target.value)} placeholder={isAr?'عنوان التكليف':'Assignment title'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs"/>
+          <input aria-label={isAr?'موعد تسليم التكليف':'Assignment due date'} type="datetime-local" value={dueAt} onChange={(event)=>setDueAt(event.target.value)} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs"/>
+          {assignmentId && <button type="button" onClick={async()=>{try{await publishAssignment(assignmentId);toast.success(isAr?'تم نشر التكليف.':'Assignment published.')}catch(error){toast.error(error instanceof Error?error.message:'Unable to publish assignment')}}} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs font-bold text-[#082B50]">{isAr?'نشر التكليف':'Publish assignment'}</button>}
         </div>
 
         {/* Content Container or Honest Empty State */}

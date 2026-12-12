@@ -99,3 +99,36 @@ export const academicOperationsClient = {
   cancelMyEnrollment: (enrollmentId: string) =>
     apiClient.delete(`/students/me/academic-enrollments/${encodeURIComponent(enrollmentId)}`),
 };
+
+export async function listAllMyEnrollments(signal?: AbortSignal): Promise<AcademicEnrollment[]> {
+  const enrollments: AcademicEnrollment[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const result = await academicOperationsClient.listMyEnrollments(
+      { page, pageSize: 100 },
+      signal,
+    );
+    enrollments.push(...result.data);
+    totalPages = result.meta.totalPages;
+    page += 1;
+  }
+
+  return enrollments;
+}
+
+export async function listAllMySections(signal?: AbortSignal): Promise<AcademicSection[]> {
+  const sections: AcademicSection[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const result = await academicOperationsClient.listMySections({ page, pageSize: 100 }, signal);
+    sections.push(...result.data);
+    totalPages = result.meta.totalPages;
+    page += 1;
+  }
+
+  return sections;
+}

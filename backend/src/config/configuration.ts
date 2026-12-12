@@ -50,6 +50,18 @@ export interface AcademicOperationsConfig {
   enabled: boolean;
 }
 
+export interface AssessmentConfig {
+  enabled: boolean;
+}
+
+export interface AcademicWorkflowsConfig {
+  enabled: boolean;
+}
+
+export interface CompleteAcademicConfig {
+  enabled: boolean;
+}
+
 export interface Configuration {
   app: AppConfig;
   database: DatabaseConfig;
@@ -58,6 +70,9 @@ export interface Configuration {
   email: EmailConfig;
   academicCatalog: AcademicCatalogConfig;
   academicOperations: AcademicOperationsConfig;
+  assessment: AssessmentConfig;
+  academicWorkflows: AcademicWorkflowsConfig;
+  completeAcademic: CompleteAcademicConfig;
 }
 
 export default (): Configuration => {
@@ -138,6 +153,15 @@ export default (): Configuration => {
     },
     academicOperations: {
       enabled: process.env.ACADEMIC_OPERATIONS_ENABLED === 'true',
+    },
+    assessment: {
+      enabled: process.env.ASSESSMENTS_ENABLED === 'true',
+    },
+    academicWorkflows: {
+      enabled: process.env.ACADEMIC_WORKFLOWS_ENABLED === 'true',
+    },
+    completeAcademic: {
+      enabled: process.env.COMPLETE_ACADEMIC_ENABLED === 'true',
     },
   };
 };

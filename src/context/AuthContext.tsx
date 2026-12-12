@@ -58,9 +58,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Non-blocking CSRF refresh
         }
         return profile;
-      } catch {
+      } catch (error) {
+        if (!(error instanceof ApiError && (error.status === 401 || error.status === 403))) {
+          setError(error instanceof Error ? error.message : null);
+        } else {
+          setError(null);
+        }
         setUser(null);
-        setError(null);
         return null;
       } finally {
         setIsLoading(false);

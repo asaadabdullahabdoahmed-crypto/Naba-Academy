@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useToast } from '../../components/ui/toast';
+import { createAssignmentUploadUrl, submitAssignment } from '../../services/academicWorkflowClient';
 
 interface StudentAssignmentsPageProps {
   locale: Locale;
@@ -22,10 +24,45 @@ interface StudentAssignmentsPageProps {
 
 export const StudentAssignmentsPage: React.FC<StudentAssignmentsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'submitted'>('all');
+  const [assignmentId, setAssignmentId] = useState('');
+  const [privateObjectKey, setPrivateObjectKey] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+
+  const handleSubmit = async () => {
+    if (!assignmentId.trim() || (!selectedFile && !privateObjectKey.trim())) {
+      toast.error(isAr ? 'أدخل معرّف التكليف واختر ملفاً أو مفتاحاً خاصاً.' : 'Enter assignment ID and select a file or private key.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      let objectKey = privateObjectKey.trim();
+      if (selectedFile) {
+        const upload = await createAssignmentUploadUrl(assignmentId.trim(), selectedFile.name, selectedFile.type || 'application/octet-stream');
+        const response = await fetch(upload.uploadUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
+          body: selectedFile,
+        });
+        if (!response.ok) throw new Error(isAr ? 'تعذر رفع الملف إلى التخزين الخاص.' : 'Unable to upload the file to private storage.');
+        objectKey = upload.key;
+      }
+      await submitAssignment(assignmentId.trim(), objectKey);
+      toast.success(isAr ? 'تم تسجيل تسليم التكليف.' : 'Assignment submission recorded.');
+      setAssignmentId('');
+      setPrivateObjectKey('');
+      setSelectedFile(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تسليم التكليف.' : 'Unable to submit assignment.'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <PortalPage
@@ -56,6 +93,7 @@ export const StudentAssignmentsPage: React.FC<StudentAssignmentsPageProps> = ({ 
           <div className="relative w-full sm:w-96">
             <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3.5 text-[#607086]" />
             <input
+               aria-label={isAr ? 'البحث في التكليفات' : 'Search assignments'}
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -101,6 +139,17 @@ export const StudentAssignmentsPage: React.FC<StudentAssignmentsPageProps> = ({ 
               </button>
             </div>
           </div>
+        </div>
+
+        <div className="grid gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:grid-cols-3">
+          <input aria-label={isAr ? 'معرّف التكليف' : 'Assignment UUID'} value={assignmentId} onChange={(event) => setAssignmentId(event.target.value)} placeholder={isAr ? 'معرّف التكليف UUID' : 'Assignment UUID'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+          <div className="flex flex-col gap-2">
+            <input aria-label={isAr ? 'ملف التكليف' : 'Assignment file'} type="file" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} className="block w-full rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+            <input aria-label={isAr ? 'مفتاح الملف الخاص' : 'Private object key'} value={privateObjectKey} onChange={(event) => setPrivateObjectKey(event.target.value)} placeholder={isAr ? 'أو مفتاح ملف خاص موجود' : 'Or existing private object key'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+          </div>
+          <button type="button" onClick={handleSubmit} disabled={submitting} className="rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
+            {submitting ? (isAr ? 'جاري التسليم…' : 'Submitting…') : (isAr ? 'تسليم التكليف' : 'Submit Assignment')}
+          </button>
         </div>
 
         {/* Factual Academic Empty State */}

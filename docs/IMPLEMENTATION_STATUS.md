@@ -17,8 +17,8 @@
 ### Frontend UI & Portals
 - **Public Portal:** `IMPLEMENTED` (Landing, About, Programs, Admissions, Library, News, Calendar, Contact, FAQ, Accreditation)
 - **Authentication UI:** `IMPLEMENTED` (Login, Register, Forgot Password, Reset Password, Verify OTP, Application Status)
-- **Student Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Courses, Lessons, Quizzes, Exams, Pre-check, Grades, Transcript, Schedule, Registration, Invoices, Advising, Appeals, Documents, Support, Profile, Settings)
-- **Instructor Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Courses, Lectures, Assignments, Gradebook, Attendance, Exams, Question Bank, Advising, Office Hours, Appeals, Profile)
+- **Student Portal:** `MIXED — API-BACKED AND LEGACY UI` (active enrollment course lists, published learning modules/lessons, and server-recorded progress are API-backed; other portal pages include historical UI shells)
+- **Instructor Portal:** `MIXED — API-BACKED CONTENT AUTHORING / LEGACY UI SHELLS` (assigned-section bilingual text-lesson authoring and publication are API-backed; other workflows remain gated, unavailable, or historical UI)
 - **Department Head Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Curriculum, Faculty, Schedules, Approvals, Advising, Appeals, Reports, Settings)
 - **Admin Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Users, Admissions, Course Management, Finance, System Health, Audit Logs, Settings)
 - **Alumni Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Directory, Career Center, Events, Documents, Surveys, Mentorship)
@@ -35,22 +35,22 @@
   - `ConfirmationDialog` for critical user actions.
   - Accessible `RouteVerificationDrawer` manifest inspector.
   - `DataTableShell` and `EmptyState` standardized shared components.
-- **Responsive & Mobile Foundation:** `IMPLEMENTED`
-  - Mobile drawers, responsive tables, sticky headers, WCAG AA contrast compliance.
+- **Responsive & Mobile Foundation:** `IMPLEMENTED; FULL ACCESSIBILITY AUDIT PENDING`
+  - Mobile drawers, responsive tables, sticky headers, and focused viewport/control-name checks; a full WCAG AA contrast and assistive-technology audit is not claimed.
 
 ### Backend, Persistence & Security Architecture
 - **Backend Service:** `FOUNDATION IMPLEMENTED (NestJS 10 Modular Monolith under backend/)`
 - **Database (PostgreSQL & TypeORM):** `FOUNDATION IMPLEMENTED (STEP 06C — Data Mapper, TransactionService, DatabaseHealthService, CLI migrations, synchronize: false)`
 - **Authentication & Cookie Sessions:** `IMPLEMENTED (STEP 07A–07E)`
-- **Backend Authorization (RBAC & Scope):** `NOT IMPLEMENTED (Required for future domain APIs)`
+- **Backend Authorization (RBAC & Scope):** `IMPLEMENTED FOR EXISTING DOMAIN APIS` (session, role, ownership, active-enrollment, and scoped academic checks; frontend route checks do not replace backend authorization; institutional role-permission provisioning remains approval-required)
 - **Frontend Portal Access:** `IMPLEMENTED (canonical-role route checks; alumni eligibility awaits academic lifecycle data)`
-- **REST API Endpoints:** `HEALTH & ROOT OPERATIONAL (GET /api/v1/health with DB dependency status, GET /)`
+- **REST API Endpoints:** `HEALTH, IDENTITY, AND GATED ACADEMIC APIS IMPLEMENTED` (including academic operations, assessments/workflows, learning, and complete-academic modules)
 - **Request Tracing & Security:** `IMPLEMENTED (Server-generated UUID trace IDs, helmet headers, safe CORS)`
 - **Transport Contracts:** `IMPLEMENTED (Unified ApiSuccess<T> and ApiErrorResponse envelopes)`
 - **Redis Cache & Session Store:** `FOUNDATION IMPLEMENTED (ioredis with lazyConnect, bounded retry, and health probe)`
 - **Background Worker:** `FOUNDATION IMPLEMENTED (Standalone worker.ts, JobQueueModule BullMQ foundation)`
 - **Object Storage:** `FOUNDATION IMPLEMENTED (Provider-agnostic S3-compatible adapter, private-by-default, signed URLs)`
-- **Real Data Persistence:** `INFRASTRUCTURE READY` (TypeORM persistence foundation ready; business entities to be introduced per domain module)
+- **Real Data Persistence:** `IMPLEMENTED FOR EXISTING DOMAIN MODULES` (TypeORM entities, migrations, and scoped services; policy-dependent areas remain gated and provisional)
 
 ---
 
@@ -79,6 +79,32 @@
 | **STEP 07D** | Password Reset Workflows | `COMPLETE` | Forgot password token generation, secure reset flows, session revocation, and localized email notifications. |
 | **STEP 07E** | Identity E2E & Security Hardening | `COMPLETE` | Comprehensive backend E2E auth security suite, brute-force throttling, security regression gates. |
 | **STEP 07F** | Frontend Auth Integration | `COMPLETE` | Registration, verification, login, and session integration; canonical-role portal route checks. UI checks do not replace backend authorization. |
+
+## 8. 2026-12-01 Release-Candidate Acceptance
+
+- The requested instructor-to-student lesson lifecycle passed in the isolated clone: bilingual text lesson authored and published; enrolled student completion persisted at 100% across refresh and logout/re-login.
+- Negative browser checks returned 403 for a non-enrolled section and for student access to instructor-only content management. Backend tests also cover an unassigned instructor.
+- Node 22.23.5 final results: frontend 20 files / 72 tests; backend 52 suites / 360 tests including the two isolated PostgreSQL integration suites (5 tests); backend E2E 2 suites / 44 tests; frontend/backend typechecks and builds pass.
+- Twenty targeted Chromium viewport cases (360, 390, 768, 1280, and 1920 px) covered instructor dashboard/content builder and student lessons in English and Arabic. No horizontal overflow, unnamed controls, or page errors were found. Expert WCAG, screen-reader, load, and physical-device audits remain outstanding.
+- The full Stage 01–31 requirement matrix and isolated evidence are in `docs/FINAL_ACCEPTANCE_REPORT_20261201.md`. Production readiness remains blocked; feature flags remain default-off and no production migration or deployment is authorized.
+
+### 2026-12-06 live isolated restoration
+
+- Restored Node.js 22.23.5 and the loopback PostgreSQL, Redis, Mailpit, RustFS, and Coturn development stack.
+- Restored existing application and restore-test data from the repository backups without production access.
+- Chromium role, lesson refresh/re-login, negative authorization, and responsive checks passed.
+- The restored application database has 12 migrations and 60 public tables; the verified lesson progress remains completed at 100%.
+- Isolated PostgreSQL migration and operations integration suites pass 5/5 under Node 22.23.5.
+
+### 2026-12-06 requirement audit implementation continuation
+
+- Replaced generic route dead ends with existing purpose-built student, instructor, and admin views.
+- Added server-backed student and instructor attendance read APIs.
+- Connected academic advising submissions to helpdesk ticket persistence.
+- Connected student transcript and grades surfaces to policy-approved GPA data.
+- Added instructor department-scoped office-hours calendar-event creation using existing calendar persistence.
+- Added focused frontend and backend tests plus a 15-route isolated Chromium audit.
+- Remaining Stage 08, 10, 13, 17, 19–23, 28, 30, and 31 items are distinguished in the roadmap matrix between software gaps and institutional/external blockers.
 
 ---
 
@@ -181,5 +207,13 @@
   - PostgreSQL Live Daemon: `NOT RUN` (No external live DB provisioned in runner environment; transactional logic verified via TypeORM transaction and lock tests).
   - Redis Live Server: `NOT RUN` (Offline in runner; unit-tested with mocked client and verified in-memory fallback).
   - SMTP Live Server: `NOT RUN` (Simulated logging mode verified via Nodemailer test suites).
+
+## 7. 2026-12-01 Continuation Quality Gate
+
+- **Isolated recovery:** A private custom-format backup of `naba_academy_isolated` was restored into a fresh isolated database. Verification covered 60 tables, 172 rows, 12 migration records, and normalized schema equivalence. All 12 migrations also passed a fresh isolated-database rehearsal. Production databases were not accessed.
+- **Student learning integration:** Course details and lessons resolve section metadata from the student's active enrollments rather than the staff-scoped section endpoint. Published content and progress remain server-authoritative and behind `COMPLETE_ACADEMIC_ENABLED`.
+- **Prior browser checkpoint:** Chromium exercised authenticated student course details in Arabic and English at 360, 390, 768, and 1280 px; at that time the restored fixture had no published lesson. The later RC browser lifecycle and progress evidence supersedes this limitation; see Section 8.
+- **Automated verification:** Frontend 17 files/64 tests; backend 50 suites/353 tests; PostgreSQL integration 2 suites/5 tests; backend E2E 2 suites/44 tests; frontend/backend typechecks and production builds all passed.
+- **Prior-run limitations:** The earlier continuation used Node 26.13.0 and did not verify progress persistence. Final RC checks use Node 22.23.5 and verify the isolated learning lifecycle; private video/document delivery, WCAG expert review, complete role lifecycle UAT, institutional policy approvals, and production infrastructure/recovery authorization remain outstanding.
 
 

@@ -35,7 +35,6 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
   const [emailNotif, setEmailNotif] = useState<boolean>(true);
   const [smsNotif, setSmsNotif] = useState<boolean>(true);
   const [examReminders, setExamReminders] = useState<boolean>(true);
-  const [twoFactor, setTwoFactor] = useState<boolean>(true);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -191,8 +190,8 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
       title={isAr ? 'إعدادات الحساب والأمان' : 'Account & Security Settings'}
       subtitle={
         isAr
-          ? 'إدارة كلمة المرور، التحقق الثنائي، وتفضيلات الإشعارات والتنبيهات'
-          : 'Password management, two-factor authentication, and notification preferences'
+          ? 'إدارة كلمة المرور والجلسات وتفضيلات الإشعارات والتنبيهات'
+          : 'Password management, session security, and notification preferences'
       }
       breadcrumbs={[
         { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
@@ -201,34 +200,19 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
       locale={locale}
     >
       <div className="max-w-3xl mx-auto space-y-6">
-        {/* Security & 2FA */}
+        {/* Session Security */}
         <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs space-y-4">
           <div className="flex items-center gap-2 pb-2 border-b border-[#DCE3EB]">
             <ShieldCheck size={18} className="text-[#082B50]" />
             <h3 className="text-sm font-bold text-[#102033]">
-              {isAr ? 'الأمان والتحقق الثنائي (2FA)' : 'Security & Two-Factor Authentication'}
+              {isAr ? 'الأمان وإدارة الجلسات' : 'Security & Session Management'}
             </h3>
           </div>
-
-          <div className="flex items-center justify-between py-2 border-b border-[#DCE3EB]">
-            <div>
-              <span className="text-xs font-bold text-[#102033] block">
-                {isAr ? 'المصادقة الثنائية عند تسجيل الدخول' : 'Two-Factor Authentication'}
-              </span>
-              <span className="text-[11px] text-[#607086]">
-                {isAr ? 'طلب رمز تحقق إضافي عبر رقم الهاتف المسجل عند كل عملية دخول' : 'Require one-time security OTP upon sign in'}
-              </span>
-            </div>
-            <input
-              type="checkbox"
-              checked={twoFactor}
-              onChange={(e) => {
-                setTwoFactor(e.target.checked);
-                handleSavePreferences();
-              }}
-              className="w-4 h-4 rounded border-[#DCE3EB] text-[#082B50] focus:ring-[#082B50] cursor-pointer"
-            />
-          </div>
+          <p className="text-xs leading-6 text-[#607086]">
+            {isAr
+              ? 'يتم تأمين الجلسات عبر ملفات تعريف ارتباط HTTP-only، تحقق الجلسة في الخادم، وضوابط CSRF ونطاق الأدوار.'
+              : 'Sessions are protected by HTTP-only cookies, server-side session validation, CSRF guards, and role scopes.'}
+          </p>
         </div>
 
         {/* Change Password Form */}
@@ -246,6 +230,7 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
                 {isAr ? 'كلمة المرور الحالية' : 'Current Password'}
               </label>
               <input
+                aria-label={isAr ? 'كلمة المرور الحالية' : 'Current password'}
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
@@ -260,6 +245,7 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
                   {isAr ? 'كلمة المرور الجديدة' : 'New Password'}
                 </label>
                 <input
+                  aria-label={isAr ? 'كلمة المرور الجديدة' : 'New password'}
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
@@ -273,6 +259,7 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
                   {isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm New Password'}
                 </label>
                 <input
+                  aria-label={isAr ? 'تأكيد كلمة المرور الجديدة' : 'Confirm new password'}
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -493,6 +480,7 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
                 </span>
               </div>
               <input
+                aria-label={isAr ? 'إشعارات البريد الإلكتروني الأكاديمي' : 'Academic email notifications'}
                 type="checkbox"
                 checked={emailNotif}
                 onChange={(e) => {
@@ -513,6 +501,7 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
                 </span>
               </div>
               <input
+                aria-label={isAr ? 'تنبيهات مواعيد الاختبارات' : 'Exam schedule reminders'}
                 type="checkbox"
                 checked={examReminders}
                 onChange={(e) => {
@@ -533,6 +522,7 @@ export const StudentSettingsPage: React.FC<StudentSettingsPageProps> = ({ locale
                 </span>
               </div>
               <input
+                aria-label={isAr ? 'رسائل التنبيه النصية' : 'SMS text notifications'}
                 type="checkbox"
                 checked={smsNotif}
                 onChange={(e) => {

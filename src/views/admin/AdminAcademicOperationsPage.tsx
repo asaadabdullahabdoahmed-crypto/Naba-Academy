@@ -234,6 +234,7 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
           <label className="flex-1 text-xs font-semibold text-[#102033]">
             {text('Authorized department ID', 'معرّف القسم المصرح به')}
             <input
+              aria-label={text('Authorized department ID', 'معرّف القسم المصرح به')}
               value={departmentId}
               onChange={(event) => setDepartmentId(event.target.value)}
               className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-normal"
@@ -246,6 +247,7 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
             <span className="relative mt-1 block">
               <Search size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#607086]" />
               <input
+                aria-label={text('Filter sections', 'تصفية الشعب')}
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 className="w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] py-2 ps-9 pe-3 font-normal"
@@ -310,7 +312,7 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
               <Field label={text('Enrollment closes', 'نهاية التسجيل')} type="datetime-local" value={form.enrollmentClosesAt} onChange={(value) => setForm({ ...form, enrollmentClosesAt: value })} />
               <label className="block text-xs font-semibold text-[#102033]">
                 {text('Meeting schedule (JSON)', 'جدول اللقاءات (JSON)')}
-                <textarea value={form.schedule} onChange={(event) => setForm({ ...form, schedule: event.target.value })} rows={3} className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-mono text-xs font-normal" />
+                <textarea aria-label={text('Meeting schedule JSON', 'جدول اللقاءات JSON')} value={form.schedule} onChange={(event) => setForm({ ...form, schedule: event.target.value })} rows={3} className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-mono text-xs font-normal" />
               </label>
               {selectedId && <button type="button" className="text-xs text-[#607086]" onClick={() => { setSelectedId(''); setForm(EMPTY_FORM); }}>{text('Create a different section', 'إنشاء شعبة أخرى')}</button>}
               <button disabled={saving} className="w-full rounded-lg bg-[#082B50] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-60" type="submit">
@@ -364,6 +366,6 @@ const Field: React.FC<{
 }> = ({ label, value, onChange, type = 'text', required }) => (
   <label className="block text-xs font-semibold text-[#102033]">
     {label}
-    <input required={required} min={type === 'number' ? 1 : undefined} type={type} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-normal" />
+    <input aria-label={label} required={required} min={type === 'number' ? 1 : undefined} type={type} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-normal" />
   </label>
 );

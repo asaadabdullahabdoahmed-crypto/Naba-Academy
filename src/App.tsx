@@ -59,32 +59,29 @@ import { StudentDashboardPage } from './views/student/StudentDashboardPage';
 import { StudentCoursesPage } from './views/student/StudentCoursesPage';
 import { StudentCourseDetailPage } from './views/student/StudentCourseDetailPage';
 import { StudentLessonPage } from './views/student/StudentLessonPage';
-import { StudentQuizPage } from './views/student/StudentQuizPage';
-import { StudentLecturesPage } from './views/student/StudentLecturesPage';
-import { StudentAssignmentsPage } from './views/student/StudentAssignmentsPage';
+import { StudentSchedulePage } from './views/student/StudentSchedulePage';
+import { StudentRegistrationPage } from './views/student/StudentRegistrationPage';
+import { StudentProfilePage } from './views/student/StudentProfilePage';
+import { StudentSettingsPage } from './views/student/StudentSettingsPage';
 import { StudentExamsPage } from './views/student/StudentExamsPage';
 import { StudentExamPrecheckPage } from './views/student/StudentExamPrecheckPage';
 import { StudentExamAttemptPage } from './views/student/StudentExamAttemptPage';
-import { StudentGradesPage } from './views/student/StudentGradesPage';
-import { StudentTranscriptPage } from './views/student/StudentTranscriptPage';
-import { StudentSchedulePage } from './views/student/StudentSchedulePage';
-import { StudentAttendancePage } from './views/student/StudentAttendancePage';
-import { StudentRegistrationPage } from './views/student/StudentRegistrationPage';
-import { StudentFinancePage } from './views/student/StudentFinancePage';
-import { StudentAdvisingPage } from './views/student/StudentAdvisingPage';
-import { StudentCertificatesPage } from './views/student/StudentCertificatesPage';
+import { StudentAssignmentsPage } from './views/student/StudentAssignmentsPage';
 import { StudentAppealsPage } from './views/student/StudentAppealsPage';
-import { StudentLibraryPage } from './views/student/StudentLibraryPage';
-import { StudentForumsPage } from './views/student/StudentForumsPage';
-import { StudentProfilePage } from './views/student/StudentProfilePage';
-import { StudentSettingsPage } from './views/student/StudentSettingsPage';
+import { StudentGradesPage } from './views/student/StudentGradesPage';
+import { StudentAttendancePage } from './views/student/StudentAttendancePage';
+import { StudentTranscriptPage } from './views/student/StudentTranscriptPage';
+import { StudentAdvisingPage } from './views/student/StudentAdvisingPage';
+import { StudentLecturesPage } from './views/student/StudentLecturesPage';
+import { StudentQuizPage } from './views/student/StudentQuizPage';
 
 // Instructor views
 import { InstructorDashboardPage } from './views/instructor/InstructorDashboardPage';
 import { InstructorCourseDetailPage } from './views/instructor/InstructorCourseDetailPage';
 import { InstructorCoursesPage } from './views/instructor/InstructorCoursesPage';
 import { InstructorProfilePage } from './views/instructor/InstructorProfilePage';
-import { PortalWorkflowUnavailablePage } from './views/shared/PortalWorkflowUnavailablePage';
+import { CompleteAcademicWorkflowPage } from './views/shared/CompleteAcademicWorkflowPage';
+import { RemainingAcademicWorkflowPage } from './views/shared/RemainingAcademicWorkflowPage';
 
 // Department views
 import { DepartmentDashboardPage } from './views/department/DepartmentDashboardPage';
@@ -113,6 +110,33 @@ import { AdminProfilePage } from './views/admin/AdminProfilePage';
 import { AdminAcademicStructurePage } from './views/admin/AdminAcademicStructurePage';
 import { AdminAcademicOperationsPage } from './views/admin/AdminAcademicOperationsPage';
 import { InstructorSectionsPage } from './views/instructor/InstructorSectionsPage';
+import { InstructorExamsPage } from './views/instructor/InstructorExamsPage';
+import { InstructorQuestionBankPage } from './views/instructor/InstructorQuestionBankPage';
+import { InstructorProctorMonitoringPage } from './views/instructor/InstructorProctorMonitoringPage';
+import { InstructorAssignmentsPage } from './views/instructor/InstructorAssignmentsPage';
+import { InstructorAttendancePage } from './views/instructor/InstructorAttendancePage';
+import { InstructorContentPage } from './views/instructor/InstructorContentPage';
+import { InstructorCourseStudentsPage } from './views/instructor/InstructorCourseStudentsPage';
+import { InstructorCourseAssignmentsPage } from './views/instructor/InstructorCourseAssignmentsPage';
+import { InstructorCourseLecturesPage } from './views/instructor/InstructorCourseLecturesPage';
+import { InstructorLecturesPage } from './views/instructor/InstructorLecturesPage';
+import { InstructorAnnouncementsPage } from './views/instructor/InstructorAnnouncementsPage';
+import { InstructorSettingsPage } from './views/instructor/InstructorSettingsPage';
+import { InstructorLibraryPage } from './views/instructor/InstructorLibraryPage';
+import { InstructorStudentsPage } from './views/instructor/InstructorStudentsPage';
+import { InstructorGradingPage } from './views/instructor/InstructorGradingPage';
+import { AdminSupportPage } from './views/admin/AdminSupportPage';
+import { AdminAuditLogsPage } from './views/admin/AdminAuditLogsPage';
+import { AdminRolesPage } from './views/admin/AdminRolesPage';
+import { AdminIntegrationsPage } from './views/admin/AdminIntegrationsPage';
+import { AdminSettingsPage } from './views/admin/AdminSettingsPage';
+import { AdminCmsNewsPage } from './views/admin/AdminCmsNewsPage';
+import { AdminCmsBannersPage } from './views/admin/AdminCmsBannersPage';
+import { AdminCmsPagesPage } from './views/admin/AdminCmsPagesPage';
+import { InstructorLiveSessionPage } from './views/instructor/InstructorLiveSessionPage';
+import { InstructorExcusesPage } from './views/instructor/InstructorExcusesPage';
+import { InstructorAnalyticsPage } from './views/instructor/InstructorAnalyticsPage';
+import { InstructorOfficeHoursPage } from './views/instructor/InstructorOfficeHoursPage';
 
 // Alumni views
 import { AlumniDashboardPage } from './views/alumni/AlumniDashboardPage';
@@ -238,17 +262,21 @@ export default function App() {
                     <Route path="student/schedule" element={<StudentSchedulePage locale={loc} />} />
                     <Route path="student/attendance" element={<StudentAttendancePage locale={loc} />} />
                     <Route path="student/registration" element={<StudentRegistrationPage locale={loc} />} />
-                    <Route path="student/finance" element={<StudentFinancePage locale={loc} />} />
+                    <Route path="student/finance" element={<CompleteAcademicWorkflowPage locale={loc} module="finance" portalKey="student" />} />
                     <Route path="student/advising" element={<StudentAdvisingPage locale={loc} />} />
-                    <Route path="student/certificates" element={<StudentCertificatesPage locale={loc} />} />
-                    <Route path="student/documents" element={<StudentCertificatesPage locale={loc} />} />
+                    <Route path="student/certificates" element={<CompleteAcademicWorkflowPage locale={loc} module="documents" portalKey="student" />} />
+                    <Route path="student/documents" element={<CompleteAcademicWorkflowPage locale={loc} module="documents" portalKey="student" />} />
                     <Route path="student/appeals" element={<StudentAppealsPage locale={loc} />} />
-                    <Route path="student/library" element={<StudentLibraryPage locale={loc} />} />
-                    <Route path="student/forums" element={<StudentForumsPage locale={loc} />} />
-                    <Route path="student/messages" element={<StudentForumsPage locale={loc} />} />
-                    <Route path="student/support" element={<StudentAppealsPage locale={loc} />} />
+                    <Route path="student/library" element={<CompleteAcademicWorkflowPage locale={loc} module="library" portalKey="student" />} />
+                    <Route path="student/forums" element={<CompleteAcademicWorkflowPage locale={loc} module="messages" portalKey="student" />} />
+                    <Route path="student/messages" element={<CompleteAcademicWorkflowPage locale={loc} module="messages" portalKey="student" />} />
                     <Route path="student/profile" element={<StudentProfilePage locale={loc} />} />
                     <Route path="student/settings" element={<StudentSettingsPage locale={loc} />} />
+                    <Route path="student/graduation" element={<CompleteAcademicWorkflowPage locale={loc} module="graduation" portalKey="student" />} />
+                    <Route path="student/notifications" element={<RemainingAcademicWorkflowPage locale={loc} module="notifications" portalKey="student" />} />
+                    <Route path="student/calendar" element={<RemainingAcademicWorkflowPage locale={loc} module="calendar" portalKey="student" />} />
+                    <Route path="student/support" element={<RemainingAcademicWorkflowPage locale={loc} module="support" portalKey="student" />} />
+                    <Route path="student/gpa" element={<RemainingAcademicWorkflowPage locale={loc} module="gpa" portalKey="student" />} />
                   </Route>
 
                   {/* INSTRUCTOR PORTAL */}
@@ -257,29 +285,31 @@ export default function App() {
                     <Route path="instructor/courses" element={<InstructorCoursesPage locale={loc} />} />
                     <Route path="instructor/courses/:courseId" element={<InstructorCourseDetailPage locale={loc} />} />
                     <Route path="instructor/terms" element={<InstructorCoursesPage locale={loc} />} />
-                    <Route path="instructor/courses/:courseId/students" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/courses/:courseId/lectures" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/courses/:courseId/assignments" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
+                    <Route path="instructor/courses/:courseId/students" element={<InstructorStudentsPage locale={loc} />} />
+                    <Route path="instructor/courses/:courseId/lectures" element={<InstructorCourseLecturesPage locale={loc} />} />
+                    <Route path="instructor/courses/:courseId/assignments" element={<InstructorCourseAssignmentsPage locale={loc} />} />
                     <Route path="instructor/sections" element={<InstructorSectionsPage locale={loc} />} />
-                    <Route path="instructor/students" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/lectures" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/content" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/live" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/live-session" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/assignments" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/grading" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/grades" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/question-bank" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/exams" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/attendance" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/excuses" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/analytics" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/office-hours" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/messages" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/announcements" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
-                    <Route path="instructor/library" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
+                    <Route path="instructor/students" element={<InstructorStudentsPage locale={loc} />} />
+                    <Route path="instructor/lectures" element={<InstructorLecturesPage locale={loc} />} />
+                    <Route path="instructor/content" element={<InstructorContentPage locale={loc} />} />
+                    <Route path="instructor/live" element={<InstructorLiveSessionPage locale={loc} />} />
+                    <Route path="instructor/live-session" element={<InstructorLiveSessionPage locale={loc} />} />
+                    <Route path="instructor/assignments" element={<InstructorAssignmentsPage locale={loc} />} />
+                    <Route path="instructor/grading" element={<InstructorGradingPage locale={loc} />} />
+                    <Route path="instructor/grades" element={<InstructorGradingPage locale={loc} />} />
+                    <Route path="instructor/question-bank" element={<InstructorQuestionBankPage locale={loc} />} />
+                    <Route path="instructor/exams" element={<InstructorExamsPage locale={loc} />} />
+                    <Route path="instructor/proctoring" element={<InstructorProctorMonitoringPage locale={loc} />} />
+                    <Route path="instructor/attendance" element={<InstructorAttendancePage locale={loc} />} />
+                    <Route path="instructor/excuses" element={<InstructorExcusesPage locale={loc} />} />
+                    <Route path="instructor/analytics" element={<InstructorAnalyticsPage locale={loc} />} />
+                    <Route path="instructor/office-hours" element={<InstructorOfficeHoursPage locale={loc} />} />
+                    <Route path="instructor/messages" element={<CompleteAcademicWorkflowPage locale={loc} module="messages" portalKey="instructor" />} />
+                    <Route path="instructor/notifications" element={<RemainingAcademicWorkflowPage locale={loc} module="notifications" portalKey="instructor" />} />
+                    <Route path="instructor/announcements" element={<InstructorAnnouncementsPage locale={loc} />} />
+                    <Route path="instructor/library" element={<InstructorLibraryPage locale={loc} />} />
                     <Route path="instructor/profile" element={<InstructorProfilePage locale={loc} />} />
-                    <Route path="instructor/settings" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="instructor" />} />
+                    <Route path="instructor/settings" element={<InstructorSettingsPage locale={loc} />} />
                   </Route>
 
                   {/* DEPARTMENT HEAD PORTAL */}
@@ -306,7 +336,7 @@ export default function App() {
                     <Route path="department/grades" element={<DepartmentReportsPage locale={loc} />} />
                     <Route path="department/attendance" element={<DepartmentReportsPage locale={loc} />} />
                     <Route path="department/quality" element={<DepartmentQualityPage locale={loc} />} />
-                    <Route path="department/reports" element={<DepartmentReportsPage locale={loc} />} />
+                    <Route path="department/reports" element={<CompleteAcademicWorkflowPage locale={loc} module="reports" portalKey="department" />} />
                     <Route path="department/profile" element={<DepartmentProfilePage locale={loc} />} />
                     <Route path="department/settings" element={<DepartmentSettingsPage locale={loc} />} />
                   </Route>
@@ -316,36 +346,36 @@ export default function App() {
                     <Route path="admin/dashboard" element={<AdminDashboardPage locale={loc} />} />
                     <Route path="admin/users" element={<AdminUsersPage locale={loc} />} />
                     <Route path="admin/users/:userId" element={<AdminUserDetailPage locale={loc} />} />
-                    <Route path="admin/roles" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
+                    <Route path="admin/roles" element={<AdminRolesPage locale={loc} />} />
                     <Route path="admin/students" element={<AdminUsersPage locale={loc} />} />
                     <Route path="admin/programs" element={<AdminAcademicStructurePage locale={loc} />} />
-                    <Route path="admin/curricula" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
+                    <Route path="admin/curricula" element={<AdminAcademicStructurePage locale={loc} />} />
                     <Route path="admin/courses" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/courses/:courseId" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/terms" element={<AdminCoursesPage locale={loc} />} />
-                    <Route path="admin/library" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
+                    <Route path="admin/library" element={<CompleteAcademicWorkflowPage locale={loc} module="library" portalKey="admin" />} />
                     <Route path="admin/departments" element={<AdminAcademicStructurePage locale={loc} />} />
                     <Route path="admin/sections" element={<AdminAcademicOperationsPage locale={loc} />} />
-                    <Route path="admin/admissions" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/registration" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/finance" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/documents" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/graduation" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/reports" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/grades" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/audit" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/audit-logs" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/security" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
+                    <Route path="admin/admissions" element={<CompleteAcademicWorkflowPage locale={loc} module="admissions" portalKey="admin" />} />
+                    <Route path="admin/registration" element={<CompleteAcademicWorkflowPage locale={loc} module="admissions" portalKey="admin" />} />
+                    <Route path="admin/finance" element={<CompleteAcademicWorkflowPage locale={loc} module="finance" portalKey="admin" />} />
+                    <Route path="admin/documents" element={<CompleteAcademicWorkflowPage locale={loc} module="documents" portalKey="admin" />} />
+                    <Route path="admin/graduation" element={<CompleteAcademicWorkflowPage locale={loc} module="graduation" portalKey="admin" />} />
+                    <Route path="admin/reports" element={<CompleteAcademicWorkflowPage locale={loc} module="reports" portalKey="admin" />} />
+                    <Route path="admin/grades" element={<RemainingAcademicWorkflowPage locale={loc} module="gpa" portalKey="admin" />} />
+                    <Route path="admin/audit" element={<AdminAuditLogsPage locale={loc} />} />
+                    <Route path="admin/audit-logs" element={<AdminAuditLogsPage locale={loc} />} />
+                    <Route path="admin/security" element={<AdminSettingsPage locale={loc} />} />
                     <Route path="admin/system-status" element={<AdminSystemHealthPage locale={loc} />} />
                     <Route path="admin/system-health" element={<AdminSystemHealthPage locale={loc} />} />
-                    <Route path="admin/assessments" element={<AdminSystemHealthPage locale={loc} />} />
-                    <Route path="admin/cms/news" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/cms/banners" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/cms/pages" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/support" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
-                    <Route path="admin/integrations" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
+                    <Route path="admin/assessments" element={<CompleteAcademicWorkflowPage locale={loc} module="reports" portalKey="admin" />} />
+                    <Route path="admin/cms/news" element={<AdminCmsNewsPage locale={loc} />} />
+                    <Route path="admin/cms/banners" element={<AdminCmsBannersPage locale={loc} />} />
+                    <Route path="admin/cms/pages" element={<AdminCmsPagesPage locale={loc} />} />
+                    <Route path="admin/support" element={<AdminSupportPage locale={loc} />} />
+                    <Route path="admin/integrations" element={<AdminIntegrationsPage locale={loc} />} />
                     <Route path="admin/profile" element={<AdminProfilePage locale={loc} />} />
-                    <Route path="admin/settings" element={<PortalWorkflowUnavailablePage locale={loc} portalKey="admin" />} />
+                    <Route path="admin/settings" element={<AdminSettingsPage locale={loc} />} />
                   </Route>
 
                   {/* ALUMNI PORTAL */}
@@ -361,6 +391,7 @@ export default function App() {
                     <Route path="alumni/events" element={<AlumniEventsPage locale={loc} />} />
                     <Route path="alumni/announcements" element={<AlumniEventsPage locale={loc} />} />
                     <Route path="alumni/directory" element={<AlumniDirectoryPage locale={loc} />} />
+                    <Route path="alumni/employment" element={<RemainingAcademicWorkflowPage locale={loc} module="alumni" portalKey="alumni" />} />
                     <Route path="alumni/mentorship" element={<AlumniMentorshipPage locale={loc} />} />
                     <Route path="alumni/support" element={<AlumniMentorshipPage locale={loc} />} />
                     <Route path="alumni/benefits" element={<AlumniBenefitsPage locale={loc} />} />

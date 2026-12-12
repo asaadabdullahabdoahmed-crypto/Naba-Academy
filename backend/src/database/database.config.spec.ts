@@ -61,6 +61,8 @@ describe('DatabaseConfig (getTypeOrmOptions)', () => {
     expect(options.ssl).toEqual({ rejectUnauthorized: true });
     expect(options.extra.max).toBe(25);
     expect(options.extra.connectionTimeoutMillis).toBe(15000);
+    expect(options).not.toHaveProperty('username');
+    expect(options.extra).not.toHaveProperty('user');
     expect(options.synchronize).toBe(false);
     expect(options.dropSchema).toBe(false);
   });

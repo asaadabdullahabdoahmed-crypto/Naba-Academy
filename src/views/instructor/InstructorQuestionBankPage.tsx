@@ -3,6 +3,8 @@ import { HelpCircle, Plus, Search, BookOpen, Layers } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { QuestionType } from '../../types/assessment';
+import { useToast } from '../../components/ui/toast';
+import { addBankQuestion, createQuestionBank } from '../../services/assessmentClient';
 
 interface InstructorQuestionBankPageProps {
   locale: Locale;
@@ -10,11 +12,63 @@ interface InstructorQuestionBankPageProps {
 
 export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedType, setSelectedType] = useState<string>('ALL');
+  const [showCreate, setShowCreate] = useState(false);
+  const [sectionId, setSectionId] = useState('');
+  const [bankId, setBankId] = useState('');
+  const [titleAr, setTitleAr] = useState('');
+  const [titleEn, setTitleEn] = useState('');
+  const [textAr, setTextAr] = useState('');
+  const [textEn, setTextEn] = useState('');
+  const [points, setPoints] = useState(1);
+  const [saving, setSaving] = useState(false);
 
   // Honest data-driven container: empty until real questions are connected from repository
   const questions: any[] = [];
+
+  const handleCreateBank = async () => {
+    if (!sectionId || !titleAr || !titleEn) {
+      toast.error(isAr ? 'يرجى إدخال معرّف الشعبة وعناوين البنك.' : 'Enter section ID and bank titles.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const bank = await createQuestionBank({ sectionId, titleAr, titleEn });
+      setBankId(bank.id);
+      toast.success(isAr ? 'تم إنشاء بنك الأسئلة.' : 'Question bank created.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إنشاء البنك.' : 'Unable to create question bank.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddQuestion = async () => {
+    if (!bankId || !textAr || !textEn) {
+      toast.error(isAr ? 'أنشئ البنك وأدخل نص السؤال أولاً.' : 'Create the bank and enter question text first.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await addBankQuestion(bankId, {
+        questionType: 'short_answer',
+        textAr,
+        textEn,
+        points,
+        displayOrder: 1,
+        correctAnswer: {},
+      });
+      toast.success(isAr ? 'تمت إضافة السؤال.' : 'Question added.');
+      setTextAr('');
+      setTextEn('');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إضافة السؤال.' : 'Unable to add question.'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <PortalPage
@@ -32,9 +86,8 @@ export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProp
       actions={
         <button
           type="button"
-          disabled
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50]/40 text-white/50 rounded-lg text-xs font-semibold cursor-not-allowed border border-[#DCE3EB]"
-          title={isAr ? 'إنشاء الأسئلة متاح عند ربط مستودع التقييم' : 'Question creation available upon repository connection'}
+          onClick={() => setShowCreate((value) => !value)}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] text-white rounded-lg text-xs font-semibold border border-[#082B50]"
         >
           <Plus size={14} className="text-[#D6A53A]/60" />
           <span>{isAr ? 'إضافة سؤال جديد' : 'New Question Item'}</span>
@@ -47,6 +100,7 @@ export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProp
           <div className="relative flex-1 w-full">
             <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
             <input
+              aria-label={isAr ? 'البحث في بنك الأسئلة' : 'Search question bank'}
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -56,6 +110,7 @@ export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProp
           </div>
 
           <select
+            aria-label={isAr ? 'نوع السؤال' : 'Question type'}
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
             className="w-full sm:w-56 bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
@@ -66,6 +121,27 @@ export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProp
             <option value="short_answer">{isAr ? 'إجابة قصيرة' : 'Short Answer'}</option>
           </select>
         </div>
+
+        {showCreate && (
+          <div className="grid gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-5 sm:grid-cols-2">
+            <input value={sectionId} onChange={(event) => setSectionId(event.target.value)} placeholder={isAr ? 'معرّف الشعبة' : 'Section ID'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+            <input value={titleAr} onChange={(event) => setTitleAr(event.target.value)} placeholder={isAr ? 'اسم البنك بالعربية' : 'Bank name (Arabic)'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+            <input value={titleEn} onChange={(event) => setTitleEn(event.target.value)} placeholder={isAr ? 'اسم البنك بالإنجليزية' : 'Bank name (English)'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+            <button type="button" onClick={handleCreateBank} disabled={saving} className="rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white">
+              {isAr ? 'إنشاء بنك الأسئلة' : 'Create Question Bank'}
+            </button>
+            {bankId && (
+              <>
+                <textarea value={textAr} onChange={(event) => setTextAr(event.target.value)} placeholder={isAr ? 'نص السؤال بالعربية' : 'Question text (Arabic)'} className="min-h-20 rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+                <textarea value={textEn} onChange={(event) => setTextEn(event.target.value)} placeholder={isAr ? 'نص السؤال بالإنجليزية' : 'Question text (English)'} className="min-h-20 rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+                <input type="number" min={0} value={points} onChange={(event) => setPoints(Number(event.target.value) || 0)} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
+                <button type="button" onClick={handleAddQuestion} disabled={saving} className="rounded-lg border border-[#082B50] px-4 py-2 text-xs font-bold text-[#082B50]">
+                  {isAr ? 'إضافة إجابة قصيرة' : 'Add Short Answer'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Empty State Shell */}
         {questions.length === 0 ? (

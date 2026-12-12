@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, FilePlus, Send, ShieldCheck, LifeBuoy } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
+import { createAppeal, listMyAppeals } from '../../services/academicWorkflowClient';
 
 interface StudentAppealsPageProps {
   locale: Locale;
@@ -15,15 +16,28 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
   const [appealType, setAppealType] = useState('GRADE');
   const [courseCode, setCourseCode] = useState('');
   const [reason, setReason] = useState('');
+  const [appeals, setAppeals] = useState<Array<{ id: string; reason: string; status: string; createdAt: string }>>([]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    listMyAppeals()
+      .then(setAppeals)
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل التظلمات.' : 'Unable to load appeals.')));
+  }, [isAr, toast]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim()) return;
-    toast.info(
-      isAr
-        ? 'تقديم التظلمات والطلبات الأكاديمية يتطلب ربط نظام شؤون الطلاب واللجان'
-        : 'Academic appeal submission requires connection to student affairs backend service'
-    );
+    if (!reason.trim() || !courseCode.trim()) {
+      toast.error(isAr ? 'يرجى إدخال رمز السجل الأكاديمي وسبب التظلم.' : 'Enter the academic record ID and appeal reason.');
+      return;
+    }
+    try {
+      await createAppeal(courseCode.trim(), reason.trim());
+      setAppeals(await listMyAppeals());
+      toast.success(isAr ? 'تم إرسال التظلم للمراجعة.' : 'Appeal submitted for review.');
+      setReason('');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إرسال التظلم.' : 'Unable to submit appeal.'));
+    }
   };
 
   return (
@@ -61,6 +75,7 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
                   {isAr ? 'نوع الطلب' : 'Request Category'}
                 </label>
                 <select
+                  aria-label={isAr ? 'نوع التظلم' : 'Appeal type'}
                   value={appealType}
                   onChange={(e) => setAppealType(e.target.value)}
                   className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3.5 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50] cursor-pointer"
@@ -74,13 +89,14 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
 
               <div>
                 <label className="block text-xs font-bold text-[#102033] mb-1.5">
-                  {isAr ? 'رمز المقرر (اختياري)' : 'Course Code (Optional)'}
+                  {isAr ? 'معرّف السجل الأكاديمي' : 'Academic Record ID'}
                 </label>
                 <input
+                  aria-label={isAr ? 'معرّف السجل الأكاديمي' : 'Academic record UUID'}
                   type="text"
                   value={courseCode}
                   onChange={(e) => setCourseCode(e.target.value)}
-                  placeholder={isAr ? 'مثال: CS 101' : 'e.g. CS 101'}
+                  placeholder={isAr ? 'UUID للسجل الأكاديمي' : 'Academic record UUID'}
                   className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3.5 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
                 />
               </div>
@@ -91,6 +107,7 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
                 {isAr ? 'بيان أسباب الطلب ومبرراته' : 'Detailed Justification & Background'}
               </label>
               <textarea
+                aria-label={isAr ? 'تفاصيل التظلم' : 'Appeal details'}
                 rows={5}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -136,10 +153,22 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
             <h3 className="text-xs font-bold text-[#102033]">
               {isAr ? 'الطلبات السابقة' : 'Past Requests'}
             </h3>
-            <div className="text-center py-6 text-xs text-[#607086]">
-              <LifeBuoy size={24} className="mx-auto mb-2 text-[#082B50]" />
-              <p>{isAr ? 'لا توجد طلبات تظلم سابقة' : 'No prior appeals found'}</p>
-            </div>
+            {appeals.length === 0 ? (
+              <div className="text-center py-6 text-xs text-[#607086]">
+                <LifeBuoy size={24} className="mx-auto mb-2 text-[#082B50]" />
+                <p>{isAr ? 'لا توجد طلبات تظلم سابقة' : 'No prior appeals found'}</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {appeals.map((appeal) => (
+                  <div key={appeal.id} className="rounded-lg border border-[#DCE3EB] p-3">
+                    <div className="text-[10px] font-bold text-[#082B50]">{appeal.status}</div>
+                    <p className="mt-1 text-[11px] text-[#607086] line-clamp-2">{appeal.reason}</p>
+                    <div className="mt-1 text-[9px] text-[#607086]">{new Date(appeal.createdAt).toLocaleString()}</div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

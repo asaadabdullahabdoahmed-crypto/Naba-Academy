@@ -318,6 +318,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
                 <label className="space-y-1 text-xs font-semibold text-[#607086]">
                   <span>{isAr ? 'تصفية حسب الكلية' : 'Filter by college'}</span>
                   <select
+                    aria-label={isAr ? 'الكلية' : 'College'}
                     value={collegeId}
                     onChange={(event) => {
                       const nextCollegeId = event.target.value;
@@ -342,6 +343,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
                 <label className="space-y-1 text-xs font-semibold text-[#607086]">
                   <span>{isAr ? 'تصفية حسب القسم' : 'Filter by department'}</span>
                   <select
+                    aria-label={isAr ? 'القسم' : 'Department'}
                     value={departmentId}
                     onChange={(event) => {
                       const nextDepartmentId = event.target.value;
@@ -376,6 +378,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
                   <span className="sr-only">{isAr ? 'بحث في الدليل' : 'Search catalog'}</span>
                   <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#607086]" aria-hidden="true" />
                   <input
+                    aria-label={isAr ? 'البحث في الهيكل الأكاديمي' : 'Search academic structure'}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     maxLength={100}

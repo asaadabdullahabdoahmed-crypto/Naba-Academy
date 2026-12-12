@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Bell, Plus, Send, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useToast } from '../../components/ui/toast';
+import { broadcastAnnouncement } from '../../services/remainingAcademicClient';
 
 interface InstructorAnnouncementsPageProps {
   locale: Locale;
@@ -9,6 +11,7 @@ interface InstructorAnnouncementsPageProps {
 
 export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [targetSection, setTargetSection] = useState('ALL');
@@ -42,18 +45,31 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
             </p>
           </div>
 
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
+          <form onSubmit={async (event) => {
+            event.preventDefault();
+            if (targetSection === 'ALL' || !title.trim() || !content.trim()) {
+              toast.error(isAr ? 'أدخل الشعبة والعنوان والنص.' : 'Enter section, title, and body.');
+              return;
+            }
+            try {
+              const result = await broadcastAnnouncement(targetSection, title.trim(), content.trim());
+              toast.success(isAr ? `تم إرسال الإعلان إلى ${result.recipientCount} طالب.` : `Announcement sent to ${result.recipientCount} students.`);
+              setTitle('');
+              setContent('');
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إرسال الإعلان.' : 'Unable to send announcement.'));
+            }
+          }} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#102033] mb-1">
                 {isAr ? 'الشعبة المستهدفة' : 'Target Section'}
               </label>
-              <select
-                value={targetSection}
-                onChange={(e) => setTargetSection(e.target.value)}
+              <input
+                value={targetSection === 'ALL' ? '' : targetSection}
+                onChange={(event) => setTargetSection(event.target.value.trim() || 'ALL')}
+                placeholder={isAr ? 'معرّف الشعبة UUID' : 'Section UUID'}
                 className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
-              >
-                <option value="ALL">{isAr ? 'كافة الشُعب والمقررات' : 'All Sections'}</option>
-              </select>
+              />
             </div>
 
             <div>
@@ -84,9 +100,8 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
 
             <button
               type="submit"
-              disabled
-              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#082B50]/40 text-white/50 rounded-lg text-xs font-semibold cursor-not-allowed border border-[#DCE3EB]"
-              title={isAr ? 'نشر الإعلانات متاح عند اتصال خدمة الإشعارات' : 'Publishing available upon notification service connection'}
+              disabled={targetSection === 'ALL' || !title.trim() || !content.trim()}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#082B50] text-white rounded-lg text-xs font-semibold border border-[#DCE3EB] disabled:opacity-50"
             >
               <Send size={14} className="text-[#D6A53A]/60" />
               <span>{isAr ? 'نشر الإعلان للطلاب' : 'Publish Announcement'}</span>
