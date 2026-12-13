@@ -1,0 +1,61 @@
+{
+  "status": "proposal",
+  "approvalReference": null,
+  "roles": {
+    "system_admin": {
+      "scope": "global",
+      "departmentAccess": "exact department assignment required",
+      "permissions": [
+        "system.health.read",
+        "academic.catalog.read",
+        "academic.users.manage",
+        "academic.roles.manage",
+        "academic.security.manage",
+        "academic.audit.read",
+        "academic.settings.manage",
+        "academic.structure.manage",
+        "academic.finance.manage",
+        "academic.reports.read",
+        "academic.support.manage"
+      ]
+    },
+    "department_head": {
+      "scope": "department",
+      "departmentAccess": "exact active department assignment required",
+      "permissions": [
+        "academic.students.read",
+        "academic.catalog.read",
+        "academic.sections.read",
+        "academic.sections.manage",
+        "academic.teacher_assignments.manage",
+        "academic.enrollments.manage",
+        "academic.admissions.manage",
+        "academic.registration.manage",
+        "academic.grades.manage",
+        "academic.assessments.manage",
+        "academic.documents.manage",
+        "academic.graduation.manage",
+        "academic.library.manage",
+        "academic.support.manage",
+        "academic.structure.manage"
+      ]
+    },
+    "instructor": {
+      "scope": "verified section assignment",
+      "departmentAccess": "section department must match an active exact department assignment",
+      "permissions": [
+        "academic.catalog.read",
+        "academic.sections.read",
+        "academic.grades.manage",
+        "academic.assessments.manage",
+        "academic.sections.manage",
+        "academic.graduation.manage"
+      ]
+    },
+    "student": {
+      "scope": "authenticated owner and active enrollment",
+      "departmentAccess": "resource-derived enrollment or owner check required",
+      "permissions": []
+    }
+  }
+}

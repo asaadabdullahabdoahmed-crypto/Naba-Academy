@@ -7,6 +7,7 @@ import { TransformResponseInterceptor } from '../../../../common/interceptors/tr
 import { SessionService } from '../../../identity/application/services/session.service';
 import { SessionRevokedException } from '../../../identity/domain/identity.errors';
 import { UserRoleAssignmentEntity } from '../../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
+import { RolePermissionEntity } from '../../../identity/infrastructure/persistence/entities/role-permission.entity';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { TeachingCatalogService } from '../../application/teaching-catalog.service';
@@ -19,6 +20,7 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
   const catalog = { listCourses: jest.fn(), getCourse: jest.fn(), listTerms: jest.fn(), getTerm: jest.fn(), listCourseOfferings: jest.fn() };
   const sessions = { validateSession: jest.fn() };
   const assignments = { find: jest.fn() };
+  const rolePermissions = { find: jest.fn() };
   const paths = ['/academic/courses', `/academic/courses/${id}`, `/academic/courses/${id}/offerings`, '/academic/terms', `/academic/terms/${id}`];
 
   beforeAll(async () => {
@@ -27,6 +29,7 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
       providers: [SessionAuthGuard, RolesGuard,
         { provide: SessionService, useValue: sessions },
         { provide: getRepositoryToken(UserRoleAssignmentEntity), useValue: assignments },
+        { provide: getRepositoryToken(RolePermissionEntity), useValue: rolePermissions },
         { provide: TeachingCatalogService, useValue: catalog }],
     }).compile();
     app = module.createNestApplication();
@@ -41,7 +44,10 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
     jest.resetAllMocks();
     for (const method of Object.values(catalog)) method.mockResolvedValue({ data: [], meta });
     sessions.validateSession.mockResolvedValue({ session: { id: 'session-id' }, user: { id: 'server-user' } });
-    assignments.find.mockResolvedValue([{ role: { code: 'instructor' } }]);
+    assignments.find.mockResolvedValue([{ roleId: 'role-instructor', role: { code: 'instructor' } }]);
+    rolePermissions.find.mockResolvedValue([
+      { permission: { code: 'academic.catalog.read' } },
+    ]);
   });
 
   it('rejects anonymous access to every route before reaching the catalog', async () => {
@@ -52,7 +58,7 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
   });
 
   it.each(['system_admin', 'department_head', 'instructor'])('permits %s reference reads with no-store envelopes', async (role) => {
-    assignments.find.mockResolvedValue([{ role: { code: role } }]);
+    assignments.find.mockResolvedValue([{ roleId: `role-${role}`, role: { code: role } }]);
     for (const path of paths) {
       const response = await request(app.getHttpServer()).get(`/api/v1${path}`).set('Cookie', 'naba_session=opaque').expect(200);
       expect(response.headers['cache-control']).toBe('no-store');
@@ -66,7 +72,7 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
   });
 
   it.each(['student', 'applicant', 'support'])('denies %s even when role/owner headers are spoofed', async (role) => {
-    assignments.find.mockResolvedValue([{ role: { code: role } }]);
+    assignments.find.mockResolvedValue([{ roleId: `role-${role}`, role: { code: role } }]);
     for (const path of paths) await request(app.getHttpServer()).get(`/api/v1${path}`)
       .set('Cookie', 'naba_session=opaque').set('X-Role', 'system_admin').set('X-User-Id', 'admin').expect(403);
     for (const method of Object.values(catalog)) expect(method).not.toHaveBeenCalled();

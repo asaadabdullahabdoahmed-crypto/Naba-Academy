@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -12,6 +13,8 @@ import { CanonicalRoleCode } from '../../domain/identity.types';
 import { UserRoleAssignmentEntity } from '../../infrastructure/persistence/entities/user-role-assignment.entity';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
 import { ROLES_KEY } from '../decorators/roles.decorator';
+import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import { RolePermissionEntity } from '../../infrastructure/persistence/entities/role-permission.entity';
 
 type AuthenticatedRequest = Request & {
   user?: Pick<UserEntity, 'id'>;
@@ -26,6 +29,12 @@ export class RolesGuard implements CanActivate {
       Repository<UserRoleAssignmentEntity>,
       'find'
     >,
+    @Optional()
+    @InjectRepository(RolePermissionEntity)
+    private readonly rolePermissionRepository?: Pick<
+      Repository<RolePermissionEntity>,
+      'find'
+    >,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -36,6 +45,10 @@ export class RolesGuard implements CanActivate {
     if (!requiredRoles || requiredRoles.length === 0) {
       throw new ForbiddenException('No roles are configured for this endpoint');
     }
+
+    const requiredPermissions = this.reflector.getAllAndOverride<
+      readonly string[] | undefined
+    >(PERMISSIONS_KEY, [context.getHandler(), context.getClass()]);
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const userId = request.user?.id;
@@ -56,6 +69,30 @@ export class RolesGuard implements CanActivate {
 
     if (!assignments.some((assignment) => assignment.role && allowedRoles.has(assignment.role.code))) {
       throw new ForbiddenException('Insufficient role');
+    }
+
+    if (requiredPermissions && requiredPermissions.length > 0) {
+      if (!this.rolePermissionRepository) {
+        throw new ForbiddenException('Permission policy is unavailable');
+      }
+      const roleIds = assignments
+        .filter((assignment) => assignment.role && allowedRoles.has(assignment.role.code))
+        .map((assignment) => assignment.roleId);
+      if (roleIds.length === 0) {
+        throw new ForbiddenException('Insufficient role');
+      }
+      const grants = await this.rolePermissionRepository.find({
+        where: roleIds.map((roleId) => ({ roleId })),
+        relations: ['permission'],
+      });
+      const granted = new Set(
+        grants
+          .map((grant) => grant.permission?.code)
+          .filter((code): code is string => Boolean(code)),
+      );
+      if (!requiredPermissions.every((permission) => granted.has(permission))) {
+        throw new ForbiddenException('Missing required permission');
+      }
     }
 
     return true;

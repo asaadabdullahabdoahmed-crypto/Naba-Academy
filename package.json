@@ -27,7 +27,7 @@
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
-    "react-router-dom": "^7.18.4",
+    "react-router-dom": "^7.18.5",
     "vite": "^8.3.0"
   },
   "devDependencies": {
@@ -43,5 +43,11 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
+  },
+  "overrides": {
+    "body-parser": "1.20.9",
+    "file-type": "21.3.4",
+    "qs": "6.16.2",
+    "ws": "8.23.1"
   }
 }

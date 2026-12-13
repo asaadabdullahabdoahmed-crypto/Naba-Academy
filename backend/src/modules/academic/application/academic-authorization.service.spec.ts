@@ -369,4 +369,58 @@ describe('AcademicAuthorizationService', () => {
     ).rejects.toThrow(ForbiddenException);
     expect(rolePermissions.find).not.toHaveBeenCalled();
   });
+
+  it('does not let a global administrator replace an exact department assignment', async () => {
+    roleAssignments.find.mockResolvedValue([
+      {
+        roleId: 'global-admin-role',
+        role: { code: 'system_admin' },
+        scopeType: 'global',
+        scopeId: null,
+      } as UserRoleAssignmentEntity,
+    ]);
+    await expect(
+      authorization.assertScopedPermission(principal, {
+        permissionCode: 'academic.grades.manage',
+        roleCodes: ['department_head', 'system_admin'],
+        scopeType: 'department',
+        scopeId: 'department-1',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(rolePermissions.find).not.toHaveBeenCalled();
+  });
+
+  it('does not let a global administrator bypass the target scope permission', async () => {
+    roleAssignments.find.mockResolvedValue([
+      {
+        roleId: 'global-admin-role',
+        role: { code: 'system_admin' },
+        scopeType: 'global',
+        scopeId: null,
+      } as UserRoleAssignmentEntity,
+    ]);
+    departments.findOne.mockResolvedValue({
+      status: 'active',
+      deletedAt: null,
+      college: {
+        status: 'active',
+        deletedAt: null,
+        universityId: null,
+      },
+    } as DepartmentEntity);
+    rolePermissions.find.mockResolvedValue([
+      {
+        permission: { code: 'academic.students.read' } as PermissionEntity,
+      } as RolePermissionEntity,
+    ]);
+
+    await expect(
+      authorization.assertScopedPermission(principal, {
+        permissionCode: 'academic.grades.manage',
+        roleCodes: ['department_head', 'system_admin'],
+        scopeType: 'department',
+        scopeId: 'department-1',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

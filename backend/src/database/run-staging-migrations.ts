@@ -3,7 +3,9 @@ import { AppDataSource } from './data-source';
 import {
   inspectStagingDatabaseIdentity,
   inspectStagingTypeOrmUsernameConfiguration,
+  STAGING_DATABASE_EFFECTIVE_ROLE,
   STAGING_DATABASE_NAME,
+  STAGING_DATABASE_SCHEMA,
   STAGING_DATABASE_USER,
   validateStagingDatabaseUrl,
 } from './staging-database-target';
@@ -20,11 +22,8 @@ export const STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY = `
          current_schema() AS current_schema,
          current_setting('role') AS role_setting,
          current_setting('server_version_num') AS server_version_num,
-         CASE
-           WHEN current_setting('server_version_num')::integer >= 160000
-             THEN pg_has_role(session_user, current_user, 'SET')
-           ELSE pg_has_role(session_user, current_user, 'MEMBER')
-         END AS session_user_can_assume_effective_role,
+         pg_has_role(session_user, current_user, 'SET')
+           AS session_user_can_assume_effective_role,
          pg_has_role(session_user, current_user, 'MEMBER')
            AS session_user_is_member_of_effective_role,
          (
@@ -35,7 +34,7 @@ export const STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY = `
                  'role', granted_role.rolname,
                  'admin_option', membership.admin_option,
                  'inherit_option', to_jsonb(membership)->>'inherit_option',
-                 'set_option', to_jsonb(membership)->>'set_option'
+                 'set_option', (to_jsonb(membership)->>'set_option')::boolean
                )
                ORDER BY member_role.rolname, granted_role.rolname
              ),
@@ -113,7 +112,6 @@ export function validateStagingMigrationTarget(env: {
   if (env.NODE_ENV !== 'staging' || !env.DATABASE_URL) {
     throw new Error('Staging migrations require NODE_ENV=staging and DATABASE_URL.');
   }
-
   validateStagingDatabaseUrl(env.DATABASE_URL);
 }
 
@@ -170,7 +168,7 @@ export async function assertStagingDatabaseIdentity(
   }
 
   console.info(
-    `Verified staging database ${STAGING_DATABASE_NAME}, schema public, user ${STAGING_DATABASE_USER}.`,
+    `Verified staging database ${STAGING_DATABASE_NAME}, schema ${STAGING_DATABASE_SCHEMA}, session user ${STAGING_DATABASE_USER}, effective role ${STAGING_DATABASE_EFFECTIVE_ROLE}.`,
   );
 }
 

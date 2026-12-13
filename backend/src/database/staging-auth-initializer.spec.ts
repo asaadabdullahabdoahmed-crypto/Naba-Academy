@@ -95,10 +95,24 @@ describe('staging authentication initializer target guard', () => {
       inspectStagingDatabaseIdentity([
         {
           database_name: 'naba_academy_staging',
-          database_user: 'naba_staging_v2',
+          current_database: 'naba_academy_staging',
+          database_user: 'naba_staging',
+          current_user: 'naba_staging',
           session_user_name: 'naba_staging_v2',
+          session_user: 'naba_staging_v2',
           schema_name: 'public',
+          current_schema: 'public',
+          role_setting: 'naba_staging',
           search_path: '"$user", public',
+          session_user_can_assume_effective_role: true,
+          session_user_is_member_of_effective_role: true,
+          role_memberships: [
+            {
+              member: 'naba_staging_v2',
+              role: 'naba_staging',
+              set_option: true,
+            },
+          ],
         },
       ]),
     ).toEqual({
@@ -107,10 +121,18 @@ describe('staging authentication initializer target guard', () => {
       returnedRowCount: 1,
       returnedFields: [
         'database_name',
+        'current_database',
         'database_user',
+        'current_user',
         'session_user_name',
+        'session_user',
         'schema_name',
+        'current_schema',
+        'role_setting',
         'search_path',
+        'session_user_can_assume_effective_role',
+        'session_user_is_member_of_effective_role',
+        'role_memberships',
       ],
       searchPath: '"$user", public',
       mismatches: [],
@@ -274,17 +296,34 @@ describe('staging authentication initializer target guard', () => {
 
   it.each([
     ['database_name', 'other_database'],
-    ['database_user', 'naba_staging'],
+    ['database_user', 'naba_staging_v2'],
+    ['current_user', 'naba_staging_v2'],
     ['session_user_name', 'other_user'],
+    ['session_user', 'other_user'],
     ['schema_name', 'naba_staging_v2'],
+    ['current_schema', 'naba_staging_v2'],
   ])('reports a mismatch in %s without accepting the identity', (field, actual) => {
     const diagnostics = inspectStagingDatabaseIdentity([
       {
         database_name: 'naba_academy_staging',
-        database_user: 'naba_staging_v2',
+        current_database: 'naba_academy_staging',
+        database_user: 'naba_staging',
+        current_user: 'naba_staging',
         session_user_name: 'naba_staging_v2',
+        session_user: 'naba_staging_v2',
         schema_name: 'public',
+        current_schema: 'public',
+        role_setting: 'naba_staging',
         search_path: '"$user", public',
+        session_user_can_assume_effective_role: true,
+        session_user_is_member_of_effective_role: true,
+        role_memberships: [
+          {
+            member: 'naba_staging_v2',
+            role: 'naba_staging',
+            set_option: true,
+          },
+        ],
         [field]: actual,
       },
     ]);

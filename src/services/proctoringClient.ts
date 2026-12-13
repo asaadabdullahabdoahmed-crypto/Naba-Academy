@@ -1,6 +1,18 @@
-import { apiRequest } from './apiClient';
+import { API_BASE_URL, apiRequest } from './apiClient';
 
 export type ProctoringMessage = Record<string, unknown>;
+
+export function createProctoringWebSocketUrl(
+  apiBaseUrl = API_BASE_URL,
+  pageOrigin = window.location.origin,
+): string {
+  const backendUrl = new URL(apiBaseUrl, pageOrigin);
+  backendUrl.protocol = backendUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  backendUrl.pathname = '/proctoring';
+  backendUrl.search = '';
+  backendUrl.hash = '';
+  return backendUrl.toString();
+}
 
 export class ProctoringClient {
   private socket: WebSocket | null = null;
@@ -29,9 +41,7 @@ export class ProctoringClient {
       this.scheduleReconnect(attemptId, examinationId);
       return;
     }
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/proctoring`;
-    this.socket = new WebSocket(wsUrl);
+    this.socket = new WebSocket(createProctoringWebSocketUrl());
     this.socket.onopen = () => {
       this.reconnectAttempt = 0;
       this.onConnectionChange(true);

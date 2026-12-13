@@ -174,4 +174,38 @@ describe('AssessmentService', () => {
       { id: 'student', accountStatus: 'active' } as never,
     ).then((result) => result.attemptId)).resolves.toBe('22222222-2222-4222-8222-222222222222');
   });
+
+  it('does not allow a global system administrator to bypass section assignment', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const assignments = { findOne: jest.fn().mockResolvedValue(null) };
+    const dataSource = {
+      getRepository: jest.fn(() => assignments),
+    };
+    const service = new AssessmentService(
+      repository() as never,
+      repository() as never,
+      repository() as never,
+      repository() as never,
+      repository() as never,
+      repository() as never,
+      config,
+      dataSource as never,
+    );
+
+    await expect(service.createExamination({
+      sectionId: '11111111-1111-4111-8111-111111111111',
+      titleAr: 'اختبار',
+      titleEn: 'Exam',
+      type: 'quiz',
+      durationMinutes: 30,
+      maxAttempts: 1,
+      totalMarks: 100,
+      startsAt: new Date(Date.now() + 60_000).toISOString(),
+      endsAt: new Date(Date.now() + 3600_000).toISOString(),
+    }, {
+      id: 'global-admin',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never)).rejects.toThrow('The instructor is not assigned');
+  });
 });

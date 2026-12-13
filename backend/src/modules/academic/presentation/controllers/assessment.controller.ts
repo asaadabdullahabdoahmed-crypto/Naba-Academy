@@ -3,6 +3,7 @@ import { Request } from 'express';
 import { AssessmentService } from '../../application/assessment.service';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
+import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
@@ -62,7 +63,8 @@ export class AssessmentController {
   }
 
   @Get('assessments/instructor/examinations')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   @Header('Cache-Control', 'no-store')
   listInstructor(@CurrentUser() user: UserEntity) {
     return this.assessments.listForInstructor(user);
@@ -109,13 +111,15 @@ export class AssessmentController {
   }
 
   @Post('assessments/examinations')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   createExamination(@Body() dto: CreateExaminationDto, @CurrentUser() user: UserEntity) {
     return this.assessments.createExamination(dto, user);
   }
 
   @Post('assessments/examinations/:examId/questions')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   addQuestion(
     @Param('examId', new ParseUUIDPipe({ version: '4' })) examId: string,
     @Body() dto: CreateQuestionDto,
@@ -125,7 +129,8 @@ export class AssessmentController {
   }
 
   @Post('assessments/examinations/:examId/schedule')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   schedule(
     @Param('examId', new ParseUUIDPipe({ version: '4' })) examId: string,
     @CurrentUser() user: UserEntity,
@@ -134,13 +139,15 @@ export class AssessmentController {
   }
 
   @Post('assessments/question-banks')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   createBank(@Body() dto: CreateQuestionBankDto, @CurrentUser() user: UserEntity) {
     return this.assessments.createQuestionBank(dto.sectionId, dto.titleAr, dto.titleEn, user);
   }
 
   @Post('assessments/question-banks/:bankId/questions')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   addBankQuestion(
     @Param('bankId', new ParseUUIDPipe({ version: '4' })) bankId: string,
     @Body() dto: CreateQuestionDto,
@@ -150,7 +157,8 @@ export class AssessmentController {
   }
 
   @Get('assessments/sections/:sectionId/question-banks')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   listQuestionBanks(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @CurrentUser() user: UserEntity,
@@ -159,7 +167,8 @@ export class AssessmentController {
   }
 
   @Get('assessments/examinations/:examId/grading')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.grades.manage')
   listGrading(
     @Param('examId', new ParseUUIDPipe({ version: '4' })) examId: string,
     @CurrentUser() user: UserEntity,
@@ -168,7 +177,8 @@ export class AssessmentController {
   }
 
   @Get('assessments/attempts/:attemptId/manual-grading')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.grades.manage')
   getManualAnswers(
     @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
     @CurrentUser() user: UserEntity,
@@ -177,7 +187,8 @@ export class AssessmentController {
   }
 
   @Put('assessments/answers/:answerId/grade')
-  @Roles('instructor', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.grades.manage')
   gradeAnswer(
     @Param('answerId', new ParseUUIDPipe({ version: '4' })) answerId: string,
     @Body() dto: ManualGradeDto,
@@ -187,7 +198,8 @@ export class AssessmentController {
   }
 
   @Post('assessments/attempts/:attemptId/approve')
-  @Roles('instructor', 'department_head', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.grades.manage')
   approveAttempt(
     @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
     @CurrentUser() user: UserEntity,
@@ -196,7 +208,8 @@ export class AssessmentController {
   }
 
   @Post('assessments/examinations/:examId/publish')
-  @Roles('instructor', 'department_head', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   publish(
     @Param('examId', new ParseUUIDPipe({ version: '4' })) examId: string,
     @CurrentUser() user: UserEntity,
@@ -205,7 +218,8 @@ export class AssessmentController {
   }
 
   @Get('assessments/examinations/:examId/proctor-events')
-  @Roles('instructor', 'department_head', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   proctorEvents(
     @Param('examId', new ParseUUIDPipe({ version: '4' })) examId: string,
     @CurrentUser() user: UserEntity,
@@ -214,7 +228,8 @@ export class AssessmentController {
   }
 
   @Post('assessments/proctor-events/:eventId/review')
-  @Roles('instructor', 'department_head', 'system_admin')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
   reviewProctorEvent(
     @Param('eventId', new ParseUUIDPipe({ version: '4' })) eventId: string,
     @Body() dto: ProctorReviewDto,
@@ -225,6 +240,7 @@ export class AssessmentController {
 
   @Post('assessments/attempts/:attemptId/identity-review')
   @Roles('department_head', 'system_admin')
+  @Permissions('academic.assessments.manage')
   reviewIdentity(
     @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
     @Body() dto: IdentityReviewDto,
@@ -235,6 +251,7 @@ export class AssessmentController {
 
   @Post('assessments/privacy/purge-expired')
   @Roles('system_admin')
+  @Permissions('academic.security.manage')
   purgeExpired(@CurrentUser() user: UserEntity) {
     return this.assessments.purgeExpiredProctorEvents(user);
   }

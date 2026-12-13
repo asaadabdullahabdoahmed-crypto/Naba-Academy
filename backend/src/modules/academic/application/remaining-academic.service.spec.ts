@@ -1,5 +1,10 @@
 import { ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
+import {
+  AcademicStudentEnrollmentEntity,
+  AcademicTeacherSectionAssignmentEntity,
+} from '../infrastructure/persistence/academic-operations.entity';
 import { RemainingAcademicService } from './remaining-academic.service';
 
 describe('RemainingAcademicService', () => {
@@ -19,9 +24,22 @@ describe('RemainingAcademicService', () => {
     const progress = repo();
     const projects = repo();
     const enrollments = { findOne: jest.fn().mockResolvedValue({ id: 'enrollment-id' }) };
+    const teacherAssignments = { findOne: jest.fn().mockResolvedValue(null) };
+    const roleAssignments = { find: jest.fn().mockResolvedValue([]) };
+    const training = repo();
+    const tickets = repo();
+    const ticketComments = repo();
+    const authorization = {
+      assertScopedPermission: jest.fn().mockResolvedValue(undefined),
+    };
     const dataSource = {
-      query: jest.fn().mockResolvedValue(undefined),
-      getRepository: jest.fn().mockReturnValue(enrollments),
+      query: jest.fn().mockResolvedValue([]),
+      getRepository: jest.fn((entity: unknown) => {
+        if (entity === AcademicStudentEnrollmentEntity) return enrollments;
+        if (entity === AcademicTeacherSectionAssignmentEntity) return teacherAssignments;
+        if (entity === UserRoleAssignmentEntity) return roleAssignments;
+        return enrollments;
+      }),
     };
     const calendar = repo();
     const repositories = {
@@ -36,17 +54,30 @@ describe('RemainingAcademicService', () => {
       progress as never,
       projects as never,
       repo() as never,
-      repo() as never,
-      repo() as never,
-      repo() as never,
+      training as never,
+      tickets as never,
+      ticketComments as never,
       repo() as never,
       calendar as never,
       repo() as never,
       repo() as never,
       dataSource as never,
       { get: jest.fn().mockReturnValue(enabled) } as unknown as ConfigService,
+      authorization as never,
     );
-    return { service, repositories, enrollments, dataSource, projects };
+    return {
+      service,
+      repositories,
+      enrollments,
+      teacherAssignments,
+      roleAssignments,
+      tickets,
+      ticketComments,
+      dataSource,
+      projects,
+      training,
+      authorization,
+    };
   };
 
   it('fails closed when remaining academic modules are disabled', async () => {
@@ -147,10 +178,11 @@ describe('RemainingAcademicService', () => {
   });
 
   it('lists instructor content only for an assigned section without exposing private keys', async () => {
-    const { service, repositories } = build(true);
+    const { service, repositories, teacherAssignments } = build(true);
     const sectionId = '44444444-4444-4444-8444-444444444444';
     const moduleId = '22222222-2222-4222-8222-222222222222';
     const lessonId = '33333333-3333-4333-8333-333333333333';
+    teacherAssignments.findOne.mockResolvedValue({ id: 'active-assignment' });
     repositories.modules.find.mockResolvedValue([
       {
         id: moduleId,
@@ -253,6 +285,259 @@ describe('RemainingAcademicService', () => {
     );
   });
 
+  it('rejects project reviews from non-supervisors without an exact department scope', async () => {
+    const { service, projects, dataSource } = build(true);
+    projects.findOneBy.mockResolvedValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      studentUserId: 'another-student',
+      supervisorUserId: 'assigned-supervisor',
+      status: 'submitted',
+    });
+
+    await expect(
+      service.reviewProject(
+        '22222222-2222-4222-8222-222222222222',
+        'approved',
+        undefined,
+        active,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(projects.save).not.toHaveBeenCalled();
+    expect(dataSource.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows an active assigned project supervisor to review', async () => {
+    const { service, projects, dataSource } = build(true);
+    const project = {
+      id: '22222222-2222-4222-8222-222222222222',
+      studentUserId: 'another-student',
+      supervisorUserId: activeId,
+      status: 'submitted',
+    };
+    projects.findOneBy.mockResolvedValue(project);
+    projects.save.mockImplementation(async (value) => value);
+
+    await expect(
+      service.reviewProject(project.id, 'approved', 'Reviewed', active),
+    ).resolves.toMatchObject({ status: 'approved' });
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO "complete_academic_audit_events"'),
+      expect.any(Array),
+    );
+  });
+
+  it('allows ticket requesters to post public comments only', async () => {
+    const { service, tickets, ticketComments } = build(true);
+    tickets.findOneBy.mockResolvedValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      requesterUserId: activeId,
+      assignedToUserId: null,
+    });
+    ticketComments.save.mockImplementation(async (value) => value);
+
+    await expect(
+      service.addTicketComment(
+        '22222222-2222-4222-8222-222222222222',
+        'Please help.',
+        false,
+        active,
+      ),
+    ).resolves.toMatchObject({ body: 'Please help.', isInternal: false });
+    await expect(
+      service.addTicketComment(
+        '22222222-2222-4222-8222-222222222222',
+        'Private note.',
+        true,
+        active,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(ticketComments.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects comments on tickets not owned by or assigned to the caller', async () => {
+    const { service, tickets, ticketComments } = build(true);
+    tickets.findOneBy.mockResolvedValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      requesterUserId: 'another-user',
+      assignedToUserId: null,
+    });
+
+    await expect(
+      service.addTicketComment(
+        '22222222-2222-4222-8222-222222222222',
+        'Unauthorized comment.',
+        false,
+        active,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(ticketComments.save).not.toHaveBeenCalled();
+  });
+
+  it('allows only assigned staff to add internal ticket comments', async () => {
+    const { service, tickets, ticketComments, roleAssignments } = build(true);
+    const staffId = '10000000-0000-4000-8000-000000000003';
+    const staff = {
+      id: staffId,
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never;
+    tickets.findOneBy.mockResolvedValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      requesterUserId: 'another-user',
+      assignedToUserId: staffId,
+    });
+    roleAssignments.find.mockResolvedValue([{ role: { code: 'instructor' } }]);
+    ticketComments.save.mockImplementation(async (value) => value);
+
+    await expect(
+      service.addTicketComment(
+        '22222222-2222-4222-8222-222222222222',
+        'Internal note.',
+        true,
+        staff,
+      ),
+    ).resolves.toMatchObject({ body: 'Internal note.', isInternal: true });
+
+    roleAssignments.find.mockResolvedValue([{ role: { code: 'student' } }]);
+    await expect(
+      service.addTicketComment(
+        '22222222-2222-4222-8222-222222222222',
+        'Internal note.',
+        true,
+        staff,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(ticketComments.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires an assigned scoped instructor and active enrollment before recording grades', async () => {
+    const {
+      service,
+      dataSource,
+      teacherAssignments,
+      roleAssignments,
+      enrollments,
+    } = build(true);
+    const section = {
+      courseId: 'course-1',
+      departmentId: 'department-1',
+      termId: 'term-1',
+    };
+    const input = {
+      studentUserId: 'student-1',
+      sectionId: 'section-1',
+      courseId: 'course-1',
+      pointsEarned: 90,
+      pointsPossible: 100,
+    };
+    dataSource.query.mockResolvedValueOnce([section]);
+    roleAssignments.find.mockResolvedValue([
+      {
+        role: { code: 'instructor' },
+        scopeType: 'department',
+        scopeId: 'department-1',
+      },
+    ]);
+    teacherAssignments.findOne.mockResolvedValue({ id: 'assignment-1' });
+    enrollments.findOne.mockResolvedValue(null);
+
+    await expect(service.createGradeRecord(input, active)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(dataSource.query).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO "academic_grade_records"'),
+      expect.any(Array),
+    );
+  });
+
+  it('records a grade only for a matching course, term, and active section enrollment', async () => {
+    const {
+      service,
+      dataSource,
+      teacherAssignments,
+      roleAssignments,
+      enrollments,
+      authorization,
+    } = build(true);
+    const section = {
+      courseId: 'course-1',
+      departmentId: 'department-1',
+      termId: 'term-1',
+    };
+    const record = {
+      id: 'grade-1',
+      student_user_id: 'student-1',
+      section_id: 'section-1',
+      course_id: 'course-1',
+      points_earned: 90,
+      points_possible: 100,
+      letter_grade: 'A',
+      status: 'approved',
+    };
+    dataSource.query.mockImplementation(async (statement: string) => {
+      if (statement.includes('FROM "academic_sections"')) return [section];
+      if (statement.includes('INSERT INTO "academic_grade_records"')) return [record];
+      return [];
+    });
+    roleAssignments.find.mockResolvedValue([
+      {
+        role: { code: 'instructor' },
+        scopeType: 'department',
+        scopeId: 'department-1',
+      },
+    ]);
+    teacherAssignments.findOne.mockResolvedValue({ id: 'assignment-1' });
+    enrollments.findOne.mockResolvedValue({ id: 'enrollment-1' });
+
+    await expect(
+      service.createGradeRecord(
+        {
+          studentUserId: 'student-1',
+          sectionId: 'section-1',
+          courseId: 'course-1',
+          pointsEarned: 90,
+          pointsPossible: 100,
+          letterGrade: 'A',
+        },
+        active,
+      ),
+    ).resolves.toEqual(record);
+    expect(authorization.assertScopedPermission).toHaveBeenCalledWith(
+      active,
+      expect.objectContaining({
+        permissionCode: 'academic.grades.manage',
+        roleCodes: ['instructor'],
+        scopeType: 'department',
+        scopeId: 'department-1',
+      }),
+    );
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO "academic_grade_records"'),
+      ['student-1', 'section-1', 'course-1', 'term-1', 90, 100, 'A', activeId],
+    );
+  });
+
+  it('rejects a grade course that does not match the section', async () => {
+    const { service, dataSource, teacherAssignments } = build(true);
+    dataSource.query.mockResolvedValueOnce([
+      { courseId: 'actual-course', departmentId: 'department-1', termId: 'term-1' },
+    ]);
+
+    await expect(
+      service.createGradeRecord(
+        {
+          studentUserId: 'student-1',
+          sectionId: 'section-1',
+          courseId: 'other-course',
+          pointsEarned: 90,
+          pointsPossible: 100,
+        },
+        active,
+      ),
+    ).rejects.toThrow('Course does not match');
+    expect(teacherAssignments.findOne).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid field-training hour totals', async () => {
     const { service } = build(true);
 
@@ -267,5 +552,70 @@ describe('RemainingAcademicService', () => {
         active,
       ),
     ).rejects.toThrow('valid training');
+  });
+
+  it('requires scoped graduation permission before creating field training', async () => {
+    const { service, dataSource, authorization, training } = build(true);
+    dataSource.query.mockResolvedValueOnce([{ departmentId: 'department-1' }]);
+    training.save.mockImplementation(async (value) => value);
+
+    await expect(
+    service.createTraining(
+      'student-1',
+      'Placement site',
+      'Supervisor',
+      '2026-12-01T00:00:00Z',
+      '2027-01-01T00:00:00Z',
+      100,
+      active,
+    ),
+    ).resolves.toMatchObject({ studentUserId: 'student-1', status: 'planned' });
+    expect(authorization.assertScopedPermission).toHaveBeenCalledWith(
+    active,
+    expect.objectContaining({
+      permissionCode: 'academic.graduation.manage',
+      scopeType: 'department',
+      scopeId: 'department-1',
+    }),
+    );
+    expect(training.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not allow out-of-scope staff to update another department field training', async () => {
+    const { service, dataSource, authorization, training } = build(true);
+    dataSource.query.mockResolvedValueOnce([{ departmentId: 'other-department' }]);
+    authorization.assertScopedPermission.mockRejectedValue(
+    new ForbiddenException(),
+    );
+    training.findOneBy.mockResolvedValue({
+    id: 'training-1',
+    studentUserId: 'student-1',
+    requiredHours: 100,
+    completedHours: 0,
+    status: 'planned',
+    });
+
+    await expect(
+    service.updateTraining('training-1', 10, 'active', undefined, active),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(training.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects field training for students without an active department placement', async () => {
+    const { service, dataSource, training } = build(true);
+    dataSource.query.mockResolvedValueOnce([]);
+
+    await expect(
+    service.createTraining(
+      'student-1',
+      'Placement site',
+      'Supervisor',
+      '2026-12-01T00:00:00Z',
+      '2027-01-01T00:00:00Z',
+      100,
+      active,
+    ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(training.save).not.toHaveBeenCalled();
   });
 });

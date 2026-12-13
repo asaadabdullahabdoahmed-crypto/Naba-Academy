@@ -4,6 +4,8 @@ import { CreateIdentityFoundation1726920000000 } from '../../database/migrations
 import { CreateAcademicFoundation1793299914088 } from '../../database/migrations/1793299914088-CreateAcademicFoundation';
 import { AddUniversityCatalog1793362429913 } from '../../database/migrations/1793362429913-AddUniversityCatalog';
 import { CreateAcademicOperations1793618000000 } from '../../database/migrations/1793618000000-CreateAcademicOperations';
+import { AddTeacherAssignmentPermission1793790000000 } from '../../database/migrations/1793790000000-AddTeacherAssignmentPermission';
+import { AddAuthorizationApprovalReferences1793800000000 } from '../../database/migrations/1793800000000-AddAuthorizationApprovalReferences';
 import {
   ACADEMIC_ENTITIES,
   AcademicProgramEntity,
@@ -54,6 +56,8 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
   let academicApplied = false;
   let universityApplied = false;
   let operationsApplied = false;
+  let teacherPermissionApplied = false;
+  let approvalReferencesApplied = false;
   let service: AcademicOperationsService;
   let admin: UserEntity;
   let teacher: UserEntity;
@@ -69,6 +73,8 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
   const academicMigration = new CreateAcademicFoundation1793299914088();
   const universityMigration = new AddUniversityCatalog1793362429913();
   const operationsMigration = new CreateAcademicOperations1793618000000();
+  const teacherPermissionMigration = new AddTeacherAssignmentPermission1793790000000();
+  const approvalReferencesMigration = new AddAuthorizationApprovalReferences1793800000000();
 
   beforeAll(async () => {
     migrationDataSource = new DataSource({
@@ -92,6 +98,10 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
 
     await identityMigration.up(queryRunner);
     identityApplied = true;
+    await teacherPermissionMigration.up(queryRunner);
+    teacherPermissionApplied = true;
+    await approvalReferencesMigration.up(queryRunner);
+    approvalReferencesApplied = true;
     await academicMigration.up(queryRunner);
     academicApplied = true;
     await universityMigration.up(queryRunner);
@@ -196,7 +206,6 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
     await queryRunner.query(`
       INSERT INTO "permissions" ("code", "name_ar", "name_en") VALUES
         ('academic.sections.manage', 'إدارة الشعب', 'Manage sections'),
-        ('academic.teacher_assignments.manage', 'إدارة التعيينات', 'Manage teacher assignments'),
         ('academic.enrollments.manage', 'إدارة التسجيل', 'Manage enrollments'),
         ('academic.sections.read', 'قراءة الشعب', 'Read assigned sections')
     `);
@@ -291,6 +300,14 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
         await queryRunner.query(`DELETE FROM "role_permissions"`);
         await queryRunner.query(`DELETE FROM "permissions"`);
         await queryRunner.query(`DELETE FROM "users"`);
+        if (approvalReferencesApplied) {
+          await approvalReferencesMigration.down(queryRunner);
+          approvalReferencesApplied = false;
+        }
+        if (teacherPermissionApplied) {
+          await teacherPermissionMigration.down(queryRunner);
+          teacherPermissionApplied = false;
+        }
         await identityMigration.down(queryRunner);
         identityApplied = false;
       }

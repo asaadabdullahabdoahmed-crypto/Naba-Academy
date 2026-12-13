@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { DataSource, Repository } from 'typeorm';
 import { randomBytes } from 'crypto';
 import { UserEntity } from '../../identity/infrastructure/persistence/entities/user.entity';
+import { AcademicAuthorizationService } from './academic-authorization.service';
 import {
   AdmissionApplicationEntity,
   FinanceLedgerEntryEntity,
@@ -31,6 +32,7 @@ export class CompleteAcademicService {
     @InjectRepository(GraduationClearanceEntity) private readonly clearances: Repository<GraduationClearanceEntity>,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly config: ConfigService,
+    private readonly authorization?: AcademicAuthorizationService,
   ) {}
 
   private assertEnabled(): void {
@@ -86,6 +88,22 @@ export class CompleteAcademicService {
     this.assertActive(user);
     const application = await this.admissions.findOneBy({ id });
     if (!application) throw new NotFoundException('Admission application not found.');
+    if (!application.programId) {
+      throw new ForbiddenException('Admission decisions require a verifiable program department scope.');
+    }
+    const programs = await this.dataSource.query(
+      `SELECT "department_id" AS "departmentId" FROM "academic_programs" WHERE "id" = $1 AND "status" = 'active' AND "deleted_at" IS NULL`,
+      [application.programId],
+    ) as Array<{ departmentId: string }>;
+    const departmentId = programs[0]?.departmentId;
+    if (!departmentId) throw new ForbiddenException('Admission application has no active department scope.');
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.admissions.manage',
+      roleCodes: ['department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
     application.status = status;
     application.decidedAt = new Date();
     application.decidedByUserId = user.id;
@@ -209,8 +227,9 @@ export class CompleteAcademicService {
     return saved;
   }
 
-  async reportSummary() {
+  async reportSummary(user: UserEntity) {
     this.assertEnabled();
+    this.assertActive(user);
     const [students, admissions, finance, documents, surveys, library, clearances] = await Promise.all([
       this.dataSource.query(`SELECT count(*)::int AS count FROM "users"`),
       this.admissions.count(),
@@ -231,8 +250,9 @@ export class CompleteAcademicService {
     };
   }
 
-  async listUsersForAdministration() {
+  async listUsersForAdministration(actor: UserEntity) {
     this.assertEnabled();
+    this.assertActive(actor);
     return this.dataSource.query(`
       SELECT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
              COALESCE(json_agg(DISTINCT jsonb_build_object(
@@ -465,8 +485,9 @@ export class CompleteAcademicService {
     return { key: normalizedKey, value };
   }
 
-  async listAuditEvents(limit = 100) {
+  async listAuditEvents(actor: UserEntity, limit = 100) {
     this.assertEnabled();
+    this.assertActive(actor);
     const boundedLimit = Math.min(Math.max(Number.isInteger(limit) ? limit : 100, 1), 100);
     return this.dataSource.query(
       `SELECT id,actor_user_id AS "actorUserId",action,entity_type AS "entityType",entity_id AS "entityId",details,occurred_at AS "occurredAt"

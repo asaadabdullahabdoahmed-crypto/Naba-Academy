@@ -3,6 +3,7 @@ import { CompleteAcademicService } from '../../application/complete-academic.ser
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
+import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import {
@@ -16,19 +17,21 @@ export class CompleteAcademicController {
   constructor(private readonly academic: CompleteAcademicService) {}
 
   @Post('academic/admissions')
-  @Roles('student','system_admin')
+  @Roles('student')
   submitAdmission(@Body() dto: SubmitAdmissionDto, @CurrentUser() user: UserEntity) {
     return this.academic.submitAdmission(dto.email, dto.nationalId || null, dto.programId || null, user);
   }
 
   @Post('academic/admissions/:applicationId/decision')
   @Roles('system_admin','department_head')
+  @Permissions('academic.admissions.manage')
   decideAdmission(@Param('applicationId', new ParseUUIDPipe({ version: '4' })) id: string, @Body() dto: DecideAdmissionDto, @CurrentUser() user: UserEntity) {
     return this.academic.decideAdmission(id, dto.status, dto.notes, user);
   }
 
   @Post('academic/finance/entries')
   @Roles('system_admin')
+  @Permissions('academic.finance.manage')
   postFinance(@Body() dto: PostFinanceDto, @CurrentUser() user: UserEntity) {
     return this.academic.postFinanceEntry(dto.studentUserId, dto.entryType, dto.amountMinor, dto.currency, dto.description, dto.reference, user);
   }
@@ -46,7 +49,8 @@ export class CompleteAcademicController {
   }
 
   @Get('academic/documents/verify/:code')
-  @Roles('student','instructor','department_head','system_admin')
+  @Roles('department_head')
+  @Permissions('academic.documents.manage')
   verifyDocument(@Param('code') code: string) {
     return this.academic.verifyDocument(code);
   }
@@ -65,6 +69,7 @@ export class CompleteAcademicController {
 
   @Post('academic/surveys')
   @Roles('department_head','system_admin')
+  @Permissions('academic.support.manage')
   openSurvey(@Body() dto: OpenSurveyDto, @CurrentUser() user: UserEntity) {
     return this.academic.openSurvey(dto.titleAr, dto.titleEn, dto.surveyType, dto.closesAt, user);
   }
@@ -88,20 +93,23 @@ export class CompleteAcademicController {
   }
 
   @Get('academic/reports/summary')
-  @Roles('department_head','system_admin')
-  reportSummary() {
-    return this.academic.reportSummary();
+  @Roles('system_admin')
+  @Permissions('academic.reports.read')
+  reportSummary(@CurrentUser() user: UserEntity) {
+    return this.academic.reportSummary(user);
   }
 
   @Get('admin/users')
   @Roles('system_admin')
-  listUsers() {
-    return this.academic.listUsersForAdministration();
+  @Permissions('academic.users.manage')
+  listUsers(@CurrentUser() user: UserEntity) {
+    return this.academic.listUsersForAdministration(user);
   }
 
   @Get('admin/audit')
   @Roles('system_admin')
-  listAuditEvents() {
-    return this.academic.listAuditEvents();
+  @Permissions('academic.audit.read')
+  listAuditEvents(@CurrentUser() user: UserEntity) {
+    return this.academic.listAuditEvents(user);
   }
 }

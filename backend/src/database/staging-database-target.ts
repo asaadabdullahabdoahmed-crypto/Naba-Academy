@@ -1,6 +1,8 @@
 export const STAGING_DATABASE_NAME = 'naba_academy_staging';
 export const STAGING_DATABASE_USER = 'naba_staging_v2';
+export const STAGING_DATABASE_EFFECTIVE_ROLE = 'naba_staging';
 export const STAGING_DATABASE_HOSTNAME = 'dpg-dcbslfkipgvc7385qqr0-a';
+export const STAGING_DATABASE_SCHEMA = 'public';
 
 export function validateStagingDatabaseUrl(databaseUrlValue: string): void {
   let databaseUrl: URL;
@@ -147,9 +149,13 @@ export function inspectStagingDatabaseIdentity(
   } else {
     const expectedFields = [
       ['database_name', STAGING_DATABASE_NAME],
-      ['database_user', STAGING_DATABASE_USER],
+      ['current_database', STAGING_DATABASE_NAME],
+      ['database_user', STAGING_DATABASE_EFFECTIVE_ROLE],
+      ['current_user', STAGING_DATABASE_EFFECTIVE_ROLE],
       ['session_user_name', STAGING_DATABASE_USER],
-      ['schema_name', 'public'],
+      ['session_user', STAGING_DATABASE_USER],
+      ['schema_name', STAGING_DATABASE_SCHEMA],
+      ['current_schema', STAGING_DATABASE_SCHEMA],
     ] as const;
 
     for (const [field, expected] of expectedFields) {
@@ -157,6 +163,45 @@ export function inspectStagingDatabaseIdentity(
       if (actual !== expected) {
         mismatches.push({ field, expected, actual });
       }
+    }
+
+    if (identity.role_setting !== STAGING_DATABASE_EFFECTIVE_ROLE) {
+      mismatches.push({
+        field: 'role_setting',
+        expected: STAGING_DATABASE_EFFECTIVE_ROLE,
+        actual: safeIdentityValue(identity.role_setting),
+      });
+    }
+    if (identity.session_user_can_assume_effective_role !== true) {
+      mismatches.push({
+        field: 'session_user_can_assume_effective_role',
+        expected: 'true',
+        actual: safeIdentityValue(identity.session_user_can_assume_effective_role),
+      });
+    }
+    if (identity.session_user_is_member_of_effective_role !== true) {
+      mismatches.push({
+        field: 'session_user_is_member_of_effective_role',
+        expected: 'true',
+        actual: safeIdentityValue(identity.session_user_is_member_of_effective_role),
+      });
+    }
+
+    const memberships = Array.isArray(identity.role_memberships)
+      ? identity.role_memberships.filter(isRecord)
+      : [];
+    const exactMembership = memberships.some(
+      (membership) =>
+        membership.member === STAGING_DATABASE_USER &&
+        membership.role === STAGING_DATABASE_EFFECTIVE_ROLE &&
+        membership.set_option === true,
+    );
+    if (!exactMembership) {
+      mismatches.push({
+        field: 'role_membership',
+        expected: `${STAGING_DATABASE_USER} -> ${STAGING_DATABASE_EFFECTIVE_ROLE} with set_option=true`,
+        actual: JSON.stringify(memberships),
+      });
     }
   }
 

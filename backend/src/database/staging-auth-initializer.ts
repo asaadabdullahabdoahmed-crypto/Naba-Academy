@@ -1,13 +1,11 @@
 import * as argon2 from 'argon2';
 import { AppDataSource } from './data-source';
 import {
-  inspectStagingDatabaseIdentity,
-  inspectStagingTypeOrmUsernameConfiguration,
   STAGING_DATABASE_NAME,
-  STAGING_DATABASE_USER,
   validateStagingDatabaseUrl,
 } from './staging-database-target';
 import { normalizeEmail } from '../modules/identity/infrastructure/security/email-normalizer';
+import { assertStagingDatabaseIdentity } from './run-staging-migrations';
 
 const STAGING_DATABASE_CONFIRMATION = STAGING_DATABASE_NAME;
 const APPLY_CONFIRMATION = `${STAGING_DATABASE_NAME}:apply`;
@@ -148,38 +146,7 @@ export function validateUniqueTestPasswords(passwords: readonly string[]): void 
 }
 
 async function assertDatabaseIdentity(): Promise<void> {
-  const queryResult: unknown = await AppDataSource.query(
-    `SELECT current_database() AS database_name,
-            current_user AS database_user,
-            session_user AS session_user_name,
-            current_schema() AS schema_name,
-            current_setting('search_path') AS search_path`,
-  );
-  const diagnostics = inspectStagingDatabaseIdentity(queryResult);
-  if (!diagnostics.valid) {
-    const options = AppDataSource.options;
-    console.error(
-      JSON.stringify({
-        event: 'staging_database_identity_mismatch',
-        connection: inspectStagingTypeOrmUsernameConfiguration({
-          environmentDatabaseUrl: process.env.DATABASE_URL,
-          typeOrmUrl: 'url' in options ? options.url : undefined,
-          typeOrmUsername: 'username' in options ? options.username : undefined,
-          typeOrmExtra: 'extra' in options ? options.extra : undefined,
-          pgUserEnvironmentConfigured: Boolean(process.env.PGUSER),
-          pgOptionsEnvironmentConfigured: Boolean(process.env.PGOPTIONS),
-          databaseUserEnvironmentConfigured: Boolean(process.env.DATABASE_USER),
-        }),
-        identity: diagnostics,
-      }),
-    );
-    throw new Error(
-      'Connected database identity or schema does not match the staging target.',
-    );
-  }
-  console.info(
-    `Verified database ${STAGING_DATABASE_NAME}, schema public, user ${STAGING_DATABASE_USER}.`,
-  );
+  await assertStagingDatabaseIdentity(AppDataSource, process.env);
 }
 
 async function listAccountStatus(): Promise<void> {
@@ -466,8 +433,10 @@ async function provisionAccounts(): Promise<void> {
   });
 }
 
-async function initialize(): Promise<void> {
-  const apply = getApplyMode(process.argv.slice(2));
+export async function initializeStagingAuthentication(
+  args: string[] = process.argv.slice(2),
+): Promise<void> {
+  const apply = getApplyMode(args);
   validateStagingTarget(process.env);
   if (
     apply &&
@@ -492,12 +461,12 @@ async function initialize(): Promise<void> {
       return;
     }
 
-    const appliedMigrations = await AppDataSource.runMigrations();
-    await ensureIdentitySchema();
     if (await AppDataSource.showMigrations()) {
-      throw new Error('Pending migrations remain after migration execution.');
+      throw new Error(
+        'Pending migrations remain. Run staging:migrate and verify migrations before account initialization.',
+      );
     }
-    console.info(`Applied ${appliedMigrations.length} pending migration(s).`);
+    await ensureIdentitySchema();
 
     await provisionAccounts();
     console.info('Staging authentication initialization completed.');
@@ -507,7 +476,7 @@ async function initialize(): Promise<void> {
 }
 
 if (require.main === module) {
-  initialize().catch((error: unknown) => {
+  initializeStagingAuthentication().catch((error: unknown) => {
     console.error('Staging authentication initialization failed:', error);
     process.exitCode = 1;
   });
