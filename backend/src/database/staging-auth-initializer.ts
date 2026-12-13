@@ -6,11 +6,15 @@ import {
 } from './staging-database-target';
 import { normalizeEmail } from '../modules/identity/infrastructure/security/email-normalizer';
 import { assertStagingDatabaseIdentity } from './run-staging-migrations';
+import { QueryRunner } from 'typeorm';
+import { runStagingReadOnlyTransaction } from './staging-read-only-transaction';
 
 const STAGING_DATABASE_CONFIRMATION = STAGING_DATABASE_NAME;
 const APPLY_CONFIRMATION = `${STAGING_DATABASE_NAME}:apply`;
+const PASSWORD_RESET_CONFIRMATION = `${STAGING_DATABASE_NAME}:reset-password`;
+const ACCOUNT_UNLOCK_CONFIRMATION = `${STAGING_DATABASE_NAME}:unlock-accounts`;
 
-const TEST_ACCOUNTS = [
+export const TEST_ACCOUNTS = [
   {
     email: 'admin@naba.test',
     roleCode: 'system_admin',
@@ -42,6 +46,46 @@ const TEST_ACCOUNTS = [
     nameAr: 'مراقب اختبار',
     nameEn: 'Staging Test Proctor',
     passwordVariable: 'STAGING_TEST_PASSWORD_PROCTOR',
+  },
+  {
+    email: 'department-head-b@naba.test',
+    roleCode: 'department_head',
+    nationalId: 'STG-TEST-DEPT-HEAD-B',
+    nameAr: 'رئيس القسم التجريبي ب',
+    nameEn: 'Staging Test Department Head B',
+    passwordVariable: 'STAGING_TEST_PASSWORD_DEPARTMENT_HEAD_B',
+  },
+  {
+    email: 'instructor-b@naba.test',
+    roleCode: 'instructor',
+    nationalId: 'STG-TEST-INSTR-B',
+    nameAr: 'مدرس اختبار ب',
+    nameEn: 'Staging Test Instructor B',
+    passwordVariable: 'STAGING_TEST_PASSWORD_INSTRUCTOR_B',
+  },
+  {
+    email: 'student-b@naba.test',
+    roleCode: 'student',
+    nationalId: 'STG-TEST-STUDENT-B',
+    nameAr: 'طالب اختبار ب',
+    nameEn: 'Staging Test Student B',
+    passwordVariable: 'STAGING_TEST_PASSWORD_STUDENT_B',
+  },
+  {
+    email: 'student-a-unenrolled@naba.test',
+    roleCode: 'student',
+    nationalId: 'STG-TEST-STUDENT-A-UNENROLLED',
+    nameAr: 'طالب غير مسجل اختبار أ',
+    nameEn: 'Staging Test Unenrolled Student A',
+    passwordVariable: 'STAGING_TEST_PASSWORD_STUDENT_A_UNENROLLED',
+  },
+  {
+    email: 'student-b-unenrolled@naba.test',
+    roleCode: 'student',
+    nationalId: 'STG-TEST-STUDENT-B-UNENROLLED',
+    nameAr: 'طالب غير مسجل اختبار ب',
+    nameEn: 'Staging Test Unenrolled Student B',
+    passwordVariable: 'STAGING_TEST_PASSWORD_STUDENT_B_UNENROLLED',
   },
 ] as const;
 
@@ -123,14 +167,53 @@ export function validateStagingTarget(
   validateStagingDatabaseUrl(env.DATABASE_URL);
 }
 
-function getApplyMode(args: string[]): boolean {
-  if (args.length === 0) return false;
-  if (args.length === 1 && args[0] === '--apply') return true;
-  throw new Error('Usage: npm run staging:initialize-auth [-- --apply]');
+export interface StagingAuthApplyOptions {
+  apply: boolean;
+  resetPasswords: boolean;
+  unlockAccounts: boolean;
 }
 
-function getPassword(account: TestAccount): string {
-  const password = process.env[account.passwordVariable];
+export interface StagingRoleAssignmentState {
+  code: string;
+  scope_type: string;
+  scope_id: string | null;
+  assigned_at: Date | string;
+  revoked_at: Date | string | null;
+}
+
+export function hasCurrentRoleAssignment(
+  assignments: readonly StagingRoleAssignmentState[],
+  roleCode: string,
+  now = Date.now(),
+): boolean {
+  return assignments.some(
+    (assignment) =>
+      assignment.code === roleCode &&
+      assignment.revoked_at === null &&
+      new Date(assignment.assigned_at).getTime() <= now,
+  );
+}
+
+export function getStagingAuthApplyOptions(args: string[]): StagingAuthApplyOptions {
+  const allowed = new Set(['--apply', '--reset-passwords', '--unlock-accounts']);
+  if (args.some((argument) => !allowed.has(argument)) || new Set(args).size !== args.length) {
+    throw new Error(
+      'Usage: npm run staging:initialize-auth [-- --apply [--reset-passwords] [--unlock-accounts]]',
+    );
+  }
+  const options = {
+    apply: args.includes('--apply'),
+    resetPasswords: args.includes('--reset-passwords'),
+    unlockAccounts: args.includes('--unlock-accounts'),
+  };
+  if ((options.resetPasswords || options.unlockAccounts) && !options.apply) {
+    throw new Error('Password reset and account unlocking require --apply.');
+  }
+  return options;
+}
+
+function getPassword(account: TestAccount, env: NodeJS.ProcessEnv): string {
+  const password = env[account.passwordVariable];
   if (!password || password.length < 16) {
     throw new Error(
       `${account.passwordVariable} must be securely supplied and contain at least 16 characters.`,
@@ -145,23 +228,48 @@ export function validateUniqueTestPasswords(passwords: readonly string[]): void 
   }
 }
 
-async function assertDatabaseIdentity(): Promise<void> {
-  await assertStagingDatabaseIdentity(AppDataSource, process.env);
+export function validateStagingAuthConfirmations(
+  options: StagingAuthApplyOptions,
+  env: NodeJS.ProcessEnv,
+): void {
+  if (options.apply && env.STAGING_INIT_CONFIRMATION !== APPLY_CONFIRMATION) {
+    throw new Error(
+      `Set STAGING_INIT_CONFIRMATION=${APPLY_CONFIRMATION} to authorize staging account initialization.`,
+    );
+  }
+  if (
+    options.resetPasswords &&
+    env.STAGING_PASSWORD_RESET_CONFIRMATION !== PASSWORD_RESET_CONFIRMATION
+  ) {
+    throw new Error(
+      `Set STAGING_PASSWORD_RESET_CONFIRMATION=${PASSWORD_RESET_CONFIRMATION} to separately authorize password resets.`,
+    );
+  }
+  if (
+    options.unlockAccounts &&
+    env.STAGING_ACCOUNT_UNLOCK_CONFIRMATION !== ACCOUNT_UNLOCK_CONFIRMATION
+  ) {
+    throw new Error(
+      `Set STAGING_ACCOUNT_UNLOCK_CONFIRMATION=${ACCOUNT_UNLOCK_CONFIRMATION} to separately authorize account unlocking.`,
+    );
+  }
 }
 
-async function listAccountStatus(): Promise<void> {
-  const queryRunner = AppDataSource.createQueryRunner();
+async function assertDatabaseIdentity(queryRunner: QueryRunner): Promise<void> {
+  await assertStagingDatabaseIdentity(
+    { options: AppDataSource.options, query: queryRunner.query.bind(queryRunner) },
+    process.env,
+  );
+}
+
+async function listAccountStatus(queryRunner: QueryRunner): Promise<void> {
   const tableNames = [
     'typeorm_migrations',
     ...IDENTITY_TABLES,
   ];
   const tableStates = new Map<string, boolean>();
-  try {
-    for (const tableName of tableNames) {
-      tableStates.set(tableName, await queryRunner.hasTable(tableName));
-    }
-  } finally {
-    await queryRunner.release();
+  for (const tableName of tableNames) {
+    tableStates.set(tableName, await queryRunner.hasTable(tableName));
   }
 
   for (const tableName of tableNames) {
@@ -170,7 +278,7 @@ async function listAccountStatus(): Promise<void> {
     );
   }
 
-  const schema = await inspectIdentitySchema();
+  const schema = await inspectIdentitySchema(queryRunner);
   console.info(
     `Identity constraints missing: ${schema.missingConstraints.join(', ') || 'none'}`,
   );
@@ -179,7 +287,7 @@ async function listAccountStatus(): Promise<void> {
   const appliedMigrations = new Set<string>();
   if (tableStates.get('typeorm_migrations')) {
     const ledger: Array<{ name: string; timestamp: string }> =
-      await AppDataSource.query(
+      await queryRunner.query(
         'SELECT name, timestamp FROM typeorm_migrations ORDER BY timestamp',
       );
     for (const migration of ledger) {
@@ -210,7 +318,7 @@ async function listAccountStatus(): Promise<void> {
       account_status: string;
       email_verified: boolean;
       role_codes: string[];
-    }> = await AppDataSource.query(
+    }> = await queryRunner.query(
       `SELECT u.normalized_email, u.account_status,
               (u.email_verified_at IS NOT NULL) AS email_verified,
               COALESCE(
@@ -220,6 +328,7 @@ async function listAccountStatus(): Promise<void> {
               ) AS role_codes
        FROM users u
        LEFT JOIN user_role_assignments ura ON ura.user_id = u.id
+         AND ura.assigned_at <= now()
        LEFT JOIN roles r ON r.id = ura.role_id
        WHERE u.normalized_email = ANY($1)
        GROUP BY u.id`,
@@ -240,7 +349,7 @@ async function listAccountStatus(): Promise<void> {
       normalized_email: string;
       account_status: string;
       email_verified: boolean;
-    }> = await AppDataSource.query(
+    }> = await queryRunner.query(
       `SELECT normalized_email, account_status,
               (email_verified_at IS NOT NULL) AS email_verified
        FROM users
@@ -259,24 +368,24 @@ async function listAccountStatus(): Promise<void> {
   }
 }
 
-async function inspectIdentitySchema(): Promise<{
+async function inspectIdentitySchema(query: Pick<QueryRunner, 'query'>): Promise<{
   missingTables: string[];
   missingConstraints: string[];
   missingIndexes: string[];
 }> {
-  const tables: Array<{ table_name: string }> = await AppDataSource.query(
+  const tables: Array<{ table_name: string }> = await query.query(
     `SELECT table_name
      FROM information_schema.tables
      WHERE table_schema = 'public' AND table_name = ANY($1::text[])`,
     [IDENTITY_TABLES],
   );
-  const constraints: Array<{ constraint_name: string }> = await AppDataSource.query(
+  const constraints: Array<{ constraint_name: string }> = await query.query(
     `SELECT constraint_name
      FROM information_schema.table_constraints
      WHERE constraint_schema = 'public' AND constraint_name = ANY($1::text[])`,
     [IDENTITY_CONSTRAINTS],
   );
-  const indexes: Array<{ indexname: string }> = await AppDataSource.query(
+  const indexes: Array<{ indexname: string }> = await query.query(
     `SELECT indexname
      FROM pg_indexes
      WHERE schemaname = 'public' AND indexname = ANY($1::text[])`,
@@ -297,8 +406,8 @@ async function inspectIdentitySchema(): Promise<{
   };
 }
 
-async function ensureIdentitySchema(): Promise<void> {
-  const schema = await inspectIdentitySchema();
+async function ensureIdentitySchema(query: QueryRunner): Promise<void> {
+  const schema = await inspectIdentitySchema(query);
   const missing = [
     ...schema.missingTables.map((name) => `table ${name}`),
     ...schema.missingConstraints.map((name) => `constraint ${name}`),
@@ -309,26 +418,46 @@ async function ensureIdentitySchema(): Promise<void> {
   }
 }
 
-async function provisionAccounts(): Promise<void> {
-  const credentials = TEST_ACCOUNTS.map((account) => ({
-    account,
-    password: getPassword(account),
-  }));
-  validateUniqueTestPasswords(credentials.map(({ password }) => password));
-  const hashedPasswords = await Promise.all(
-    credentials.map(({ password }) =>
-      argon2.hash(password, {
-        type: argon2.argon2id,
-        memoryCost: 65536,
-        timeCost: 3,
-        parallelism: 1,
-        hashLength: 32,
-      }),
-    ),
-  );
-
+async function provisionAccounts(
+  options: StagingAuthApplyOptions,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
   await AppDataSource.transaction(async (manager) => {
-    for (const [index, { account, password }] of credentials.entries()) {
+    const existingAccountRows: Array<{ normalized_email: string }> =
+      await manager.query(
+        `SELECT normalized_email FROM users
+         WHERE normalized_email = ANY($1::varchar[]) FOR UPDATE`,
+        [TEST_ACCOUNTS.map(({ email }) => normalizeEmail(email).normalizedEmail)],
+      );
+    const existingEmails = new Set(
+      existingAccountRows.map(({ normalized_email }) => normalized_email),
+    );
+    const passwordAccounts = TEST_ACCOUNTS.filter(
+      (account) =>
+        options.resetPasswords ||
+        !existingEmails.has(normalizeEmail(account.email).normalizedEmail),
+    );
+    const credentials = passwordAccounts.map((account) => ({
+      account,
+      password: getPassword(account, env),
+    }));
+    validateUniqueTestPasswords(credentials.map(({ password }) => password));
+    const passwordHashes = new Map(
+      await Promise.all(
+        credentials.map(async ({ account, password }) => [
+          account.email,
+          await argon2.hash(password, {
+            type: argon2.argon2id,
+            memoryCost: 65536,
+            timeCost: 3,
+            parallelism: 1,
+            hashLength: 32,
+          }),
+        ] as const),
+      ),
+    );
+
+    for (const account of TEST_ACCOUNTS) {
       const { normalizedEmail } = normalizeEmail(account.email);
       const existingRows: Array<{
         id: string;
@@ -343,6 +472,7 @@ async function provisionAccounts(): Promise<void> {
       );
 
       let userId: string;
+      let isNewAccount = false;
       if (existingRows.length > 0) {
         const existing = existingRows[0];
         if (existing.account_status !== 'active' || !existing.email_verified_at) {
@@ -351,17 +481,8 @@ async function provisionAccounts(): Promise<void> {
           );
         }
         userId = existing.id;
-        await manager.query(
-          `UPDATE users
-           SET password_hash = $2,
-               failed_login_count = 0,
-               locked_until = NULL,
-               password_changed_at = now(),
-               updated_at = now()
-           WHERE id = $1`,
-          [userId, hashedPasswords[index]],
-        );
       } else {
+        isNewAccount = true;
         const insertRows: Array<{ id: string }> = await manager.query(
           `INSERT INTO users (
              national_id, name_ar, name_en, email, normalized_email, password_hash,
@@ -376,7 +497,7 @@ async function provisionAccounts(): Promise<void> {
             account.nameEn,
             account.email,
             normalizedEmail,
-            hashedPasswords[index],
+            passwordHashes.get(account.email),
           ],
         );
 
@@ -388,6 +509,23 @@ async function provisionAccounts(): Promise<void> {
         userId = insertRows[0].id;
       }
 
+      if (options.resetPasswords && !isNewAccount) {
+        await manager.query(
+          `UPDATE users
+           SET password_hash = $2, password_changed_at = now(), updated_at = now()
+           WHERE id = $1`,
+          [userId, passwordHashes.get(account.email)],
+        );
+      }
+      if (options.unlockAccounts && !isNewAccount) {
+        await manager.query(
+          `UPDATE users
+           SET failed_login_count = 0, locked_until = NULL, updated_at = now()
+           WHERE id = $1`,
+          [userId],
+        );
+      }
+
       const roleRows: Array<{ id: string }> = await manager.query(
         'SELECT id FROM roles WHERE code = $1',
         [account.roleCode],
@@ -396,29 +534,23 @@ async function provisionAccounts(): Promise<void> {
         throw new Error(`Required role "${account.roleCode}" is missing or ambiguous.`);
       }
 
-      const assignmentRows: Array<{
-        code: string;
-        scope_type: string;
-        scope_id: string | null;
-      }> = await manager.query(
-        `SELECT r.code, ura.scope_type, ura.scope_id
+      const assignmentRows: StagingRoleAssignmentState[] = await manager.query(
+        `SELECT r.code, ura.scope_type, ura.scope_id, ura.assigned_at, ura.revoked_at
          FROM user_role_assignments ura
          JOIN roles r ON r.id = ura.role_id
-         WHERE ura.user_id = $1 AND ura.revoked_at IS NULL`,
+         WHERE ura.user_id = $1`,
         [userId],
       );
-      if (
-        assignmentRows.length > 0 &&
-        (assignmentRows.length !== 1 ||
-          assignmentRows[0].code !== account.roleCode ||
-          assignmentRows[0].scope_type !== 'global' ||
-          assignmentRows[0].scope_id !== null)
-      ) {
+      const hasExpectedCurrentRole = hasCurrentRoleAssignment(
+        assignmentRows,
+        account.roleCode,
+      );
+      if (!hasExpectedCurrentRole && assignmentRows.length > 0) {
         throw new Error(
-          `Existing role assignments for ${account.email} do not match the documented staging role; review them before rerunning.`,
+          `No current ${account.roleCode} assignment exists for ${account.email}; existing assignment history was preserved for review.`,
         );
       }
-      if (assignmentRows.length === 0) {
+      if (!hasExpectedCurrentRole && assignmentRows.length === 0) {
         await manager.query(
           `INSERT INTO user_role_assignments (user_id, role_id, scope_type, scope_id)
            VALUES ($1, $2, 'global', NULL)`,
@@ -426,9 +558,7 @@ async function provisionAccounts(): Promise<void> {
         );
       }
 
-      console.info(
-        `Verified staging test account ${account.email} with role ${account.roleCode}.`,
-      );
+      console.info(`Verified staging test account ${account.email} with canonical role ${account.roleCode}.`);
     }
   });
 }
@@ -436,39 +566,53 @@ async function provisionAccounts(): Promise<void> {
 export async function initializeStagingAuthentication(
   args: string[] = process.argv.slice(2),
 ): Promise<void> {
-  const apply = getApplyMode(args);
+  const options = getStagingAuthApplyOptions(args);
   validateStagingTarget(process.env);
-  if (
-    apply &&
-    process.env.STAGING_INIT_CONFIRMATION !== APPLY_CONFIRMATION
-  ) {
-    throw new Error(
-      `Set STAGING_INIT_CONFIRMATION=${APPLY_CONFIRMATION} to authorize migration and account changes.`,
-    );
-  }
+  validateStagingAuthConfirmations(options, process.env);
 
   await AppDataSource.initialize();
   try {
-    await assertDatabaseIdentity();
+    if (!options.apply) {
+      const queryRunner = AppDataSource.createQueryRunner();
+      await queryRunner.connect();
+      try {
+        await runStagingReadOnlyTransaction(queryRunner, async () => {
+          await assertDatabaseIdentity(queryRunner);
+          await listAccountStatus(queryRunner);
+        });
+      } finally {
+        await queryRunner.release();
+      }
+      console.info('Dry run only. A read-only transaction was rolled back; no database mutations were made.');
+      return;
+    }
+
+    const identityRunner = AppDataSource.createQueryRunner();
+    await identityRunner.connect();
+    try {
+      await assertDatabaseIdentity(identityRunner);
+    } finally {
+      await identityRunner.release();
+    }
     const migrationsPending = await AppDataSource.showMigrations();
     console.info(
       `Verified Render staging database ${STAGING_DATABASE_NAME}; migrations pending: ${migrationsPending ? 'yes' : 'no'}.`,
     );
-
-    if (!apply) {
-      await listAccountStatus();
-      console.info('Dry run only. No migrations or account changes were made.');
-      return;
-    }
 
     if (await AppDataSource.showMigrations()) {
       throw new Error(
         'Pending migrations remain. Run staging:migrate and verify migrations before account initialization.',
       );
     }
-    await ensureIdentitySchema();
+    const schemaRunner = AppDataSource.createQueryRunner();
+    await schemaRunner.connect();
+    try {
+      await ensureIdentitySchema(schemaRunner);
+    } finally {
+      await schemaRunner.release();
+    }
 
-    await provisionAccounts();
+    await provisionAccounts(options, process.env);
     console.info('Staging authentication initialization completed.');
   } finally {
     await AppDataSource.destroy();

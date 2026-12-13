@@ -1,6 +1,13 @@
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
+import { QueryRunner } from 'typeorm';
+import { AppDataSource } from './data-source';
 import {
+  getStagingAuthApplyOptions,
+  hasCurrentRoleAssignment,
+  initializeStagingAuthentication,
+  TEST_ACCOUNTS,
+  validateStagingAuthConfirmations,
   validateStagingTarget,
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
@@ -23,6 +30,159 @@ const validTarget = {
 };
 
 describe('staging authentication initializer target guard', () => {
+  it('defines the approved nine-account synthetic identity plan without replacing existing identities', () => {
+    expect(TEST_ACCOUNTS).toHaveLength(9);
+    expect(TEST_ACCOUNTS.map((account) => account.email)).toEqual([
+      'admin@naba.test',
+      'student@naba.test',
+      'instructor@naba.test',
+      'proctor@naba.test',
+      'department-head-b@naba.test',
+      'instructor-b@naba.test',
+      'student-b@naba.test',
+      'student-a-unenrolled@naba.test',
+      'student-b-unenrolled@naba.test',
+    ]);
+  });
+
+  it('runs the default account initializer path as read-only and rolls it back', async () => {
+    const previousEnvironment = {
+      NODE_ENV: process.env.NODE_ENV,
+      DATABASE_URL: process.env.DATABASE_URL,
+      STAGING_DATABASE_CONFIRMATION: process.env.STAGING_DATABASE_CONFIRMATION,
+    };
+    const identity = {
+      database_name: 'naba_academy_staging',
+      database_user: 'naba_staging',
+      session_user_name: 'naba_staging_v2',
+      schema_name: 'public',
+      search_path: '"$user", public',
+      current_user: 'naba_staging',
+      session_user: 'naba_staging_v2',
+      current_database: 'naba_academy_staging',
+      current_schema: 'public',
+      role_setting: 'naba_staging',
+      server_version_num: '160016',
+      session_user_can_assume_effective_role: true,
+      session_user_is_member_of_effective_role: true,
+      role_memberships: [
+        { member: 'naba_staging_v2', role: 'naba_staging', set_option: true },
+      ],
+      relevant_roles: [],
+    };
+    let transactionActive = false;
+    const query = jest.fn().mockImplementation(async (sql: string) =>
+      sql.includes('pg_auth_members') ? [identity] : [],
+    );
+    const queryRunner = {
+      connect: jest.fn().mockResolvedValue(undefined),
+      startTransaction: jest.fn().mockImplementation(async () => {
+        transactionActive = true;
+      }),
+      query,
+      hasTable: jest.fn().mockResolvedValue(true),
+      rollbackTransaction: jest.fn().mockImplementation(async () => {
+        transactionActive = false;
+      }),
+      release: jest.fn().mockResolvedValue(undefined),
+      get isTransactionActive() {
+        return transactionActive;
+      },
+    } as unknown as QueryRunner;
+    const initialize = jest
+      .spyOn(AppDataSource, 'initialize')
+      .mockResolvedValue(AppDataSource);
+    const createQueryRunner = jest
+      .spyOn(AppDataSource, 'createQueryRunner')
+      .mockReturnValue(queryRunner);
+    const destroy = jest
+      .spyOn(AppDataSource, 'destroy')
+      .mockResolvedValue(undefined);
+    const info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    process.env.NODE_ENV = 'staging';
+    process.env.DATABASE_URL = validTarget.DATABASE_URL;
+    process.env.STAGING_DATABASE_CONFIRMATION = 'naba_academy_staging';
+
+    try {
+      await initializeStagingAuthentication([]);
+      const queries = query.mock.calls.map(([sql]) => sql);
+      expect(initialize).toHaveBeenCalledTimes(1);
+      expect(createQueryRunner).toHaveBeenCalledTimes(1);
+      expect(queryRunner.startTransaction).toHaveBeenCalledWith('REPEATABLE READ');
+      expect(queries).toContain('SET TRANSACTION READ ONLY');
+      expect(
+        queries.every((sql) => /^\s*(SELECT|SET TRANSACTION READ ONLY)/i.test(sql)),
+      ).toBe(true);
+      expect(queryRunner.rollbackTransaction).toHaveBeenCalledTimes(1);
+      expect(queryRunner.release).toHaveBeenCalledTimes(1);
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledWith(
+        'Dry run only. A read-only transaction was rolled back; no database mutations were made.',
+      );
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      if (previousEnvironment.NODE_ENV === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnvironment.NODE_ENV;
+      if (previousEnvironment.DATABASE_URL === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previousEnvironment.DATABASE_URL;
+      if (previousEnvironment.STAGING_DATABASE_CONFIRMATION === undefined) {
+        delete process.env.STAGING_DATABASE_CONFIRMATION;
+      } else {
+        process.env.STAGING_DATABASE_CONFIRMATION =
+          previousEnvironment.STAGING_DATABASE_CONFIRMATION;
+      }
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('defaults to read-only dry-run and requires explicit apply for resets/unlocks', () => {
+    expect(getStagingAuthApplyOptions([])).toEqual({
+      apply: false,
+      resetPasswords: false,
+      unlockAccounts: false,
+    });
+    expect(getStagingAuthApplyOptions(['--apply'])).toEqual({
+      apply: true,
+      resetPasswords: false,
+      unlockAccounts: false,
+    });
+    expect(() => getStagingAuthApplyOptions(['--reset-passwords'])).toThrow('--apply');
+    expect(() => getStagingAuthApplyOptions(['--apply', '--apply'])).toThrow('Usage:');
+  });
+
+  it('requires separate exact confirmations for apply, password reset, and unlock', () => {
+    expect(() =>
+      validateStagingAuthConfirmations(getStagingAuthApplyOptions(['--apply']), {}),
+    ).toThrow('STAGING_INIT_CONFIRMATION=naba_academy_staging:apply');
+    expect(() =>
+      validateStagingAuthConfirmations(
+        getStagingAuthApplyOptions(['--apply', '--reset-passwords']),
+        { STAGING_INIT_CONFIRMATION: 'naba_academy_staging:apply' },
+      ),
+    ).toThrow('STAGING_PASSWORD_RESET_CONFIRMATION=naba_academy_staging:reset-password');
+    expect(() =>
+      validateStagingAuthConfirmations(
+        getStagingAuthApplyOptions(['--apply', '--unlock-accounts']),
+        {
+          STAGING_INIT_CONFIRMATION: 'naba_academy_staging:apply',
+          STAGING_ACCOUNT_UNLOCK_CONFIRMATION: 'incorrect',
+        },
+      ),
+    ).toThrow('STAGING_ACCOUNT_UNLOCK_CONFIRMATION=naba_academy_staging:unlock-accounts');
+    expect(() =>
+      validateStagingAuthConfirmations(
+        getStagingAuthApplyOptions(['--apply', '--reset-passwords', '--unlock-accounts']),
+        {
+          STAGING_INIT_CONFIRMATION: 'naba_academy_staging:apply',
+          STAGING_PASSWORD_RESET_CONFIRMATION: 'naba_academy_staging:reset-password',
+          STAGING_ACCOUNT_UNLOCK_CONFIRMATION: 'naba_academy_staging:unlock-accounts',
+        },
+      ),
+    ).not.toThrow();
+  });
+
   it('accepts only the named Render staging database target', () => {
     expect(() => validateStagingTarget(validTarget)).not.toThrow();
   });
@@ -56,6 +216,14 @@ describe('staging authentication initializer target guard', () => {
           'postgresql://naba_staging:secret@dpg-dcbslfkipgvc7385qqr0-a/naba_academy_staging',
       },
       'database user "naba_staging_v2"',
+    ],
+    [
+      {
+        ...validTarget,
+        DATABASE_URL:
+          'postgresql://naba_staging_v2:secret@127.0.0.1:55439/naba_academy_staging',
+      },
+      'approved Render staging hostname',
     ],
   ])('rejects unsafe target configuration', (env, error) => {
     expect(() => validateStagingTarget(env)).toThrow(error);
@@ -357,6 +525,48 @@ describe('staging authentication initializer target guard', () => {
     expect(() =>
       validateUniqueTestPasswords(['same-long-password', 'same-long-password']),
     ).toThrow('Each staging test account must have a unique password.');
+  });
+
+  it('accepts a current scoped assignment but not revoked or future assignments', () => {
+    expect(
+      hasCurrentRoleAssignment(
+        [{
+          code: 'department_head',
+          scope_type: 'department',
+          scope_id: 'department-a',
+          assigned_at: '2026-01-01T00:00:00Z',
+          revoked_at: null,
+        }],
+        'department_head',
+        Date.parse('2026-01-02T00:00:00Z'),
+      ),
+    ).toBe(true);
+    expect(
+      hasCurrentRoleAssignment(
+        [{
+          code: 'department_head',
+          scope_type: 'global',
+          scope_id: null,
+          assigned_at: '2026-01-01T00:00:00Z',
+          revoked_at: '2026-01-02T00:00:00Z',
+        }],
+        'department_head',
+        Date.parse('2026-01-03T00:00:00Z'),
+      ),
+    ).toBe(false);
+    expect(
+      hasCurrentRoleAssignment(
+        [{
+          code: 'department_head',
+          scope_type: 'department',
+          scope_id: 'department-a',
+          assigned_at: '2026-01-03T00:00:00Z',
+          revoked_at: null,
+        }],
+        'department_head',
+        Date.parse('2026-01-02T00:00:00Z'),
+      ),
+    ).toBe(false);
   });
 
   it('allows automatic migrations only for the exact staging database target', () => {

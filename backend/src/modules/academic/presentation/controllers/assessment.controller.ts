@@ -4,6 +4,7 @@ import { AssessmentService } from '../../application/assessment.service';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
 import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
+import { RequireGlobalRoleAssignment } from '../../../identity/presentation/decorators/global-role-assignment.decorator';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
@@ -239,7 +240,7 @@ export class AssessmentController {
   }
 
   @Post('assessments/attempts/:attemptId/identity-review')
-  @Roles('department_head', 'system_admin')
+  @Roles('instructor')
   @Permissions('academic.assessments.manage')
   reviewIdentity(
     @Param('attemptId', new ParseUUIDPipe({ version: '4' })) attemptId: string,
@@ -252,6 +253,7 @@ export class AssessmentController {
   @Post('assessments/privacy/purge-expired')
   @Roles('system_admin')
   @Permissions('academic.security.manage')
+  @RequireGlobalRoleAssignment()
   purgeExpired(@CurrentUser() user: UserEntity) {
     return this.assessments.purgeExpiredProctorEvents(user);
   }

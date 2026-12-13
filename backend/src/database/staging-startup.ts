@@ -6,13 +6,16 @@ import {
 import { runStagingMigrations } from './run-staging-migrations';
 import { runStagingPreflight } from './staging-preflight';
 import { initializeStagingAuthentication } from './staging-auth-initializer';
+import { initializeStagingFixtures } from './staging-fixture-initializer';
 
 export type StagingStartupMode =
   | 'application'
   | 'preflight'
   | 'migrate'
   | 'initialize-auth-dry-run'
-  | 'initialize-auth-apply';
+  | 'initialize-auth-apply'
+  | 'initialize-fixtures-dry-run'
+  | 'initialize-fixtures-apply';
 
 const STAGING_STARTUP_MODES: readonly StagingStartupMode[] = [
   'application',
@@ -20,6 +23,8 @@ const STAGING_STARTUP_MODES: readonly StagingStartupMode[] = [
   'migrate',
   'initialize-auth-dry-run',
   'initialize-auth-apply',
+  'initialize-fixtures-dry-run',
+  'initialize-fixtures-apply',
 ];
 
 const STAGING_STARTUP_MODE_MAP: Readonly<Record<string, StagingStartupMode>> = {
@@ -28,6 +33,8 @@ const STAGING_STARTUP_MODE_MAP: Readonly<Record<string, StagingStartupMode>> = {
   migrate: 'migrate',
   'initialize-auth-dry-run': 'initialize-auth-dry-run',
   'initialize-auth-apply': 'initialize-auth-apply',
+  'initialize-fixtures-dry-run': 'initialize-fixtures-dry-run',
+  'initialize-fixtures-apply': 'initialize-fixtures-apply',
 };
 
 export function resolveStagingStartupMode(
@@ -87,6 +94,12 @@ export async function runStagingStartup(
       break;
     case 'initialize-auth-apply':
       await initializeStagingAuthentication(['--apply']);
+      break;
+    case 'initialize-fixtures-dry-run':
+      await initializeStagingFixtures([]);
+      break;
+    case 'initialize-fixtures-apply':
+      await initializeStagingFixtures(['--apply']);
       break;
     case 'application':
       await import('../main');

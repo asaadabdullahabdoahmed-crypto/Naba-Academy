@@ -116,6 +116,11 @@ export class CompleteAcademicService {
   async postFinanceEntry(studentUserId: string, entryType: 'charge'|'payment'|'adjustment'|'waiver', amountMinor: number, currency: string, description: string, reference: string | undefined, user: UserEntity) {
     this.assertEnabled();
     this.assertActive(user);
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    await this.authorization.assertGlobalPermission(user, {
+      permissionCode: 'academic.finance.manage',
+      roleCodes: ['system_admin'],
+    });
     if (!Number.isSafeInteger(amountMinor) || amountMinor === 0) throw new BadRequestException('A non-zero integer minor amount is required.');
     const saved = await this.finance.save(this.finance.create({
       studentUserId,
@@ -159,10 +164,31 @@ export class CompleteAcademicService {
     return saved;
   }
 
-  async verifyDocument(code: string) {
+  async verifyDocument(code: string, user: UserEntity) {
     this.assertEnabled();
+    this.assertActive(user);
     const document = await this.documents.findOne({ where: { verificationCode: code.trim().toUpperCase(), status: 'issued' } });
     if (!document) throw new NotFoundException('Issued document not found.');
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    const departments = await this.dataSource.query(
+      `SELECT DISTINCT program.department_id AS "departmentId"
+       FROM student_academic_placements placement
+       JOIN academic_programs program ON program.id = placement.academic_program_id
+       WHERE placement.user_id = $1
+         AND placement.effective_from <= CURRENT_DATE
+         AND (placement.effective_to IS NULL OR placement.effective_to >= CURRENT_DATE)
+         AND program.status = 'active' AND program.deleted_at IS NULL`,
+      [document.studentUserId],
+    ) as Array<{ departmentId: string }>;
+    if (departments.length !== 1) {
+      throw new ForbiddenException('Document verification requires one unambiguous active department scope.');
+    }
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.documents.manage',
+      roleCodes: ['department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: departments[0].departmentId,
+    });
     return { verificationCode: document.verificationCode, documentType: document.documentType, issuedAt: document.issuedAt, status: document.status };
   }
 
@@ -184,6 +210,11 @@ export class CompleteAcademicService {
   async openSurvey(titleAr: string, titleEn: string, surveyType: string, closesAt: string | undefined, user: UserEntity) {
     this.assertEnabled();
     this.assertActive(user);
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    await this.authorization.assertGlobalPermission(user, {
+      permissionCode: 'academic.support.manage',
+      roleCodes: ['system_admin'],
+    });
     const saved = await this.surveys.save(this.surveys.create({
       titleAr, titleEn, surveyType, status: 'open', opensAt: new Date(), closesAt: closesAt ? new Date(closesAt) : null, createdByUserId: user.id,
     }));
@@ -230,6 +261,11 @@ export class CompleteAcademicService {
   async reportSummary(user: UserEntity) {
     this.assertEnabled();
     this.assertActive(user);
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    await this.authorization.assertGlobalPermission(user, {
+      permissionCode: 'academic.reports.read',
+      roleCodes: ['system_admin'],
+    });
     const [students, admissions, finance, documents, surveys, library, clearances] = await Promise.all([
       this.dataSource.query(`SELECT count(*)::int AS count FROM "users"`),
       this.admissions.count(),
@@ -253,6 +289,11 @@ export class CompleteAcademicService {
   async listUsersForAdministration(actor: UserEntity) {
     this.assertEnabled();
     this.assertActive(actor);
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    await this.authorization.assertGlobalPermission(actor, {
+      permissionCode: 'academic.users.manage',
+      roleCodes: ['system_admin'],
+    });
     return this.dataSource.query(`
       SELECT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
              COALESCE(json_agg(DISTINCT jsonb_build_object(
@@ -260,7 +301,8 @@ export class CompleteAcademicService {
                'scopeType',ura.scope_type,'scopeId',ura.scope_id
              )) FILTER (WHERE r.id IS NOT NULL),'[]'::json) AS roles
       FROM users u
-      LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
+      LEFT JOIN user_role_assignments ura ON ura.user_id=u.id
+        AND ura.revoked_at IS NULL AND ura.assigned_at <= now()
       LEFT JOIN roles r ON r.id=ura.role_id
       GROUP BY u.id,u.email,u.account_status,u.email_verified_at
       ORDER BY u.email
@@ -273,11 +315,14 @@ export class CompleteAcademicService {
     const boundedLimit = Math.min(Math.max(Number.isInteger(limit) ? limit : 100, 1), 100);
     return this.dataSource.query(`
       SELECT DISTINCT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
-             p.id AS "placementId",p.program_id AS "programId",p.status AS "placementStatus"
+             p.id AS "placementId",p.academic_program_id AS "programId"
       FROM users u
-      JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
+      JOIN user_role_assignments ura ON ura.user_id=u.id
+        AND ura.revoked_at IS NULL AND ura.assigned_at <= now()
       JOIN roles r ON r.id=ura.role_id AND r.code='student'
-      LEFT JOIN student_academic_placements p ON p.student_user_id=u.id AND p.status='active'
+      LEFT JOIN student_academic_placements p ON p.user_id=u.id
+        AND p.effective_from <= CURRENT_DATE
+        AND (p.effective_to IS NULL OR p.effective_to >= CURRENT_DATE)
       WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR u.national_id::text ILIKE '%'||$1||'%')
       ORDER BY u.email
       LIMIT $2
@@ -488,6 +533,11 @@ export class CompleteAcademicService {
   async listAuditEvents(actor: UserEntity, limit = 100) {
     this.assertEnabled();
     this.assertActive(actor);
+    if (!this.authorization) throw new ForbiddenException('Academic authorization is unavailable.');
+    await this.authorization.assertGlobalPermission(actor, {
+      permissionCode: 'academic.audit.read',
+      roleCodes: ['system_admin'],
+    });
     const boundedLimit = Math.min(Math.max(Number.isInteger(limit) ? limit : 100, 1), 100);
     return this.dataSource.query(
       `SELECT id,actor_user_id AS "actorUserId",action,entity_type AS "entityType",entity_id AS "entityId",details,occurred_at AS "occurredAt"

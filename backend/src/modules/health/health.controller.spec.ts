@@ -59,54 +59,23 @@ describe('HealthController', () => {
     expect(result).toBeDefined();
     expect(result.status).toBe('ok');
     expect(result.service).toBe('naba-api');
-    expect(result.dependencies.database).toBe('up');
-    expect(result.dependencies.redis).toBe('unconfigured');
-    expect(result.dependencies.storage).toBe('unconfigured');
     expect(typeof result.timestamp).toBe('string');
     expect(new Date(result.timestamp).getTime()).not.toBeNaN();
+    expect(result).not.toHaveProperty('dependencies');
   });
 
-  it('should return degraded health status when db is down', async () => {
+  it('returns degraded status without exposing individual dependency state', async () => {
     jest.spyOn(dbHealthService, 'check').mockResolvedValueOnce('down');
     const result = await controller.getHealth();
     expect(result.status).toBe('degraded');
-    expect(result.dependencies.database).toBe('down');
+    expect(Object.keys(result).sort()).toEqual(['service', 'status', 'timestamp']);
   });
 
-  it('should return degraded health status when configured Redis is down', async () => {
-    jest.spyOn(redisHealthService, 'check').mockResolvedValueOnce('down');
-    const result = await controller.getHealth();
-    expect(result.status).toBe('degraded');
-    expect(result.dependencies.redis).toBe('down');
-  });
-
-  it('should return degraded health status when configured storage is down', async () => {
-    jest.spyOn(storageService, 'checkHealth').mockResolvedValueOnce('down');
-    const result = await controller.getHealth();
-    expect(result.status).toBe('degraded');
-    expect(result.dependencies.storage).toBe('down');
-  });
-
-  it('should include storage status when configured', async () => {
-    jest.spyOn(storageService, 'checkHealth').mockResolvedValueOnce('up');
-    const result = await controller.getHealth();
-    expect(result.dependencies.storage).toBe('up');
-  });
-
-  it('CRITICAL: health response must NEVER leak credentials, URLs, hostnames, or connection strings', async () => {
+  it('does not expose database, cache, storage diagnostics, credentials, or connection details', async () => {
     const result = await controller.getHealth();
     const serialized = JSON.stringify(result);
-
-    // Verify presence of only expected safe keys
-    expect(Object.keys(result).sort()).toEqual(['dependencies', 'service', 'status', 'timestamp']);
-    expect(Object.keys(result.dependencies).sort()).toEqual(['database', 'redis', 'storage']);
-
-    // Ensure strictly safe string statuses
-    expect(['up', 'down']).toContain(result.dependencies.database);
-    expect(['up', 'down', 'unconfigured']).toContain(result.dependencies.redis);
-    expect(['up', 'down', 'unconfigured']).toContain(result.dependencies.storage);
-
-    // Strict negative assertion: no passwords, tokens, URLs, hostnames, or driver errors
+    expect(Object.keys(result).sort()).toEqual(['service', 'status', 'timestamp']);
+    expect(serialized).not.toMatch(/database|redis|storage|dependencies/i);
     expect(serialized).not.toMatch(/redis:\/\//i);
     expect(serialized).not.toMatch(/postgres:\/\//i);
     expect(serialized).not.toMatch(/password/i);

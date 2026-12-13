@@ -4,6 +4,7 @@ import { SessionAuthGuard } from '../../../identity/presentation/guards/session-
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
 import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
+import { RequireGlobalRoleAssignment } from '../../../identity/presentation/decorators/global-role-assignment.decorator';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import {
@@ -43,14 +44,14 @@ export class RemainingAcademicController {
   createProject(@Body() dto:GraduationProjectDto,@CurrentUser() user:UserEntity) { return this.academic.createProject(dto.titleAr,dto.titleEn,dto.proposal,user); }
   @Post('academic/graduation-projects/:projectId/submit') @Roles('student')
   submitProject(@Param('projectId',new ParseUUIDPipe({version:'4'})) id:string,@CurrentUser() user:UserEntity) { return this.academic.submitProject(id,user); }
-  @Post('academic/graduation-projects/:projectId/review') @Roles('instructor','department_head') @Permissions('academic.graduation.manage')
+  @Post('academic/graduation-projects/:projectId/review') @Roles('instructor','department_head','system_admin') @Permissions('academic.graduation.manage')
   reviewProject(@Param('projectId',new ParseUUIDPipe({version:'4'})) id:string,@Body() dto:ProjectReviewDto,@CurrentUser() user:UserEntity) { return this.academic.reviewProject(id,dto.status,dto.notes,user); }
   @Post('academic/graduation-projects/:projectId/milestones') @Roles('instructor') @Permissions('academic.graduation.manage')
   createMilestone(@Param('projectId',new ParseUUIDPipe({version:'4'})) id:string,@Body() dto:MilestoneDto,@CurrentUser() user:UserEntity) { return this.academic.createMilestone(id,dto.title,dto.description,dto.dueAt,user); }
 
-  @Post('academic/field-training') @Roles('department_head','instructor') @Permissions('academic.graduation.manage')
+  @Post('academic/field-training') @Roles('department_head','instructor','system_admin') @Permissions('academic.graduation.manage')
   createTraining(@Body() dto:FieldTrainingDto,@CurrentUser() user:UserEntity) { return this.academic.createTraining(dto.studentUserId,dto.siteName,dto.supervisorName,dto.startsAt,dto.endsAt,dto.requiredHours,user); }
-  @Put('academic/field-training/:trainingId') @Roles('department_head','instructor') @Permissions('academic.graduation.manage')
+  @Put('academic/field-training/:trainingId') @Roles('department_head','instructor','system_admin') @Permissions('academic.graduation.manage')
   updateTraining(@Param('trainingId',new ParseUUIDPipe({version:'4'})) id:string,@Body() dto:FieldTrainingUpdateDto,@CurrentUser() user:UserEntity) { return this.academic.updateTraining(id,dto.completedHours,dto.status,dto.evaluation,user); }
 
   @Post('support/tickets') @Roles('student','instructor','department_head','system_admin')
@@ -70,8 +71,8 @@ export class RemainingAcademicController {
   notifications(@CurrentUser() user:UserEntity) { return this.academic.notificationsForUser(user); }
   @Post('academic/notifications/:notificationId/read') @Roles('student','instructor','department_head','system_admin')
   readNotification(@Param('notificationId',new ParseUUIDPipe({version:'4'})) id:string,@CurrentUser() user:UserEntity) { return this.academic.markNotificationRead(id,user); }
-  @Post('academic/notifications/dispatch') @Roles('system_admin') @Permissions('academic.support.manage')
-  dispatchNotifications(@CurrentUser() _user:UserEntity) { return this.academic.dispatchPendingNotifications(); }
+  @Post('academic/notifications/dispatch') @Roles('system_admin') @Permissions('academic.support.manage') @RequireGlobalRoleAssignment()
+  dispatchNotifications(@CurrentUser() user:UserEntity) { return this.academic.dispatchPendingNotifications(user); }
   @Post('academic/calendar/events') @Roles('instructor','department_head') @Permissions('academic.sections.manage')
   createCalendarEvent(@Body() dto:CalendarEventDto,@CurrentUser() user:UserEntity) { return this.academic.createCalendarEvent(dto.title,dto.description,dto.startsAt,dto.endsAt,dto.scopeType,dto.scopeId,user); }
 
@@ -85,7 +86,7 @@ export class RemainingAcademicController {
   @Get('academic/alumni/directory') @Roles('student','instructor','department_head','system_admin')
   alumniDirectory(@CurrentUser() user:UserEntity) { return this.academic.directory(user); }
 
-  @Post('academic/policies') @Roles('system_admin') @Permissions('academic.structure.manage')
+  @Post('academic/policies') @Roles('system_admin') @Permissions('academic.structure.manage') @RequireGlobalRoleAssignment()
   setPolicy(@Body() dto:AcademicPolicyDto,@CurrentUser() user:UserEntity) { return this.academic.setPolicy(dto.policyType,dto.key,dto.value,dto.effectiveFrom,dto.effectiveTo,user); }
   @Post('academic/prerequisites') @Roles('department_head','system_admin') @Permissions('academic.structure.manage')
   addPrerequisite(@Body() dto:PrerequisiteDto,@CurrentUser() user:UserEntity) { return this.academic.addPrerequisite({courseId:dto.courseId,prerequisiteCourseId:dto.prerequisiteCourseId,ruleGroup:dto.ruleGroup,minimumOutcome:dto.minimumOutcome,effectiveFrom:dto.effectiveFrom},user); }

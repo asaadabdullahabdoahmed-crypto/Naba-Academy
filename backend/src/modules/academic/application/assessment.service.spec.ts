@@ -1,6 +1,8 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AssessmentService } from './assessment.service';
+import { AcademicSectionEntity } from '../infrastructure/persistence/academic-operations.entity';
+import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
 
 describe('AssessmentService', () => {
   const repository = () => ({ find: jest.fn(), findOne: jest.fn(), findOneByOrFail: jest.fn(), create: jest.fn(), save: jest.fn(), createQueryBuilder: jest.fn() });
@@ -177,9 +179,21 @@ describe('AssessmentService', () => {
 
   it('does not allow a global system administrator to bypass section assignment', async () => {
     const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
-    const assignments = { findOne: jest.fn().mockResolvedValue(null) };
+    const sectionRepository = {
+      findOne: jest.fn().mockResolvedValue({
+        courseOffering: { course: { departmentId: 'department-a' } },
+      }),
+    };
+    const roleAssignments = { find: jest.fn().mockResolvedValue([]) };
+    const sectionAssignment = { findOne: jest.fn().mockResolvedValue(null) };
     const dataSource = {
-      getRepository: jest.fn(() => assignments),
+      getRepository: jest.fn((entity: unknown) =>
+        entity === AcademicSectionEntity
+          ? sectionRepository
+          : entity === UserRoleAssignmentEntity
+            ? roleAssignments
+            : sectionAssignment,
+      ),
     };
     const service = new AssessmentService(
       repository() as never,
@@ -206,6 +220,6 @@ describe('AssessmentService', () => {
       id: 'global-admin',
       accountStatus: 'active',
       emailVerifiedAt: new Date(),
-    } as never)).rejects.toThrow('The instructor is not assigned');
+    } as never)).rejects.toThrow('An exact active instructor department assignment is required');
   });
 });

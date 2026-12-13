@@ -47,10 +47,60 @@ export class AcademicWorkflowService {
     }
   }
 
-  private async assertAssignedInstructor(sectionId: string, user: UserEntity): Promise<void> {
+  private async assertAssignedInstructor(
+    sectionId: string,
+    user: UserEntity,
+    permissionCode = 'academic.sections.read',
+  ): Promise<void> {
     await this.assertActivePrincipal(user);
+    const sectionRows: Array<{ departmentId: string }> = await this.dataSource.query(
+      `SELECT course.department_id AS "departmentId"
+       FROM academic_sections section
+       JOIN course_offerings offering ON offering.id=section.course_offering_id
+       JOIN courses course ON course.id=offering.course_id
+       WHERE section.id=$1`,
+      [sectionId],
+    );
+    const departmentId = sectionRows[0]?.departmentId;
+    if (!departmentId) throw new NotFoundException('Academic section not found.');
+    const roleAssignments = await this.dataSource
+      .getRepository(UserRoleAssignmentEntity)
+      .find({
+        where: {
+          userId: user.id,
+          revokedAt: IsNull(),
+          assignedAt: LessThanOrEqual(new Date()),
+        },
+        relations: { role: true },
+      });
+    const instructors = roleAssignments.filter(
+      (assignment) =>
+        assignment.role?.code === 'instructor' &&
+        assignment.scopeType === 'department' &&
+        assignment.scopeId === departmentId,
+    );
+    if (instructors.length !== 1) {
+      throw new ForbiddenException('An exact active instructor department assignment is required.');
+    }
+    const grants: Array<{ granted: boolean }> = await this.dataSource.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM role_permissions rp
+         JOIN permissions p ON p.id=rp.permission_id
+         WHERE rp.role_id=$1 AND p.code=$2
+       ) AS granted`,
+      [instructors[0].roleId, permissionCode],
+    );
+    if (grants[0]?.granted !== true) {
+      throw new ForbiddenException('The required academic workflow permission is not granted.');
+    }
     const assignment = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({
-      where: { sectionId, teacherUserId: user.id, status: 'active' },
+      where: {
+        sectionId,
+        teacherUserId: user.id,
+        status: 'active',
+        revokedAt: IsNull(),
+        assignedAt: LessThanOrEqual(new Date()),
+      },
     });
     if (!assignment) throw new ForbiddenException('The instructor is not assigned to this section.');
   }
@@ -130,7 +180,11 @@ export class AcademicWorkflowService {
     const submission = await this.submissions.findOne({ where: { id: submissionId }, relations: ['assignment'] });
     if (!submission) throw new NotFoundException('Submission not found.');
     if (submission.studentUserId !== user.id) {
-      await this.assertAssignedInstructor(submission.assignment.sectionId, user);
+      await this.assertAssignedInstructor(
+        submission.assignment.sectionId,
+        user,
+        'academic.grades.manage',
+      );
     }
     const downloadUrl = await this.storage.createSignedDownloadUrl(submission.privateObjectKey, 900);
     return { key: submission.privateObjectKey, downloadUrl, expiresInSeconds: 900 };

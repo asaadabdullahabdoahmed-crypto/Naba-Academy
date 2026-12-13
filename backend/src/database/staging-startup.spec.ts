@@ -8,6 +8,12 @@ describe('staging startup modes', () => {
   it('requires an explicitly supported mode', () => {
     expect(resolveStagingStartupMode('preflight')).toBe('preflight');
     expect(resolveStagingStartupMode('application')).toBe('application');
+    expect(resolveStagingStartupMode('initialize-fixtures-dry-run')).toBe(
+      'initialize-fixtures-dry-run',
+    );
+    expect(resolveStagingStartupMode('initialize-fixtures-apply')).toBe(
+      'initialize-fixtures-apply',
+    );
     expect(() => resolveStagingStartupMode(undefined)).toThrow(
       'STAGING_STARTUP_MODE must be one of',
     );

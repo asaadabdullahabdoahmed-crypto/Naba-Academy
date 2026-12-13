@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -17,6 +17,7 @@ import {
 } from '../infrastructure/persistence/assessment.entity';
 import { SaveAnswerDto, SubmitAttemptDto, ProctorEventDto } from '../presentation/dto/assessment.dto';
 import { AcademicTeacherSectionAssignmentEntity, AcademicSectionEntity } from '../infrastructure/persistence/academic-operations.entity';
+import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
 
 @Injectable()
 export class AssessmentService {
@@ -96,10 +97,29 @@ export class AssessmentService {
     await this.assertActivePrincipalForAssessment(user);
     if (!this.dataSource) throw new ForbiddenException('Assessment persistence is unavailable.');
     const assignments = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).find({
-      where: { teacherUserId: user.id, status: 'active' },
+      where: {
+        teacherUserId: user.id,
+        status: 'active',
+        revokedAt: IsNull(),
+        assignedAt: LessThanOrEqual(new Date()),
+      },
     });
     if (!assignments.length) return [];
-    const sectionIds = assignments.map((assignment) => assignment.sectionId);
+    const authorizedAssignments: AcademicTeacherSectionAssignmentEntity[] = [];
+    for (const assignment of assignments) {
+      try {
+        await this.assertAssignedInstructor(
+          assignment.sectionId,
+          user,
+          'academic.assessments.manage',
+        );
+        authorizedAssignments.push(assignment);
+      } catch (error) {
+        if (!(error instanceof ForbiddenException)) throw error;
+      }
+    }
+    const sectionIds = authorizedAssignments.map((assignment) => assignment.sectionId);
+    if (!sectionIds.length) return [];
     return this.examinations
       .createQueryBuilder('examination')
       .where('examination.sectionId IN (:...sectionIds)', { sectionIds })
@@ -309,21 +329,71 @@ export class AssessmentService {
     return { recorded: true };
   }
 
-  private async assertAssignedInstructor(sectionId: string, user: UserEntity): Promise<void> {
+  private async assertAssignedInstructor(
+    sectionId: string,
+    user: UserEntity,
+    permissionCode = 'academic.assessments.manage',
+  ): Promise<void> {
     if (user.accountStatus !== 'active' || !user.emailVerifiedAt) {
       throw new ForbiddenException('An active authenticated instructor identity is required.');
     }
     if (!this.dataSource) throw new ForbiddenException('Assessment persistence is unavailable.');
+    const section = await this.dataSource.getRepository(AcademicSectionEntity).findOne({
+      where: { id: sectionId },
+      relations: { courseOffering: { course: true } },
+    });
+    if (!section) throw new NotFoundException('Academic section not found.');
+    const departmentId = section.courseOffering.course.departmentId;
+    const roleAssignments = await this.dataSource
+      .getRepository(UserRoleAssignmentEntity)
+      .find({
+        where: {
+          userId: user.id,
+          revokedAt: IsNull(),
+          assignedAt: LessThanOrEqual(new Date()),
+        },
+        relations: { role: true },
+      });
+    const instructors = roleAssignments.filter(
+      (assignment) =>
+        assignment.role?.code === 'instructor' &&
+        assignment.scopeType === 'department' &&
+        assignment.scopeId === departmentId,
+    );
+    if (instructors.length !== 1) {
+      throw new ForbiddenException('An exact active instructor department assignment is required.');
+    }
+    const grants: Array<{ granted: boolean }> = await this.dataSource.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM role_permissions rp
+         JOIN permissions p ON p.id=rp.permission_id
+         WHERE rp.role_id=$1 AND p.code=$2
+       ) AS granted`,
+      [instructors[0].roleId, permissionCode],
+    );
+    if (grants[0]?.granted !== true) {
+      throw new ForbiddenException('The required assessment permission is not granted.');
+    }
     const assignment = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({
-      where: { sectionId, teacherUserId: user.id, status: 'active' },
+      where: {
+        sectionId,
+        teacherUserId: user.id,
+        status: 'active',
+        revokedAt: IsNull(),
+        assignedAt: LessThanOrEqual(new Date()),
+      },
     });
     if (!assignment) throw new ForbiddenException('The instructor is not assigned to this section.');
   }
 
-  private async assertExaminationInstructor(examinationId: string, user: UserEntity): Promise<ExaminationEntity> {
+  private async assertExaminationInstructor(
+    examinationId: string,
+    user: UserEntity,
+    permissionCode = 'academic.assessments.manage',
+  ): Promise<ExaminationEntity> {
     const examination = await this.examinations.findOne({ where: { id: examinationId } });
     if (!examination) throw new NotFoundException('Examination not found.');
-    await this.assertAssignedInstructor(examination.sectionId, user);
+    await this.assertAssignedInstructor(examination.sectionId, user, permissionCode);
     return examination;
   }
 
@@ -341,7 +411,7 @@ export class AssessmentService {
     instructions?: Record<string, string[]>;
   }, user: UserEntity) {
     this.assertEnabled();
-    await this.assertAssignedInstructor(input.sectionId, user);
+    await this.assertAssignedInstructor(input.sectionId, user, 'academic.assessments.manage');
     const startsAt = new Date(input.startsAt);
     const endsAt = new Date(input.endsAt);
     if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime()) || startsAt <= new Date() || endsAt <= startsAt) {
@@ -412,7 +482,7 @@ export class AssessmentService {
 
   async createQuestionBank(sectionId: string, titleAr: string, titleEn: string, user: UserEntity) {
     this.assertEnabled();
-    await this.assertAssignedInstructor(sectionId, user);
+    await this.assertAssignedInstructor(sectionId, user, 'academic.assessments.manage');
     if (!this.dataSource) throw new ForbiddenException('Assessment persistence is unavailable.');
     const bank = this.dataSource.getRepository(ExaminationQuestionBankEntity).create({
       sectionId,
@@ -438,7 +508,7 @@ export class AssessmentService {
     const bankRepo = this.dataSource.getRepository(ExaminationQuestionBankEntity);
     const bank = await bankRepo.findOneBy({ id: bankId });
     if (!bank) throw new NotFoundException('Question bank not found.');
-    await this.assertAssignedInstructor(bank.sectionId, user);
+    await this.assertAssignedInstructor(bank.sectionId, user, 'academic.assessments.manage');
     const repo = this.dataSource.getRepository(ExaminationBankQuestionEntity);
     const existing = await repo.findOne({ where: { bankId, displayOrder: input.displayOrder } });
     if (existing) throw new BadRequestException('A bank question already uses this display order.');
@@ -447,7 +517,7 @@ export class AssessmentService {
 
   async listQuestionBanks(sectionId: string, user: UserEntity) {
     this.assertEnabled();
-    await this.assertAssignedInstructor(sectionId, user);
+    await this.assertAssignedInstructor(sectionId, user, 'academic.assessments.manage');
     if (!this.dataSource) throw new ForbiddenException('Assessment persistence is unavailable.');
     const banks = await this.dataSource.getRepository(ExaminationQuestionBankEntity).find({
       where: { sectionId },
@@ -462,7 +532,7 @@ export class AssessmentService {
 
   async listGradingAttempts(examinationId: string, user: UserEntity) {
     this.assertEnabled();
-    await this.assertExaminationInstructor(examinationId, user);
+    await this.assertExaminationInstructor(examinationId, user, 'academic.grades.manage');
     return this.attempts.find({
       where: { examinationId },
       order: { startedAt: 'ASC' },
@@ -473,7 +543,7 @@ export class AssessmentService {
     this.assertEnabled();
     const attempt = await this.attempts.findOneBy({ id: attemptId });
     if (!attempt) throw new NotFoundException('Attempt not found.');
-    await this.assertExaminationInstructor(attempt.examinationId, user);
+    await this.assertExaminationInstructor(attempt.examinationId, user, 'academic.grades.manage');
     const questions = await this.questions.find({
       where: { examinationId: attempt.examinationId, questionType: 'short_answer' },
       order: { displayOrder: 'ASC' },
@@ -500,7 +570,7 @@ export class AssessmentService {
     this.assertEnabled();
     const answer = await this.answers.findOne({ where: { id: answerId }, relations: ['attempt'] });
     if (!answer) throw new NotFoundException('Answer not found.');
-    await this.assertExaminationInstructor(answer.attempt.examinationId, user);
+    await this.assertExaminationInstructor(answer.attempt.examinationId, user, 'academic.grades.manage');
     const question = await this.questions.findOneBy({ id: answer.questionId });
     if (!question || question.questionType !== 'short_answer') {
       throw new BadRequestException('Only short-answer items can be manually graded.');
@@ -528,7 +598,7 @@ export class AssessmentService {
     this.assertEnabled();
     const attempt = await this.attempts.findOneBy({ id: attemptId });
     if (!attempt) throw new NotFoundException('Attempt not found.');
-    await this.assertExaminationInstructor(attempt.examinationId, user);
+    await this.assertExaminationInstructor(attempt.examinationId, user, 'academic.grades.manage');
     if (attempt.status !== 'graded') throw new BadRequestException('The attempt must be fully graded before approval.');
     attempt.approvedByUserId = user.id;
     attempt.approvedAt = new Date();
@@ -609,6 +679,24 @@ export class AssessmentService {
   async purgeExpiredProctorEvents(user: UserEntity) {
     this.assertEnabled();
     if (!this.dataSource || user.accountStatus !== 'active') throw new ForbiddenException('Privacy cleanup is unavailable.');
+    if (!user.emailVerifiedAt) throw new ForbiddenException('An active verified identity is required.');
+    const authorized: Array<{ allowed: boolean }> = await this.dataSource.query(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM user_role_assignments ura
+         JOIN roles r ON r.id=ura.role_id
+         JOIN role_permissions rp ON rp.role_id=r.id
+         JOIN permissions p ON p.id=rp.permission_id
+         WHERE ura.user_id=$1 AND r.code='system_admin'
+           AND ura.scope_type='global' AND ura.scope_id IS NULL
+           AND ura.revoked_at IS NULL AND ura.assigned_at <= now()
+           AND p.code='academic.security.manage'
+       ) AS allowed`,
+      [user.id],
+    );
+    if (authorized[0]?.allowed !== true) {
+      throw new ForbiddenException('An explicitly authorized global system administrator is required.');
+    }
     const result = await this.dataSource
       .getRepository(ExaminationProctorEventEntity)
       .createQueryBuilder()

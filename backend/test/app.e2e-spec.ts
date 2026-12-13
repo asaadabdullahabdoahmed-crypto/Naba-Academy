@@ -147,12 +147,7 @@ describe('Naba Academy API (e2e)', () => {
         expect(res.body.data).toHaveProperty('service', 'naba-api');
         expect(res.body.data).toHaveProperty('timestamp');
         expect(new Date(res.body.data.timestamp).getTime()).not.toBeNaN();
-        expect(res.body.data).toHaveProperty('dependencies');
-        expect(res.body.data.dependencies).toEqual({
-          database: 'up',
-          redis: 'up',
-          storage: 'unconfigured',
-        });
+        expect(res.body.data).not.toHaveProperty('dependencies');
 
         // Strict negative assertions: zero credential or network topology exposure
         const serialized = JSON.stringify(res.body);

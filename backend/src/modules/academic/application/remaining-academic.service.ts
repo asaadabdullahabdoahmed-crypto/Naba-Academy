@@ -42,9 +42,52 @@ export class RemainingAcademicService {
   private assertActive(user: UserEntity): void {
     if (!user || user.accountStatus !== 'active' || !user.emailVerifiedAt) throw new ForbiddenException('An active verified identity is required.');
   }
-  private async assertSectionTeacher(sectionId: string, user: UserEntity): Promise<void> {
+  private async assertSectionTeacher(
+    sectionId: string,
+    user: UserEntity,
+    permissionCode = 'academic.sections.read',
+  ): Promise<void> {
     this.assertActive(user);
-    const assignment = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({ where: { sectionId, teacherUserId: user.id, status: 'active' } });
+    const sectionRows: Array<{ departmentId: string }> = await this.dataSource.query(
+      `SELECT course.department_id AS "departmentId"
+       FROM academic_sections section
+       JOIN course_offerings offering ON offering.id=section.course_offering_id
+       JOIN courses course ON course.id=offering.course_id
+       WHERE section.id=$1`,
+      [sectionId],
+    );
+    const departmentId = sectionRows[0]?.departmentId;
+    if (!departmentId) throw new NotFoundException('Academic section not found.');
+    const assignments = await this.activeRoleAssignments(user);
+    const instructors = assignments.filter(
+      (assignment) =>
+        assignment.role?.code === 'instructor' &&
+        assignment.scopeType === 'department' &&
+        assignment.scopeId === departmentId,
+    );
+    if (instructors.length !== 1) {
+      throw new ForbiddenException('An exact active instructor department assignment is required.');
+    }
+    const grants: Array<{ granted: boolean }> = await this.dataSource.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM role_permissions rp
+         JOIN permissions p ON p.id=rp.permission_id
+         WHERE rp.role_id=$1 AND p.code=$2
+       ) AS granted`,
+      [instructors[0].roleId, permissionCode],
+    );
+    if (grants[0]?.granted !== true) {
+      throw new ForbiddenException('The required academic section permission is not granted.');
+    }
+    const assignment = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({
+      where: {
+        sectionId,
+        teacherUserId: user.id,
+        status: 'active',
+        revokedAt: IsNull(),
+        assignedAt: LessThanOrEqual(new Date()),
+      },
+    });
     if (!assignment) throw new ForbiddenException('Instructor is not assigned to this section.');
   }
   private activeRoleAssignments(user: UserEntity): Promise<UserRoleAssignmentEntity[]> {
@@ -62,7 +105,7 @@ export class RemainingAcademicService {
   }
 
   async createModule(sectionId: string, titleAr: string, titleEn: string, displayOrder: number, user: UserEntity) {
-    this.assertEnabled(); await this.assertSectionTeacher(sectionId, user);
+    this.assertEnabled(); await this.assertSectionTeacher(sectionId, user, 'academic.sections.manage');
     const existing = await this.modules.findOne({ where: { sectionId, displayOrder } });
     if (existing) throw new BadRequestException('A learning module already uses this display order.');
     const saved = await this.modules.save(this.modules.create({ sectionId,titleAr,titleEn,displayOrder,status:'draft',createdByUserId:user.id }));
@@ -126,19 +169,19 @@ export class RemainingAcademicService {
   }
   async publishModule(id: string, user: UserEntity) {
     this.assertEnabled(); const module = await this.modules.findOneBy({id}); if (!module) throw new NotFoundException('Learning module not found.');
-    await this.assertSectionTeacher(module.sectionId,user); module.status='published'; const saved=await this.modules.save(module);
+    await this.assertSectionTeacher(module.sectionId,user,'academic.sections.manage'); module.status='published'; const saved=await this.modules.save(module);
     await this.audit(user,'LEARNING_MODULE_PUBLISHED','learning_module',id,{}); return saved;
   }
   async createLesson(moduleId: string, input: {titleAr:string;titleEn:string;contentType:'text'|'video'|'document'|'link';textContent?:string;privateObjectKey?:string;displayOrder:number}, user: UserEntity) {
     this.assertEnabled(); const module=await this.modules.findOneBy({id:moduleId}); if(!module) throw new NotFoundException('Learning module not found.');
-    await this.assertSectionTeacher(module.sectionId,user);
+    await this.assertSectionTeacher(module.sectionId, user, 'academic.sections.manage');
     const saved=await this.lessons.save(this.lessons.create({moduleId,titleAr:input.titleAr,titleEn:input.titleEn,contentType:input.contentType,textContent:input.textContent||null,privateObjectKey:input.privateObjectKey||null,displayOrder:input.displayOrder,status:'draft'}));
     await this.audit(user,'LEARNING_LESSON_CREATED','learning_lesson',saved.id,{}); return saved;
   }
   async publishLesson(id: string, user: UserEntity) {
     this.assertEnabled(); const lesson=await this.lessons.findOneBy({id}); if(!lesson) throw new NotFoundException('Lesson not found.');
     const module=await this.modules.findOneBy({id:lesson.moduleId}); if(!module) throw new NotFoundException('Learning module not found.');
-    await this.assertSectionTeacher(module.sectionId,user); lesson.status='published'; const saved=await this.lessons.save(lesson);
+    await this.assertSectionTeacher(module.sectionId,user,'academic.sections.manage'); lesson.status='published'; const saved=await this.lessons.save(lesson);
     await this.audit(user,'LEARNING_LESSON_PUBLISHED','learning_lesson',id,{}); return saved;
   }
   async listLessons(moduleId: string, user: UserEntity) {
@@ -378,8 +421,13 @@ export class RemainingAcademicService {
   async markNotificationRead(id:string,user:UserEntity) { this.assertEnabled(); const row=await this.notifications.findOneBy({id}); if(!row||row.recipientUserId!==user.id) throw new ForbiddenException('Notification is not owned by this student.');
     row.readAt=new Date(); return this.notifications.save(row);
   }
-  async dispatchPendingNotifications(limit = 100) {
+  async dispatchPendingNotifications(user: UserEntity, limit = 100) {
     this.assertEnabled();
+    this.assertActive(user);
+    await this.authorization.assertGlobalPermission(user, {
+      permissionCode: 'academic.support.manage',
+      roleCodes: ['system_admin'],
+    });
     const now = new Date();
     const pending = await this.notifications.find({
       where: { status: 'pending' } as never,
@@ -417,7 +465,7 @@ export class RemainingAcademicService {
       });
     }
     if (scopeType === 'section') {
-      await this.assertSectionTeacher(scopeId!, user);
+      await this.assertSectionTeacher(scopeId!, user, 'academic.sections.manage');
     }
     const saved=await this.calendar.save(this.calendar.create({title,description:description||null,startsAt:start,endsAt:end,scopeType,scopeId:scopeType==='global'?null:scopeId||null,status:'published',createdByUserId:user.id}));
     await this.audit(user,'CALENDAR_EVENT_CREATED','academic_calendar_event',saved.id,{}); return saved;
@@ -425,7 +473,7 @@ export class RemainingAcademicService {
 
   async broadcastAnnouncement(sectionId: string, title: string, body: string, user: UserEntity) {
     this.assertEnabled();
-    await this.assertSectionTeacher(sectionId, user);
+    await this.assertSectionTeacher(sectionId, user, 'academic.sections.manage');
     const enrollments = await this.dataSource.getRepository(AcademicStudentEnrollmentEntity).find({
       where: { sectionId, status: 'active' } as never,
     });
@@ -463,7 +511,12 @@ export class RemainingAcademicService {
   async directory(user:UserEntity) { this.assertEnabled(); this.assertActive(user); return this.alumni.find({where:{directoryVisible:true}}); }
 
   async setPolicy(policyType:string,key:string,value:unknown,effectiveFrom:string,effectiveTo:string|undefined,user:UserEntity) {
-    this.assertEnabled(); this.assertActive(user); const start=new Date(effectiveFrom), end=effectiveTo?new Date(effectiveTo):null;
+    this.assertEnabled(); this.assertActive(user);
+    await this.authorization.assertGlobalPermission(user, {
+      permissionCode: 'academic.structure.manage',
+      roleCodes: ['system_admin'],
+    });
+    const start=new Date(effectiveFrom), end=effectiveTo?new Date(effectiveTo):null;
     if(end&&end<=start) throw new BadRequestException('Policy effective period is invalid.');
     const saved=await this.policies.save(this.policies.create({policyType,key,value,effectiveFrom:start,effectiveTo:end,status:'draft'}));
     await this.audit(user,'ACADEMIC_POLICY_DRAFT_CREATED','academic_policy_value',saved.id,{}); return saved;

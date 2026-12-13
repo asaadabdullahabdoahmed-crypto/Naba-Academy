@@ -8,6 +8,7 @@ const runtimeScripts = [
   'staging:migrate',
   'staging:preflight',
   'staging:initialize-auth',
+  'staging:initialize-fixtures',
   'worker',
 ];
 

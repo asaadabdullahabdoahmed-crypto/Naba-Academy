@@ -216,6 +216,7 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
       WHERE role."code" = 'department_head'
         AND permission."code" IN (
           'academic.sections.manage',
+        'academic.sections.read',
           'academic.teacher_assignments.manage',
           'academic.enrollments.manage'
         )

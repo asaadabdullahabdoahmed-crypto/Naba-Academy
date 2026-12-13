@@ -4,6 +4,7 @@ import { SessionAuthGuard } from '../../../identity/presentation/guards/session-
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
 import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
+import { RequireGlobalRoleAssignment } from '../../../identity/presentation/decorators/global-role-assignment.decorator';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import {
@@ -49,10 +50,10 @@ export class CompleteAcademicController {
   }
 
   @Get('academic/documents/verify/:code')
-  @Roles('department_head')
+  @Roles('department_head','system_admin')
   @Permissions('academic.documents.manage')
-  verifyDocument(@Param('code') code: string) {
-    return this.academic.verifyDocument(code);
+  verifyDocument(@Param('code') code: string, @CurrentUser() user: UserEntity) {
+    return this.academic.verifyDocument(code, user);
   }
 
   @Post('academic/messages')
@@ -68,8 +69,9 @@ export class CompleteAcademicController {
   }
 
   @Post('academic/surveys')
-  @Roles('department_head','system_admin')
+  @Roles('system_admin')
   @Permissions('academic.support.manage')
+  @RequireGlobalRoleAssignment()
   openSurvey(@Body() dto: OpenSurveyDto, @CurrentUser() user: UserEntity) {
     return this.academic.openSurvey(dto.titleAr, dto.titleEn, dto.surveyType, dto.closesAt, user);
   }
@@ -95,6 +97,7 @@ export class CompleteAcademicController {
   @Get('academic/reports/summary')
   @Roles('system_admin')
   @Permissions('academic.reports.read')
+  @RequireGlobalRoleAssignment()
   reportSummary(@CurrentUser() user: UserEntity) {
     return this.academic.reportSummary(user);
   }
@@ -102,6 +105,7 @@ export class CompleteAcademicController {
   @Get('admin/users')
   @Roles('system_admin')
   @Permissions('academic.users.manage')
+  @RequireGlobalRoleAssignment()
   listUsers(@CurrentUser() user: UserEntity) {
     return this.academic.listUsersForAdministration(user);
   }
@@ -109,6 +113,7 @@ export class CompleteAcademicController {
   @Get('admin/audit')
   @Roles('system_admin')
   @Permissions('academic.audit.read')
+  @RequireGlobalRoleAssignment()
   listAuditEvents(@CurrentUser() user: UserEntity) {
     return this.academic.listAuditEvents(user);
   }

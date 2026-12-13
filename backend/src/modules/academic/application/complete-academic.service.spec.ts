@@ -46,4 +46,64 @@ describe('CompleteAcademicService', () => {
       currency: 'SAR',
     });
   });
+
+  it('requires the document owner program department scope before returning verification data', async () => {
+    const documents = repo();
+    documents.findOne.mockResolvedValue({
+      studentUserId: activeStudentId,
+      verificationCode: 'NABA-CODE',
+      documentType: 'transcript',
+      issuedAt: new Date(),
+      status: 'issued',
+    });
+    const authorization = {
+      assertScopedPermission: jest.fn().mockResolvedValue(undefined),
+    };
+    const source = { query: jest.fn().mockResolvedValue([{ departmentId: 'department-a' }]) };
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, documents as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, source as never, config(true), authorization as never,
+    );
+
+    await expect(service.verifyDocument('naba-code', activeStudent)).resolves.toMatchObject({
+      status: 'issued',
+      documentType: 'transcript',
+    });
+    expect(authorization.assertScopedPermission).toHaveBeenCalledWith(
+      activeStudent,
+      {
+        permissionCode: 'academic.documents.manage',
+        roleCodes: ['department_head', 'system_admin'],
+        scopeType: 'department',
+        scopeId: 'department-a',
+      },
+    );
+  });
+
+  it('requires a global system administrator and explicit permission to create institution-wide surveys', async () => {
+    const surveys = repo();
+    surveys.create.mockImplementation((input) => input);
+    surveys.save.mockResolvedValue({ id: 'survey-1' });
+    const authorization = {
+      assertGlobalPermission: jest.fn().mockResolvedValue(undefined),
+    };
+    const source = { query: jest.fn().mockResolvedValue([]) };
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      surveys as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, source as never, config(true), authorization as never,
+    );
+
+    await expect(
+      service.openSurvey('سؤال', 'Survey', 'course', undefined, activeStudent),
+    ).resolves.toEqual({ id: 'survey-1' });
+    expect(authorization.assertGlobalPermission).toHaveBeenCalledWith(
+      activeStudent,
+      {
+        permissionCode: 'academic.support.manage',
+        roleCodes: ['system_admin'],
+      },
+    );
+  });
 });

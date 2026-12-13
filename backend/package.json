@@ -30,6 +30,7 @@
     "identity:provision-role-permissions": "tsx scripts/provision-role-permissions.ts",
     "identity:bootstrap-administrator": "tsx scripts/bootstrap-administrator.ts",
     "staging:initialize-auth": "node dist/src/database/staging-auth-initializer.js",
+    "staging:initialize-fixtures": "node dist/src/database/staging-fixture-initializer.js",
     "staging:preflight": "node dist/src/database/staging-preflight.js",
     "worker": "node dist/src/worker.js",
     "worker:dev": "tsx src/worker.ts",

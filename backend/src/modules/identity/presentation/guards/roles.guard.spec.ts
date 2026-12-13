@@ -5,6 +5,7 @@ import { UserRoleAssignmentEntity } from '../../infrastructure/persistence/entit
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import { GLOBAL_ROLE_ASSIGNMENT_KEY } from '../decorators/global-role-assignment.decorator';
 import { RolePermissionEntity } from '../../infrastructure/persistence/entities/role-permission.entity';
 import { RolesGuard } from './roles.guard';
 
@@ -141,6 +142,61 @@ describe('RolesGuard', () => {
 
     await expect(
       guard.canActivate(createContext({ id: 'department-head-1' })),
+    ).resolves.toBe(true);
+  });
+
+  it('requires a global assignment when an endpoint declares global scope', async () => {
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY
+        ? ['system_admin']
+        : key === PERMISSIONS_KEY
+          ? ['academic.reports.read']
+          : key === GLOBAL_ROLE_ASSIGNMENT_KEY
+            ? true
+            : undefined,
+    );
+    roleAssignmentRepository.find.mockResolvedValue([
+      {
+        roleId: 'department-admin',
+        role: { code: 'system_admin' },
+        scopeType: 'department',
+        scopeId: 'department-1',
+      } as UserRoleAssignmentEntity,
+    ]);
+
+    await expect(
+      guard.canActivate(createContext({ id: 'admin-1' })),
+    ).rejects.toThrow('Insufficient role');
+    expect(rolePermissionRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('allows a global role only with an explicit persisted permission grant', async () => {
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY
+        ? ['system_admin']
+        : key === PERMISSIONS_KEY
+          ? ['academic.reports.read']
+          : key === GLOBAL_ROLE_ASSIGNMENT_KEY
+            ? true
+            : undefined,
+    );
+    roleAssignmentRepository.find.mockResolvedValue([
+      {
+        roleId: 'global-admin',
+        role: { code: 'system_admin' },
+        scopeType: 'global',
+        scopeId: null,
+      } as UserRoleAssignmentEntity,
+    ]);
+    rolePermissionRepository.find.mockResolvedValue([
+      {
+        roleId: 'global-admin',
+        permission: { code: 'academic.reports.read' },
+      } as RolePermissionEntity,
+    ]);
+
+    await expect(
+      guard.canActivate(createContext({ id: 'admin-1' })),
     ).resolves.toBe(true);
   });
 });

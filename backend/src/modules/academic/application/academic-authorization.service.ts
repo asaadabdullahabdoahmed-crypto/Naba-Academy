@@ -24,6 +24,11 @@ export interface ScopedAcademicPermission {
   scopeId: string;
 }
 
+export interface GlobalAcademicPermission {
+  permissionCode: string;
+  roleCodes: readonly CanonicalRoleCode[];
+}
+
 @Injectable()
 export class AcademicAuthorizationService {
   constructor(
@@ -58,6 +63,32 @@ export class AcademicAuthorizationService {
     if (!hasStudentRole) {
       throw new ForbiddenException('An active student role assignment is required');
     }
+  }
+
+  async assertGlobalPermission(
+    principal: AcademicPrincipal | null | undefined,
+    requirement: GlobalAcademicPermission,
+  ): Promise<void> {
+    this.assertActivePrincipal(principal);
+    if (!requirement.permissionCode || requirement.roleCodes.length === 0) {
+      throw new ForbiddenException('A concrete global permission is required');
+    }
+
+    const allowedRoles = new Set<string>(requirement.roleCodes);
+    const assignments = (await this.activeAssignments(principal.id)).filter(
+      (assignment) =>
+        assignment.role &&
+        allowedRoles.has(assignment.role.code) &&
+        assignment.scopeType === 'global' &&
+        assignment.scopeId === null,
+    );
+    if (assignments.length !== 1) {
+      throw new ForbiddenException('No unique active global role assignment exists');
+    }
+    await this.assertPermissionGranted(
+      assignments[0].roleId,
+      requirement.permissionCode,
+    );
   }
 
   async assertScopedPermission(

@@ -52,7 +52,7 @@ describe('AcademicAuthorizationService', () => {
   it('denies anonymous and inactive principals before checking assignments', async () => {
     await expect(
       authorization.assertScopedPermission(null, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['system_admin'],
         scopeType: 'department',
         scopeId: 'department-1',
@@ -138,7 +138,7 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['system_admin'],
         scopeType: 'department',
         scopeId: 'department-1',
@@ -155,7 +155,7 @@ describe('AcademicAuthorizationService', () => {
     ]);
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['system_admin'],
         scopeType: 'department',
         scopeId: 'department-1',
@@ -178,7 +178,7 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['system_admin', 'department_head'],
         scopeType: 'department',
         scopeId: 'department-1',
@@ -208,7 +208,7 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['department_head'],
         scopeType: 'department',
         scopeId: 'department-1',
@@ -229,7 +229,7 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.section.read',
+        permissionCode: 'academic.sections.read',
         roleCodes: ['instructor'],
         scopeType: 'course_offering',
         scopeId: 'offering-2',
@@ -250,7 +250,7 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.section.read',
+        permissionCode: 'academic.sections.read',
         roleCodes: ['instructor'],
         scopeType: 'course_offering',
         scopeId: 'offering-1',
@@ -280,12 +280,12 @@ describe('AcademicAuthorizationService', () => {
     } as DepartmentEntity);
     rolePermissions.find.mockResolvedValue([
       {
-        permission: { code: 'academic.department.read' },
+        permission: { code: 'academic.students.read' },
       } as RolePermissionEntity,
     ]);
 
     const requirement = {
-      permissionCode: 'academic.department.manage',
+      permissionCode: 'academic.structure.manage',
       roleCodes: ['department_head'] as const,
       scopeType: 'department' as const,
       scopeId: 'department-1',
@@ -296,7 +296,7 @@ describe('AcademicAuthorizationService', () => {
 
     rolePermissions.find.mockResolvedValue([
       {
-        permission: { code: 'academic.department.manage' } as PermissionEntity,
+        permission: { code: 'academic.structure.manage' } as PermissionEntity,
       } as RolePermissionEntity,
     ]);
     await expect(
@@ -324,13 +324,13 @@ describe('AcademicAuthorizationService', () => {
     } as DepartmentEntity);
     rolePermissions.find.mockResolvedValue([
       {
-        permission: { code: 'academic.department.manage' } as PermissionEntity,
+        permission: { code: 'academic.structure.manage' } as PermissionEntity,
       } as RolePermissionEntity,
     ]);
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['system_admin'],
         scopeType: 'department',
         scopeId: 'department-1',
@@ -341,6 +341,52 @@ describe('AcademicAuthorizationService', () => {
         where: expect.objectContaining({ userId: principal.id }),
       }),
     );
+  });
+
+  it('requires an active global assignment and explicit grant for global operations', async () => {
+    roleAssignments.find.mockResolvedValue([
+      {
+        roleId: 'scoped-admin-role',
+        role: { code: 'system_admin' },
+        scopeType: 'department',
+        scopeId: 'department-1',
+      } as UserRoleAssignmentEntity,
+    ]);
+    await expect(
+      authorization.assertGlobalPermission(principal, {
+        permissionCode: 'academic.reports.read',
+        roleCodes: ['system_admin'],
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(rolePermissions.find).not.toHaveBeenCalled();
+
+    roleAssignments.find.mockResolvedValue([
+      {
+        roleId: 'global-admin-role',
+        role: { code: 'system_admin' },
+        scopeType: 'global',
+        scopeId: null,
+      } as UserRoleAssignmentEntity,
+    ]);
+    rolePermissions.find.mockResolvedValue([]);
+    await expect(
+      authorization.assertGlobalPermission(principal, {
+        permissionCode: 'academic.reports.read',
+        roleCodes: ['system_admin'],
+      }),
+    ).rejects.toThrow(ForbiddenException);
+
+    rolePermissions.find.mockResolvedValue([
+      {
+        permission: { code: 'academic.reports.read' } as PermissionEntity,
+      } as RolePermissionEntity,
+    ]);
+    await expect(
+      authorization.assertGlobalPermission(principal, {
+        permissionCode: 'academic.reports.read',
+        roleCodes: ['system_admin'],
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it('denies ambiguous duplicate assignments for the same scope', async () => {
@@ -361,7 +407,7 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertScopedPermission(principal, {
-        permissionCode: 'academic.department.manage',
+        permissionCode: 'academic.structure.manage',
         roleCodes: ['system_admin', 'department_head'],
         scopeType: 'department',
         scopeId: 'department-1',

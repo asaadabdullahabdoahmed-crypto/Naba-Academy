@@ -47,7 +47,7 @@ export class AcademicOperationsService {
     await this.assertManager(
       principal,
       query.departmentId,
-      'academic.sections.manage',
+      'academic.sections.read',
     );
     const builder = this.sectionQuery()
       .where('department.id = :departmentId', { departmentId: query.departmentId });
@@ -169,7 +169,7 @@ export class AcademicOperationsService {
     this.assertEnabled();
     const section = await this.requireSection(sectionId);
     const departmentId = section.courseOffering.course.departmentId;
-    if (await this.hasManagerRole(principal, departmentId, 'academic.sections.manage')) {
+    if (await this.hasManagerRole(principal, departmentId, 'academic.sections.read')) {
       return this.sectionSummary(
         section,
         await this.countActiveEnrollments(section.id),
@@ -398,7 +398,7 @@ export class AcademicOperationsService {
     await this.assertManager(
       principal,
       section.courseOffering.course.departmentId,
-      'academic.teacher_assignments.manage',
+      'academic.sections.read',
     );
     const [assignments, totalItems] = await this.dataSource
       .getRepository(AcademicTeacherSectionAssignmentEntity)
@@ -525,7 +525,7 @@ export class AcademicOperationsService {
     this.assertEnabled();
     const section = await this.requireSection(sectionId);
     const departmentId = section.courseOffering.course.departmentId;
-    if (await this.hasManagerRole(principal, departmentId, 'academic.enrollments.manage')) {
+    if (await this.hasManagerRole(principal, departmentId, 'academic.sections.read')) {
       // Authorized administrator; scope was checked against the exact section department.
     } else {
       await this.assertInstructorSectionAccess(principal, section);
@@ -894,7 +894,8 @@ export class AcademicOperationsService {
       .leftJoinAndSelect('college.university', 'university')
       .innerJoin('program.credentialLevel', 'credentialLevel')
       .where('placement.userId = :userId', { userId })
-      .andWhere('placement.effectiveTo IS NULL')
+      .andWhere('placement.effectiveFrom <= CURRENT_DATE')
+      .andWhere('(placement.effectiveTo IS NULL OR placement.effectiveTo >= CURRENT_DATE)')
       .andWhere('program.status = :active', { active: 'active' })
       .andWhere('program.deletedAt IS NULL')
       .andWhere('department.status = :active', { active: 'active' })

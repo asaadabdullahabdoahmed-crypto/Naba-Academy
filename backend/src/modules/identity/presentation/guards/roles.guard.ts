@@ -15,6 +15,7 @@ import { UserEntity } from '../../infrastructure/persistence/entities/user.entit
 import { ROLES_KEY } from '../decorators/roles.decorator';
 import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
 import { RolePermissionEntity } from '../../infrastructure/persistence/entities/role-permission.entity';
+import { GLOBAL_ROLE_ASSIGNMENT_KEY } from '../decorators/global-role-assignment.decorator';
 
 type AuthenticatedRequest = Request & {
   user?: Pick<UserEntity, 'id'>;
@@ -49,6 +50,11 @@ export class RolesGuard implements CanActivate {
     const requiredPermissions = this.reflector.getAllAndOverride<
       readonly string[] | undefined
     >(PERMISSIONS_KEY, [context.getHandler(), context.getClass()]);
+    const requireGlobalAssignment =
+      this.reflector.getAllAndOverride<boolean>(
+        GLOBAL_ROLE_ASSIGNMENT_KEY,
+        [context.getHandler(), context.getClass()],
+      ) === true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const userId = request.user?.id;
@@ -66,8 +72,15 @@ export class RolesGuard implements CanActivate {
       relations: ['role'],
     });
     const allowedRoles = new Set<string>(requiredRoles);
+    const eligibleAssignments = assignments.filter(
+      (assignment) =>
+        assignment.role &&
+        allowedRoles.has(assignment.role.code) &&
+        (!requireGlobalAssignment ||
+          (assignment.scopeType === 'global' && assignment.scopeId === null)),
+    );
 
-    if (!assignments.some((assignment) => assignment.role && allowedRoles.has(assignment.role.code))) {
+    if (eligibleAssignments.length === 0) {
       throw new ForbiddenException('Insufficient role');
     }
 
@@ -75,9 +88,7 @@ export class RolesGuard implements CanActivate {
       if (!this.rolePermissionRepository) {
         throw new ForbiddenException('Permission policy is unavailable');
       }
-      const roleIds = assignments
-        .filter((assignment) => assignment.role && allowedRoles.has(assignment.role.code))
-        .map((assignment) => assignment.roleId);
+      const roleIds = eligibleAssignments.map((assignment) => assignment.roleId);
       if (roleIds.length === 0) {
         throw new ForbiddenException('Insufficient role');
       }

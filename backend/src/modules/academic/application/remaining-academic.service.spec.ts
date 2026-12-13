@@ -178,11 +178,33 @@ describe('RemainingAcademicService', () => {
   });
 
   it('lists instructor content only for an assigned section without exposing private keys', async () => {
-    const { service, repositories, teacherAssignments } = build(true);
+    const {
+      service,
+      repositories,
+      teacherAssignments,
+      roleAssignments,
+      dataSource,
+    } = build(true);
     const sectionId = '44444444-4444-4444-8444-444444444444';
+    const departmentId = '20000000-0000-4000-8000-000000000003';
     const moduleId = '22222222-2222-4222-8222-222222222222';
     const lessonId = '33333333-3333-4333-8333-333333333333';
     teacherAssignments.findOne.mockResolvedValue({ id: 'active-assignment' });
+    roleAssignments.find.mockResolvedValue([
+      {
+        roleId: 'instructor-role',
+        role: { code: 'instructor' },
+        scopeType: 'department',
+        scopeId: departmentId,
+        assignedAt: new Date(),
+        revokedAt: null,
+      } as UserRoleAssignmentEntity,
+    ]);
+    dataSource.query.mockImplementation(async (sql: string) =>
+      sql.includes('SELECT course.department_id')
+        ? [{ departmentId }]
+        : [{ granted: true }],
+    );
     repositories.modules.find.mockResolvedValue([
       {
         id: moduleId,
@@ -225,8 +247,25 @@ describe('RemainingAcademicService', () => {
   });
 
   it('denies instructor content listings without an active section assignment', async () => {
-    const { service, repositories, enrollments } = build(true);
-    enrollments.findOne.mockResolvedValue(null);
+    const { service, repositories, teacherAssignments, roleAssignments, dataSource } =
+      build(true);
+    const departmentId = '20000000-0000-4000-8000-000000000003';
+    roleAssignments.find.mockResolvedValue([
+      {
+        roleId: 'instructor-role',
+        role: { code: 'instructor' },
+        scopeType: 'department',
+        scopeId: departmentId,
+        assignedAt: new Date(),
+        revokedAt: null,
+      } as UserRoleAssignmentEntity,
+    ]);
+    dataSource.query.mockImplementation(async (sql: string) =>
+      sql.includes('SELECT course.department_id')
+        ? [{ departmentId }]
+        : [{ granted: true }],
+    );
+    teacherAssignments.findOne.mockResolvedValue(null);
 
     await expect(
       service.listInstructorModules('44444444-4444-4444-8444-444444444444', active),
