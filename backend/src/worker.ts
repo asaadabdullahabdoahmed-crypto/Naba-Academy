@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { WorkerModule } from './worker.module';
+import { formatSafeStartupError } from './database/safe-startup-error';
 
 /**
  * Dedicated entry point for Naba Academy Background Worker processes.
@@ -24,8 +25,9 @@ export async function bootstrapWorker() {
       logger.log('Worker process shut down successfully.');
       process.exit(0);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      logger.error(`Error during worker shutdown: ${msg}`);
+      logger.error(
+        `Error during worker shutdown: ${formatSafeStartupError(err)}`,
+      );
       process.exit(1);
     }
   };
@@ -40,8 +42,9 @@ export async function bootstrapWorker() {
 // Only auto-execute if running directly as process entrypoint
 if (require.main === module) {
   bootstrapWorker().catch((err: unknown) => {
-    const msg = err instanceof Error ? err.message : 'Unknown error';
-    console.error(`[WorkerBootstrapError] Fatal worker startup error: ${msg}`);
+    console.error(
+      `[WorkerBootstrapError] Fatal worker startup error: ${formatSafeStartupError(err)}`,
+    );
     process.exit(1);
   });
 }

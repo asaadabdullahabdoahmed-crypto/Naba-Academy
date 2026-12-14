@@ -6,7 +6,8 @@ import {
 } from './staging-database-target';
 import { normalizeEmail } from '../modules/identity/infrastructure/security/email-normalizer';
 import { assertStagingDatabaseIdentity } from './run-staging-migrations';
-import { QueryRunner } from 'typeorm';
+import { DataSource, QueryRunner } from 'typeorm';
+import { formatSafeStartupError } from './safe-startup-error';
 import { runStagingReadOnlyTransaction } from './staging-read-only-transaction';
 import {
   classifyStagingRoleAssignment,
@@ -82,7 +83,7 @@ export const TEST_ACCOUNTS = [
   {
     email: 'student-a-unenrolled@naba.test',
     roleCode: 'student',
-    nationalId: 'STG-TEST-STUDENT-A-UNENROLLED',
+    nationalId: 'STG-TEST-STU-A-UNR',
     nameAr: 'طالب غير مسجل اختبار أ',
     nameEn: 'Staging Test Unenrolled Student A',
     passwordVariable: 'STAGING_TEST_PASSWORD_STUDENT_A_UNENROLLED',
@@ -90,14 +91,171 @@ export const TEST_ACCOUNTS = [
   {
     email: 'student-b-unenrolled@naba.test',
     roleCode: 'student',
-    nationalId: 'STG-TEST-STUDENT-B-UNENROLLED',
+    nationalId: 'STG-TEST-STU-B-UNR',
     nameAr: 'طالب غير مسجل اختبار ب',
     nameEn: 'Staging Test Unenrolled Student B',
     passwordVariable: 'STAGING_TEST_PASSWORD_STUDENT_B_UNENROLLED',
   },
 ] as const;
 
+export interface StagingAccountDefinition {
+  email: string;
+  roleCode: string;
+  nationalId: string;
+  nameAr: string;
+  nameEn: string;
+  passwordVariable: string;
+}
+
 type TestAccount = (typeof TEST_ACCOUNTS)[number];
+
+export interface StagingAccountColumnConstraint {
+  table_name: string;
+  column_name: string;
+  data_type: string;
+  character_maximum_length: number | null;
+  is_nullable: 'YES' | 'NO';
+}
+
+const STAGING_ACCOUNT_COLUMN_KEYS = [
+  'users.national_id',
+  'users.name_ar',
+  'users.name_en',
+  'users.email',
+  'users.normalized_email',
+  'users.password_hash',
+  'users.account_status',
+  'roles.code',
+  'user_role_assignments.scope_type',
+  'user_role_assignments.scope_id',
+] as const;
+
+const STAGING_ACCOUNT_VARCHAR_COLUMNS = [
+  'users.national_id',
+  'users.name_ar',
+  'users.name_en',
+  'users.email',
+  'users.normalized_email',
+  'users.password_hash',
+  'users.account_status',
+  'roles.code',
+  'user_role_assignments.scope_type',
+] as const;
+
+function columnKey(tableName: string, columnName: string): string {
+  return `${tableName}.${columnName}`;
+}
+
+function databaseCharacterLength(value: string): number {
+  return Array.from(value).length;
+}
+
+function validateVarcharValue(
+  key: (typeof STAGING_ACCOUNT_VARCHAR_COLUMNS)[number],
+  value: string,
+  columns: ReadonlyMap<string, StagingAccountColumnConstraint>,
+  context: string,
+): void {
+  const column = columns.get(key);
+  if (
+    !column ||
+    column.data_type !== 'character varying' ||
+    column.character_maximum_length === null ||
+    column.is_nullable !== 'NO'
+  ) {
+    throw new Error(`Required varchar constraint for ${key} is missing.`);
+  }
+  if (
+    databaseCharacterLength(value) === 0 ||
+    databaseCharacterLength(value) > column.character_maximum_length
+  ) {
+    throw new Error(`${context} exceeds the ${key} database constraint.`);
+  }
+}
+
+export function validateSyntheticAccountDefinitions(
+  accounts: readonly StagingAccountDefinition[],
+  constraints: readonly StagingAccountColumnConstraint[],
+): void {
+  const columns = new Map(
+    constraints.map((constraint) => [
+      columnKey(constraint.table_name, constraint.column_name),
+      constraint,
+    ]),
+  );
+  if (accounts.length !== 9) {
+    throw new Error('Exactly nine staging test account definitions are required.');
+  }
+  for (const key of STAGING_ACCOUNT_COLUMN_KEYS) {
+    if (!columns.has(key)) {
+      throw new Error(`Required database column constraint for ${key} is missing.`);
+    }
+  }
+  for (const key of STAGING_ACCOUNT_VARCHAR_COLUMNS) {
+    const column = columns.get(key);
+    if (
+      !column ||
+      column.data_type !== 'character varying' ||
+      column.character_maximum_length === null ||
+      column.is_nullable !== 'NO'
+    ) {
+      throw new Error(`Required varchar constraint for ${key} is missing.`);
+    }
+  }
+  const scopeIdColumn = columns.get('user_role_assignments.scope_id');
+  if (scopeIdColumn?.data_type !== 'uuid' || scopeIdColumn.is_nullable !== 'YES') {
+    throw new Error('Required nullable UUID constraint for user_role_assignments.scope_id is missing.');
+  }
+
+  const normalizedEmails = new Set<string>();
+  const nationalIds = new Set<string>();
+  const passwordVariables = new Set<string>();
+  for (const account of accounts) {
+    const normalizedEmail = normalizeEmail(account.email).normalizedEmail;
+    const assignment = getStagingRoleAssignmentPlan(account.email);
+    if (!assignment || assignment.roleCode !== account.roleCode) {
+      throw new Error(`No approved role assignment plan exists for ${account.email}.`);
+    }
+    if (
+      normalizedEmails.has(normalizedEmail) ||
+      nationalIds.has(account.nationalId) ||
+      passwordVariables.has(account.passwordVariable)
+    ) {
+      throw new Error(`Staging account ${account.email} has a duplicate identity definition.`);
+    }
+    normalizedEmails.add(normalizedEmail);
+    nationalIds.add(account.nationalId);
+    passwordVariables.add(account.passwordVariable);
+
+    validateVarcharValue('users.national_id', account.nationalId, columns, account.email);
+    validateVarcharValue('users.name_ar', account.nameAr, columns, account.email);
+    validateVarcharValue('users.name_en', account.nameEn, columns, account.email);
+    validateVarcharValue('users.email', account.email, columns, account.email);
+    validateVarcharValue(
+      'users.normalized_email',
+      normalizedEmail,
+      columns,
+      account.email,
+    );
+    validateVarcharValue('users.account_status', 'active', columns, account.email);
+    validateVarcharValue('roles.code', account.roleCode, columns, account.email);
+    validateVarcharValue(
+      'user_role_assignments.scope_type',
+      assignment.scopeType,
+      columns,
+      account.email,
+    );
+    if (
+      assignment.scopeId !== null &&
+      (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        assignment.scopeId,
+      ) ||
+        scopeIdColumn.data_type !== 'uuid')
+    ) {
+      throw new Error(`Staging account ${account.email} has an invalid scoped assignment ID.`);
+    }
+  }
+}
 
 export const STAGING_AUTH_INITIALIZATION_REQUIREMENTS = {
   passwords: {
@@ -464,11 +622,27 @@ async function ensureIdentitySchema(query: QueryRunner): Promise<void> {
   }
 }
 
-async function provisionAccounts(
+async function validateAccountDefinitionsAgainstDatabase(
+  query: Pick<QueryRunner, 'query'>,
+): Promise<readonly StagingAccountColumnConstraint[]> {
+  const constraints: StagingAccountColumnConstraint[] = await query.query(
+    `SELECT table_name, column_name, data_type, character_maximum_length, is_nullable
+     FROM information_schema.columns
+     WHERE table_schema = 'public'
+       AND table_name || '.' || column_name = ANY($1::text[])`,
+    [STAGING_ACCOUNT_COLUMN_KEYS],
+  );
+  validateSyntheticAccountDefinitions(TEST_ACCOUNTS, constraints);
+  return constraints;
+}
+
+export async function provisionStagingAuthenticationAccounts(
+  dataSource: DataSource,
   options: StagingAuthApplyOptions,
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
-  await AppDataSource.transaction(async (manager) => {
+  await dataSource.transaction(async (manager) => {
+    const columnConstraints = await validateAccountDefinitionsAgainstDatabase(manager);
     const existingAccountRows: Array<{ normalized_email: string }> =
       await manager.query(
         `SELECT normalized_email FROM users
@@ -502,6 +676,20 @@ async function provisionAccounts(
         ] as const),
       ),
     );
+    const columnMap = new Map(
+      columnConstraints.map((constraint) => [
+        columnKey(constraint.table_name, constraint.column_name),
+        constraint,
+      ]),
+    );
+    for (const hash of passwordHashes.values()) {
+      validateVarcharValue(
+        'users.password_hash',
+        hash,
+        columnMap,
+        'Generated staging password hash',
+      );
+    }
 
     for (const account of TEST_ACCOUNTS) {
       const { normalizedEmail } = normalizeEmail(account.email);
@@ -671,7 +859,11 @@ export async function initializeStagingAuthentication(
       await schemaRunner.release();
     }
 
-    await provisionAccounts(options, process.env);
+    await provisionStagingAuthenticationAccounts(
+      AppDataSource,
+      options,
+      process.env,
+    );
     console.info('Staging authentication initialization completed.');
   } finally {
     await AppDataSource.destroy();
@@ -680,7 +872,10 @@ export async function initializeStagingAuthentication(
 
 if (require.main === module) {
   initializeStagingAuthentication().catch((error: unknown) => {
-    console.error('Staging authentication initialization failed:', error);
+    console.error(
+      'Staging authentication initialization failed:',
+      formatSafeStartupError(error),
+    );
     process.exitCode = 1;
   });
 }

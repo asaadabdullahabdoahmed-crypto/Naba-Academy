@@ -1,5 +1,6 @@
 import { DataSource } from 'typeorm';
 import { AppDataSource } from './data-source';
+import { formatSafeStartupError } from './safe-startup-error';
 import {
   inspectStagingDatabaseIdentity,
   inspectStagingTypeOrmUsernameConfiguration,
@@ -196,7 +197,10 @@ export async function runStagingMigrations(
 
 if (require.main === module) {
   runStagingMigrations().catch((error: unknown) => {
-    console.error('Staging migration failed; application startup is blocked:', error);
+    console.error(
+      'Staging migration failed; application startup is blocked:',
+      formatSafeStartupError(error),
+    );
     process.exitCode = 1;
   });
 }

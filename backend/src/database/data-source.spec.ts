@@ -32,6 +32,31 @@ describe('migration discovery', () => {
     expect(extra).not.toHaveProperty('user');
   });
 
+  it.each([
+    ['staging', ['warn', 'migration']],
+    ['production', ['warn']],
+  ])('does not log query errors for %s CLI operations', (nodeEnv, expectedLogging) => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    const previousDatabaseUrl = process.env.DATABASE_URL;
+    process.env.NODE_ENV = nodeEnv;
+    process.env.DATABASE_URL = migrationTestDatabaseUrl;
+
+    try {
+      let logging: unknown;
+      jest.isolateModules(() => {
+        const { AppDataSource } = require('./data-source') as typeof import('./data-source');
+        logging = AppDataSource.options.logging;
+      });
+      expect(logging).toEqual(expectedLogging);
+      expect(logging).not.toContain('error');
+    } finally {
+      if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousNodeEnv;
+      if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+      else process.env.DATABASE_URL = previousDatabaseUrl;
+    }
+  });
+
   it('loads the existing development TypeScript migrations from the configured glob', async () => {
     const migrations = dataSource.options.migrations;
     if (!Array.isArray(migrations)) throw new Error('Migration discovery is not configured');

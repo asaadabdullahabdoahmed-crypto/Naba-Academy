@@ -6,6 +6,7 @@ import { AppModule } from './app.module';
 import { createCorsOriginValidator } from './config/cors.config';
 import { formatValidationErrors, ValidationException } from './common/pipes/validation-formatter';
 import { WsAdapter } from '@nestjs/platform-ws';
+import { formatSafeStartupError } from './database/safe-startup-error';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
@@ -68,4 +69,10 @@ async function bootstrap(): Promise<void> {
   logger.log(`Naba Academy Backend API initialized on port ${port} (host: 0.0.0.0, base prefix: /${apiPrefix})`);
 }
 
-void bootstrap();
+void bootstrap().catch((error: unknown) => {
+  console.error(
+    'Naba Academy application startup failed:',
+    formatSafeStartupError(error),
+  );
+  process.exitCode = 1;
+});

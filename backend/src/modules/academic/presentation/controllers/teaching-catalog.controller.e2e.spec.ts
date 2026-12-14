@@ -44,7 +44,12 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
     jest.resetAllMocks();
     for (const method of Object.values(catalog)) method.mockResolvedValue({ data: [], meta });
     sessions.validateSession.mockResolvedValue({ session: { id: 'session-id' }, user: { id: 'server-user' } });
-    assignments.find.mockResolvedValue([{ roleId: 'role-instructor', role: { code: 'instructor' } }]);
+    assignments.find.mockResolvedValue([{
+      roleId: 'role-instructor',
+      role: { code: 'instructor' },
+      scopeType: 'department',
+      scopeId: id,
+    }]);
     rolePermissions.find.mockResolvedValue([
       { permission: { code: 'academic.catalog.read' } },
     ]);
@@ -58,7 +63,12 @@ describe('Teaching catalog HTTP authorization (real session and role guards)', (
   });
 
   it.each(['system_admin', 'department_head', 'instructor'])('permits %s reference reads with no-store envelopes', async (role) => {
-    assignments.find.mockResolvedValue([{ roleId: `role-${role}`, role: { code: role } }]);
+    assignments.find.mockResolvedValue([{
+      roleId: `role-${role}`,
+      role: { code: role },
+      scopeType: role === 'system_admin' ? 'global' : 'department',
+      scopeId: role === 'system_admin' ? null : id,
+    }]);
     for (const path of paths) {
       const response = await request(app.getHttpServer()).get(`/api/v1${path}`).set('Cookie', 'naba_session=opaque').expect(200);
       expect(response.headers['cache-control']).toBe('no-store');

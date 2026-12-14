@@ -6,6 +6,7 @@ import {
 import { assertStagingDatabaseIdentity } from './run-staging-migrations';
 import { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { runStagingReadOnlyTransaction } from './staging-read-only-transaction';
+import { formatSafeStartupError } from './safe-startup-error';
 import {
   classifyStagingRoleAssignment,
   STAGING_DEPARTMENT_IDS,
@@ -421,7 +422,10 @@ export async function initializeStagingFixtures(
 
 if (require.main === module) {
   initializeStagingFixtures().catch((error: unknown) => {
-    console.error('Staging fixture initialization failed:', error);
+    console.error(
+      'Staging fixture initialization failed:',
+      formatSafeStartupError(error),
+    );
     process.exitCode = 1;
   });
 }

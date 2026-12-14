@@ -172,13 +172,13 @@ describe('StudentAcademicProfileController (HTTP authorization)', () => {
     });
   });
 
-  it('preserves profile access for an active student with a scoped assignment', async () => {
+  it('preserves profile access for an active student with a global assignment', async () => {
     roleAssignments.find.mockResolvedValue([
       {
         roleId: 'student-role',
         role: { code: 'student' },
-        scopeType: 'department',
-        scopeId: 'department-1',
+        scopeType: 'global',
+        scopeId: null,
       } as UserRoleAssignmentEntity,
     ]);
 

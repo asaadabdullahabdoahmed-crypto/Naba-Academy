@@ -7,6 +7,7 @@ import { runStagingMigrations } from './run-staging-migrations';
 import { runStagingPreflight } from './staging-preflight';
 import { initializeStagingAuthentication } from './staging-auth-initializer';
 import { initializeStagingFixtures } from './staging-fixture-initializer';
+import { formatSafeStartupError } from './safe-startup-error';
 
 export type StagingStartupMode =
   | 'application'
@@ -113,11 +114,17 @@ if (require.main === module) {
   try {
     const mode = resolveStagingStartupMode(process.env.STAGING_STARTUP_MODE);
     void runStagingStartup(mode).catch((error: unknown) => {
-      console.error('Staging startup operation failed; API startup is blocked:', error);
+      console.error(
+        'Staging startup operation failed; API startup is blocked:',
+        formatSafeStartupError(error),
+      );
       process.exitCode = 1;
     });
   } catch (error) {
-    console.error('Staging startup configuration is invalid; API startup is blocked:', error);
+    console.error(
+      'Staging startup configuration is invalid; API startup is blocked:',
+      formatSafeStartupError(error),
+    );
     process.exitCode = 1;
   }
 }

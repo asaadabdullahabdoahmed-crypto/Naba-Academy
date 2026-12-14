@@ -45,11 +45,11 @@ export function getTypeOrmOptions(configService: ConfigService): TypeOrmModuleOp
     synchronize: false,
     dropSchema: false,
     autoLoadEntities: true,
-    // Safe logging policy: errors and warnings only in production; no sensitive parameters logged
+    // Query logs can contain bound secrets, so staging and production omit query/error levels.
     logging: isProduction
-      ? ['error', 'warn']
+      ? ['warn']
       : isStaging
-        ? ['error', 'warn', 'migration']
+        ? ['warn', 'migration']
         : ['error', 'warn', 'schema', 'migration'],
     retryAttempts: isProduction ? 5 : 2,
     retryDelay: 3000,

@@ -66,4 +66,19 @@ describe('DatabaseConfig (getTypeOrmOptions)', () => {
     expect(options.synchronize).toBe(false);
     expect(options.dropSchema).toBe(false);
   });
+
+  it.each([
+    [Environment.Staging, ['warn', 'migration']],
+    [Environment.Production, ['warn']],
+  ])('does not log query errors in %s', (nodeEnv, expectedLogging) => {
+    const configService = createMockConfigService({
+      'app.nodeEnv': nodeEnv,
+      'database.url': 'postgresql://test@127.0.0.1:1/naba_auth_test',
+    });
+
+    const options = getTypeOrmOptions(configService);
+
+    expect(options.logging).toEqual(expectedLogging);
+    expect(options.logging).not.toContain('error');
+  });
 });

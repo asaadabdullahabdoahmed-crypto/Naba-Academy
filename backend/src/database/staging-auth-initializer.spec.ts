@@ -6,8 +6,10 @@ import {
   getStagingAuthApplyOptions,
   hasCurrentRoleAssignment,
   initializeStagingAuthentication,
+  StagingAccountColumnConstraint,
   TEST_ACCOUNTS,
   validateStagingAuthConfirmations,
+  validateSyntheticAccountDefinitions,
   validateStagingTarget,
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
@@ -33,6 +35,79 @@ const validTarget = {
     'postgresql://naba_staging_v2:secret@dpg-dcbslfkipgvc7385qqr0-a:5432/naba_academy_staging',
   STAGING_DATABASE_CONFIRMATION: 'naba_academy_staging',
 };
+
+const stagingAccountColumnConstraints = [
+  {
+    table_name: 'users',
+    column_name: 'national_id',
+    data_type: 'character varying',
+    character_maximum_length: 20,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'users',
+    column_name: 'name_ar',
+    data_type: 'character varying',
+    character_maximum_length: 255,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'users',
+    column_name: 'name_en',
+    data_type: 'character varying',
+    character_maximum_length: 255,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'users',
+    column_name: 'email',
+    data_type: 'character varying',
+    character_maximum_length: 320,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'users',
+    column_name: 'normalized_email',
+    data_type: 'character varying',
+    character_maximum_length: 320,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'users',
+    column_name: 'password_hash',
+    data_type: 'character varying',
+    character_maximum_length: 255,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'users',
+    column_name: 'account_status',
+    data_type: 'character varying',
+    character_maximum_length: 32,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'roles',
+    column_name: 'code',
+    data_type: 'character varying',
+    character_maximum_length: 64,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'user_role_assignments',
+    column_name: 'scope_type',
+    data_type: 'character varying',
+    character_maximum_length: 32,
+    is_nullable: 'NO',
+  },
+  {
+    table_name: 'user_role_assignments',
+    column_name: 'scope_id',
+    data_type: 'uuid',
+    character_maximum_length: null,
+    is_nullable: 'YES',
+  },
+] satisfies StagingAccountColumnConstraint[];
 
 describe('staging authentication initializer target guard', () => {
   it('defines the approved nine-account synthetic identity plan without replacing existing identities', () => {
@@ -67,6 +142,48 @@ describe('staging authentication initializer target guard', () => {
       ['student-b-unenrolled@naba.test', 'student', 'global', null],
     ]);
     expect(STAGING_ROLE_ASSIGNMENT_PLAN).toHaveLength(9);
+    const nationalIds = TEST_ACCOUNTS.map(({ nationalId }) => nationalId);
+    expect(new Set(nationalIds).size).toBe(9);
+    expect(
+      Math.max(...nationalIds.map((nationalId) => Array.from(nationalId).length)),
+    ).toBeLessThanOrEqual(20);
+    expect(nationalIds.slice(-2)).toEqual([
+      'STG-TEST-STU-A-UNR',
+      'STG-TEST-STU-B-UNR',
+    ]);
+  });
+
+  it('validates every synthetic account field against database column constraints', () => {
+    expect(() =>
+      validateSyntheticAccountDefinitions(
+        TEST_ACCOUNTS,
+        stagingAccountColumnConstraints,
+      ),
+    ).not.toThrow();
+
+    const oversizedAccountDefinitions = TEST_ACCOUNTS.map((account, index) =>
+      index === 7
+        ? { ...account, nationalId: 'STG-TEST-STUDENT-A-UNENROLLED' }
+        : account,
+    );
+    expect(() =>
+      validateSyntheticAccountDefinitions(
+        oversizedAccountDefinitions,
+        stagingAccountColumnConstraints,
+      ),
+    ).toThrow('users.national_id database constraint');
+
+    const duplicateNationalIds = TEST_ACCOUNTS.map((account, index) =>
+      index === 8
+        ? { ...account, nationalId: TEST_ACCOUNTS[0].nationalId }
+        : account,
+    );
+    expect(() =>
+      validateSyntheticAccountDefinitions(
+        duplicateNationalIds,
+        stagingAccountColumnConstraints,
+      ),
+    ).toThrow('duplicate identity definition');
   });
 
   it('runs the default account initializer path as read-only and rolls it back', async () => {
