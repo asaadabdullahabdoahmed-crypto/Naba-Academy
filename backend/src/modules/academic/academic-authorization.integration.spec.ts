@@ -243,6 +243,67 @@ describeIfLocalDatabase('Authorization over local PostgreSQL and HTTP', () => {
     expect(rollback).toEqual({ colleges: 0, departments: 0, courses: 0, audit_events: 0 });
   });
 
+  it('rejects and preserves pre-existing global or conflicting academic assignments', async () => {
+    const { applyStagingFixtures } = await import('../../database/staging-fixture-initializer');
+    const conflicts = [
+      {
+        email: 'instructor@naba.test',
+        userId: ids.instructorA,
+        roleCode: 'instructor',
+        scopeType: 'global',
+        scopeId: null,
+      },
+      {
+        email: 'proctor@naba.test',
+        userId: ids.departmentHeadA,
+        roleCode: 'department_head',
+        scopeType: 'global',
+        scopeId: null,
+      },
+      {
+        email: 'instructor-b@naba.test',
+        userId: ids.instructorB,
+        roleCode: 'instructor',
+        scopeType: 'department',
+        scopeId: fixture.departmentA,
+      },
+    ] as const;
+
+    for (const conflict of conflicts) {
+      await dataSource.query(
+        `INSERT INTO user_role_assignments (user_id, role_id, scope_type, scope_id)
+         SELECT $1, id, $3, $4 FROM roles WHERE code=$2`,
+        [conflict.userId, conflict.roleCode, conflict.scopeType, conflict.scopeId],
+      );
+      await expect(applyStagingFixtures(dataSource)).rejects.toThrow(
+        `Conflicting role assignment state for ${conflict.email}`,
+      );
+      const retained = (await dataSource.query(
+        `SELECT r.code, ura.scope_type, ura.scope_id
+         FROM user_role_assignments ura
+         JOIN roles r ON r.id=ura.role_id
+         WHERE ura.user_id=$1 AND ura.revoked_at IS NULL`,
+        [conflict.userId],
+      )) as Array<{ code: string; scope_type: string; scope_id: string | null }>;
+      expect(retained).toEqual([
+        {
+          code: conflict.roleCode,
+          scope_type: conflict.scopeType,
+          scope_id: conflict.scopeId,
+        },
+      ]);
+      const [untouched] = (await dataSource.query(
+        `SELECT count(*)::int AS departments
+         FROM departments WHERE code IN ('STG-A','STG-B')`,
+      )) as Array<{ departments: number }>;
+      expect(untouched.departments).toBe(0);
+      await dataSource.query(
+        'DELETE FROM user_role_assignments WHERE user_id=$1 AND role_id=(SELECT id FROM roles WHERE code=$2)',
+        [conflict.userId, conflict.roleCode],
+      );
+    }
+  });
+
   it('provisions deterministic fixtures idempotently without automatic grants', async () => {
     const { applyStagingFixtures } = await import('../../database/staging-fixture-initializer');
     await applyStagingFixtures(dataSource);
@@ -267,6 +328,53 @@ describeIfLocalDatabase('Authorization over local PostgreSQL and HTTP', () => {
       enrollments: 2,
       grants: 0,
     });
+    const [roleScopes] = (await dataSource.query(`
+      SELECT
+        count(*)::int AS assignments,
+        count(*) FILTER (WHERE r.code='system_admin' AND ura.scope_type='global' AND ura.scope_id IS NULL)::int AS global_admin,
+        count(*) FILTER (WHERE r.code='student' AND ura.scope_type='global' AND ura.scope_id IS NULL)::int AS global_students,
+        count(*) FILTER (WHERE r.code='department_head' AND ura.scope_type='global')::int AS global_department_heads,
+        count(*) FILTER (WHERE r.code='instructor' AND ura.scope_type='global')::int AS global_instructors,
+        count(*) FILTER (WHERE u.normalized_email='proctor@naba.test' AND r.code='department_head' AND ura.scope_type='department' AND ura.scope_id='17938000-0000-4000-8000-000000000003')::int AS department_head_a,
+        count(*) FILTER (WHERE u.normalized_email='department-head-b@naba.test' AND r.code='department_head' AND ura.scope_type='department' AND ura.scope_id='17938000-0000-4000-8000-000000000004')::int AS department_head_b,
+        count(*) FILTER (WHERE u.normalized_email='instructor@naba.test' AND r.code='instructor' AND ura.scope_type='department' AND ura.scope_id='17938000-0000-4000-8000-000000000003')::int AS instructor_a,
+        count(*) FILTER (WHERE u.normalized_email='instructor-b@naba.test' AND r.code='instructor' AND ura.scope_type='department' AND ura.scope_id='17938000-0000-4000-8000-000000000004')::int AS instructor_b
+      FROM users u
+      JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
+      JOIN roles r ON r.id=ura.role_id
+      WHERE u.normalized_email = ANY($1::varchar[])
+    `, [[
+      'admin@naba.test',
+      'student@naba.test',
+      'instructor@naba.test',
+      'proctor@naba.test',
+      'department-head-b@naba.test',
+      'instructor-b@naba.test',
+      'student-b@naba.test',
+      'student-a-unenrolled@naba.test',
+      'student-b-unenrolled@naba.test',
+    ]])) as Array<Record<string, number>>;
+    expect(roleScopes).toEqual({
+      assignments: 9,
+      global_admin: 1,
+      global_students: 4,
+      global_department_heads: 0,
+      global_instructors: 0,
+      department_head_a: 1,
+      department_head_b: 1,
+      instructor_a: 1,
+      instructor_b: 1,
+    });
+    const sectionScopes = (await dataSource.query(`
+      SELECT section_id, teacher_user_id
+      FROM academic_teacher_section_assignments
+      WHERE teacher_user_id = ANY($1::uuid[])
+      ORDER BY section_id
+    `, [[ids.instructorA, ids.instructorB]])) as Array<{ section_id: string; teacher_user_id: string }>;
+    expect(sectionScopes).toEqual([
+      { section_id: fixture.sectionA1, teacher_user_id: ids.instructorA },
+      { section_id: fixture.sectionB1, teacher_user_id: ids.instructorB },
+    ]);
 
     await applyStagingFixtures(dataSource);
     const [second] = (await dataSource.query(`

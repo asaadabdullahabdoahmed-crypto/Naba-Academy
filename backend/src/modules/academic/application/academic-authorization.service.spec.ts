@@ -114,7 +114,7 @@ describe('AcademicAuthorizationService', () => {
     );
   });
 
-  it('allows a legitimately scoped student assignment to read only its owner record', async () => {
+  it('rejects department-scoped student role assignments', async () => {
     roleAssignments.find.mockResolvedValue([
       {
         role: { code: 'student' },
@@ -125,9 +125,6 @@ describe('AcademicAuthorizationService', () => {
 
     await expect(
       authorization.assertStudentOwns(principal, principal.id),
-    ).resolves.toBeUndefined();
-    await expect(
-      authorization.assertStudentOwns(principal, 'another-student'),
     ).rejects.toThrow(ForbiddenException);
     expect(roleAssignments.find).toHaveBeenCalledTimes(1);
     expect(departments.findOne).not.toHaveBeenCalled();
@@ -238,7 +235,7 @@ describe('AcademicAuthorizationService', () => {
     expect(rolePermissions.find).not.toHaveBeenCalled();
   });
 
-  it('denies teachers even with a course-offering assignment until section assignments exist', async () => {
+  it('rejects unsupported instructor course-offering role scopes', async () => {
     roleAssignments.find.mockResolvedValue([
       {
         roleId: 'teacher-role',
@@ -255,7 +252,7 @@ describe('AcademicAuthorizationService', () => {
         scopeType: 'course_offering',
         scopeId: 'offering-1',
       }),
-    ).rejects.toThrow(/verified section assignment/);
+    ).rejects.toThrow(ForbiddenException);
     expect(roleAssignments.find).toHaveBeenCalledTimes(1);
     expect(rolePermissions.find).not.toHaveBeenCalled();
   });

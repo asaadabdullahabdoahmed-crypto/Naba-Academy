@@ -52,7 +52,11 @@ describe('RolesGuard', () => {
       key === ROLES_KEY ? ['student'] : undefined,
     );
     roleAssignmentRepository.find.mockResolvedValue([
-      { role: { code: 'student' } } as UserRoleAssignmentEntity,
+      {
+        role: { code: 'student' },
+        scopeType: 'global',
+        scopeId: null,
+      } as UserRoleAssignmentEntity,
     ]);
 
     await expect(
@@ -113,7 +117,12 @@ describe('RolesGuard', () => {
           : undefined,
     );
     roleAssignmentRepository.find.mockResolvedValue([
-      { roleId: 'role-1', role: { code: 'department_head' } } as UserRoleAssignmentEntity,
+      {
+        roleId: 'role-1',
+        role: { code: 'department_head' },
+        scopeType: 'department',
+        scopeId: 'department-1',
+      } as UserRoleAssignmentEntity,
     ]);
     rolePermissionRepository.find.mockResolvedValue([]);
 
@@ -131,7 +140,12 @@ describe('RolesGuard', () => {
           : undefined,
     );
     roleAssignmentRepository.find.mockResolvedValue([
-      { roleId: 'role-1', role: { code: 'department_head' } } as UserRoleAssignmentEntity,
+      {
+        roleId: 'role-1',
+        role: { code: 'department_head' },
+        scopeType: 'department',
+        scopeId: 'department-1',
+      } as UserRoleAssignmentEntity,
     ]);
     rolePermissionRepository.find.mockResolvedValue([
       {
@@ -143,6 +157,28 @@ describe('RolesGuard', () => {
     await expect(
       guard.canActivate(createContext({ id: 'department-head-1' })),
     ).resolves.toBe(true);
+  });
+
+  it.each([
+    ['system_admin', 'program', 'program-1'],
+    ['department_head', 'global', null],
+    ['instructor', 'program', 'program-1'],
+    ['student', 'department', 'department-1'],
+  ])('rejects invalid %s assignment scope %s/%s', async (roleCode, scopeType, scopeId) => {
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY ? [roleCode] : undefined,
+    );
+    roleAssignmentRepository.find.mockResolvedValue([
+      {
+        role: { code: roleCode },
+        scopeType,
+        scopeId,
+      } as UserRoleAssignmentEntity,
+    ]);
+
+    await expect(
+      guard.canActivate(createContext({ id: 'user-1' })),
+    ).rejects.toThrow('Insufficient role');
   });
 
   it('requires a global assignment when an endpoint declares global scope', async () => {

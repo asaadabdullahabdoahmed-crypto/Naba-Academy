@@ -67,3 +67,23 @@ export const CANONICAL_ROLES: readonly CanonicalRoleDefinition[] = [
     nameEn: 'Student',
   },
 ] as const;
+
+export function isValidCanonicalRoleAssignmentScope(
+  roleCode: string,
+  scopeType: string,
+  scopeId: string | null,
+): boolean {
+  if (roleCode === 'system_admin') {
+    return (
+      (scopeType === 'global' && scopeId === null) ||
+      (scopeType === 'department' && scopeId !== null)
+    );
+  }
+  if (roleCode === 'student') {
+    return scopeType === 'global' && scopeId === null;
+  }
+  if (roleCode === 'department_head' || roleCode === 'instructor') {
+    return scopeType === 'department' && scopeId !== null;
+  }
+  return false;
+}

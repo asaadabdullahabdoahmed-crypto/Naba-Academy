@@ -8,6 +8,14 @@ import { normalizeEmail } from '../modules/identity/infrastructure/security/emai
 import { assertStagingDatabaseIdentity } from './run-staging-migrations';
 import { QueryRunner } from 'typeorm';
 import { runStagingReadOnlyTransaction } from './staging-read-only-transaction';
+import {
+  classifyStagingRoleAssignment,
+  getStagingRoleAssignmentAction,
+  getStagingRoleAssignmentPlan,
+  StagingRoleAssignmentState,
+} from './staging-role-assignment-policy';
+
+export type { StagingRoleAssignmentState } from './staging-role-assignment-policy';
 
 const STAGING_DATABASE_CONFIRMATION = STAGING_DATABASE_NAME;
 const APPLY_CONFIRMATION = `${STAGING_DATABASE_NAME}:apply`;
@@ -173,24 +181,19 @@ export interface StagingAuthApplyOptions {
   unlockAccounts: boolean;
 }
 
-export interface StagingRoleAssignmentState {
-  code: string;
-  scope_type: string;
-  scope_id: string | null;
-  assigned_at: Date | string;
-  revoked_at: Date | string | null;
-}
-
 export function hasCurrentRoleAssignment(
   assignments: readonly StagingRoleAssignmentState[],
   roleCode: string,
+  scopeType: string,
+  scopeId: string | null,
   now = Date.now(),
 ): boolean {
-  return assignments.some(
-    (assignment) =>
-      assignment.code === roleCode &&
-      assignment.revoked_at === null &&
-      new Date(assignment.assigned_at).getTime() <= now,
+  return (
+    classifyStagingRoleAssignment(
+      assignments,
+      { roleCode, scopeType, scopeId },
+      now,
+    ) === 'present'
   );
 }
 
@@ -541,24 +544,37 @@ async function provisionAccounts(
          WHERE ura.user_id = $1`,
         [userId],
       );
-      const hasExpectedCurrentRole = hasCurrentRoleAssignment(
+      const expectedAssignment = getStagingRoleAssignmentPlan(account.email);
+      if (!expectedAssignment || expectedAssignment.roleCode !== account.roleCode) {
+        throw new Error(`No approved role assignment plan exists for ${account.email}.`);
+      }
+      const assignmentAction = getStagingRoleAssignmentAction(
         assignmentRows,
-        account.roleCode,
+        expectedAssignment,
       );
-      if (!hasExpectedCurrentRole && assignmentRows.length > 0) {
+      if (assignmentAction === 'conflict') {
         throw new Error(
-          `No current ${account.roleCode} assignment exists for ${account.email}; existing assignment history was preserved for review.`,
+          `Conflicting role assignment state for ${account.email}; existing assignments were preserved for review.`,
         );
       }
-      if (!hasExpectedCurrentRole && assignmentRows.length === 0) {
+      if (assignmentAction === 'create') {
         await manager.query(
           `INSERT INTO user_role_assignments (user_id, role_id, scope_type, scope_id)
-           VALUES ($1, $2, 'global', NULL)`,
-          [userId, roleRows[0].id],
+           VALUES ($1, $2, $3, $4)`,
+          [
+            userId,
+            roleRows[0].id,
+            expectedAssignment.scopeType,
+            expectedAssignment.scopeId,
+          ],
         );
       }
 
-      console.info(`Verified staging test account ${account.email} with canonical role ${account.roleCode}.`);
+      console.info(
+        assignmentAction === 'defer'
+          ? `Verified staging test account ${account.email}; scoped role assignment is deferred until fixture provisioning.`
+          : `Verified staging test account ${account.email} with canonical role ${account.roleCode}.`,
+      );
     }
   });
 }

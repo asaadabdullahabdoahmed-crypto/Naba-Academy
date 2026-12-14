@@ -12,6 +12,11 @@ import {
   validateUniqueTestPasswords,
 } from './staging-auth-initializer';
 import {
+  getStagingRoleAssignmentAction,
+  getStagingRoleAssignmentPlan,
+  STAGING_ROLE_ASSIGNMENT_PLAN,
+} from './staging-role-assignment-policy';
+import {
   createStagingDatabaseIdentityDiagnostic,
   runStagingMigrations,
   STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY,
@@ -43,6 +48,25 @@ describe('staging authentication initializer target guard', () => {
       'student-a-unenrolled@naba.test',
       'student-b-unenrolled@naba.test',
     ]);
+    expect(
+      TEST_ACCOUNTS.map(({ email, roleCode }) => [
+        email,
+        roleCode,
+        getStagingRoleAssignmentPlan(email)?.scopeType,
+        getStagingRoleAssignmentPlan(email)?.scopeId,
+      ]),
+    ).toEqual([
+      ['admin@naba.test', 'system_admin', 'global', null],
+      ['student@naba.test', 'student', 'global', null],
+      ['instructor@naba.test', 'instructor', 'department', '17938000-0000-4000-8000-000000000003'],
+      ['proctor@naba.test', 'department_head', 'department', '17938000-0000-4000-8000-000000000003'],
+      ['department-head-b@naba.test', 'department_head', 'department', '17938000-0000-4000-8000-000000000004'],
+      ['instructor-b@naba.test', 'instructor', 'department', '17938000-0000-4000-8000-000000000004'],
+      ['student-b@naba.test', 'student', 'global', null],
+      ['student-a-unenrolled@naba.test', 'student', 'global', null],
+      ['student-b-unenrolled@naba.test', 'student', 'global', null],
+    ]);
+    expect(STAGING_ROLE_ASSIGNMENT_PLAN).toHaveLength(9);
   });
 
   it('runs the default account initializer path as read-only and rolls it back', async () => {
@@ -527,7 +551,7 @@ describe('staging authentication initializer target guard', () => {
     ).toThrow('Each staging test account must have a unique password.');
   });
 
-  it('accepts a current scoped assignment but not revoked or future assignments', () => {
+  it('accepts only the exact current role and scope, and rejects conflicting or future assignments', () => {
     expect(
       hasCurrentRoleAssignment(
         [{
@@ -538,6 +562,8 @@ describe('staging authentication initializer target guard', () => {
           revoked_at: null,
         }],
         'department_head',
+        'department',
+        'department-a',
         Date.parse('2026-01-02T00:00:00Z'),
       ),
     ).toBe(true);
@@ -551,7 +577,24 @@ describe('staging authentication initializer target guard', () => {
           revoked_at: '2026-01-02T00:00:00Z',
         }],
         'department_head',
+        'department',
+        'department-a',
         Date.parse('2026-01-03T00:00:00Z'),
+      ),
+    ).toBe(false);
+    expect(
+      hasCurrentRoleAssignment(
+        [{
+          code: 'department_head',
+          scope_type: 'department',
+          scope_id: 'department-b',
+          assigned_at: '2026-01-01T00:00:00Z',
+          revoked_at: null,
+        }],
+        'department_head',
+        'department',
+        'department-a',
+        Date.parse('2026-01-02T00:00:00Z'),
       ),
     ).toBe(false);
     expect(
@@ -564,9 +607,59 @@ describe('staging authentication initializer target guard', () => {
           revoked_at: null,
         }],
         'department_head',
+        'department',
+        'department-a',
         Date.parse('2026-01-02T00:00:00Z'),
       ),
     ).toBe(false);
+    expect(
+      hasCurrentRoleAssignment(
+        [
+          {
+            code: 'department_head',
+            scope_type: 'department',
+            scope_id: 'department-a',
+            assigned_at: '2026-01-01T00:00:00Z',
+            revoked_at: null,
+          },
+          {
+            code: 'department_head',
+            scope_type: 'global',
+            scope_id: null,
+            assigned_at: '2026-01-01T00:00:00Z',
+            revoked_at: null,
+          },
+        ],
+        'department_head',
+        'department',
+        'department-a',
+        Date.parse('2026-01-02T00:00:00Z'),
+      ),
+    ).toBe(false);
+  });
+
+  it('creates only global identity roles and defers academic roles to scoped fixtures', () => {
+    const administrator = getStagingRoleAssignmentPlan('admin@naba.test')!;
+    const instructor = getStagingRoleAssignmentPlan('instructor@naba.test')!;
+    const instructorAssignment = {
+      code: 'instructor',
+      scope_type: 'department',
+      scope_id: instructor.scopeId,
+      assigned_at: '2026-01-01T00:00:00Z',
+      revoked_at: null,
+    };
+
+    expect(getStagingRoleAssignmentAction([], administrator)).toBe('create');
+    expect(getStagingRoleAssignmentAction([], instructor)).toBe('defer');
+    expect(
+      getStagingRoleAssignmentAction([instructorAssignment], instructor),
+    ).toBe('retain');
+    expect(
+      getStagingRoleAssignmentAction(
+        [{ ...instructorAssignment, scope_type: 'global', scope_id: null }],
+        instructor,
+      ),
+    ).toBe('conflict');
   });
 
   it('allows automatic migrations only for the exact staging database target', () => {

@@ -9,7 +9,10 @@ import { Reflector } from '@nestjs/core';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { Request } from 'express';
-import { CanonicalRoleCode } from '../../domain/identity.types';
+import {
+  CanonicalRoleCode,
+  isValidCanonicalRoleAssignmentScope,
+} from '../../domain/identity.types';
 import { UserRoleAssignmentEntity } from '../../infrastructure/persistence/entities/user-role-assignment.entity';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
 import { ROLES_KEY } from '../decorators/roles.decorator';
@@ -76,6 +79,11 @@ export class RolesGuard implements CanActivate {
       (assignment) =>
         assignment.role &&
         allowedRoles.has(assignment.role.code) &&
+        isValidCanonicalRoleAssignmentScope(
+          assignment.role.code,
+          assignment.scopeType,
+          assignment.scopeId,
+        ) &&
         (!requireGlobalAssignment ||
           (assignment.scopeType === 'global' && assignment.scopeId === null)),
     );

@@ -6,14 +6,20 @@ import {
 import { assertStagingDatabaseIdentity } from './run-staging-migrations';
 import { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { runStagingReadOnlyTransaction } from './staging-read-only-transaction';
+import {
+  classifyStagingRoleAssignment,
+  STAGING_DEPARTMENT_IDS,
+  STAGING_ROLE_ASSIGNMENT_PLAN,
+  StagingRoleAssignmentState,
+} from './staging-role-assignment-policy';
 
 const APPLY_CONFIRMATION = `${STAGING_DATABASE_NAME}:fixtures`;
 const FIXTURE_AUDIT_ID = '17938000-0000-4000-8000-000000000001';
 
 const IDS = {
   college: '17938000-0000-4000-8000-000000000002',
-  departmentA: '17938000-0000-4000-8000-000000000003',
-  departmentB: '17938000-0000-4000-8000-000000000004',
+  departmentA: STAGING_DEPARTMENT_IDS.departmentA,
+  departmentB: STAGING_DEPARTMENT_IDS.departmentB,
   credential: '17938000-0000-4000-8000-000000000005',
   programA: '17938000-0000-4000-8000-000000000006',
   programB: '17938000-0000-4000-8000-000000000007',
@@ -94,7 +100,7 @@ async function loadFixtureUsers(
     `SELECT normalized_email, id, account_status, email_verified_at
      FROM users
      WHERE normalized_email = ANY($1::varchar[])
-     ${lockRows ? 'FOR SHARE' : ''}`,
+     ${lockRows ? 'FOR UPDATE' : ''}`,
     [REQUIRED_USERS],
   );
   const users = new Map(rows.map((row) => [row.normalized_email, row]));
@@ -120,11 +126,59 @@ async function upsert(
   await manager.query(sql, values);
 }
 
+async function verifyStagingRoleAssignments(
+  manager: EntityManager,
+  users: FixtureUsers,
+): Promise<Set<string>> {
+  const rows: Array<
+    StagingRoleAssignmentState & { user_id: string }
+  > = await manager.query(
+    `SELECT ura.user_id, r.code, ura.scope_type, ura.scope_id, ura.assigned_at, ura.revoked_at
+     FROM user_role_assignments ura
+     JOIN roles r ON r.id = ura.role_id
+     WHERE ura.user_id = ANY($1::uuid[])
+     FOR UPDATE OF ura`,
+    [Object.values(users)],
+  );
+  const emailByUserId = new Map(
+    Object.entries(users).map(([email, userId]) => [userId, email]),
+  );
+  const assignmentsByEmail = new Map<string, StagingRoleAssignmentState[]>();
+  for (const row of rows) {
+    const email = emailByUserId.get(row.user_id);
+    if (!email) continue;
+    const assignments = assignmentsByEmail.get(email) ?? [];
+    assignments.push(row);
+    assignmentsByEmail.set(email, assignments);
+  }
+
+  const existing = new Set<string>();
+  for (const expected of STAGING_ROLE_ASSIGNMENT_PLAN) {
+    const assignments = assignmentsByEmail.get(expected.email) ?? [];
+    const status = classifyStagingRoleAssignment(assignments, expected);
+    if (status === 'conflict') {
+      throw new Error(
+        `Conflicting role assignment state for ${expected.email}; existing assignments were preserved for review.`,
+      );
+    }
+    if (status === 'present') {
+      existing.add(expected.email);
+    } else if (expected.scopeType === 'global') {
+      throw new Error(
+        `Required global ${expected.roleCode} assignment is missing for ${expected.email}; run the separate authentication initializer first.`,
+      );
+    }
+  }
+  return existing;
+}
+
 export async function provisionStagingFixtureData(
   manager: EntityManager,
   users: FixtureUsers,
 ): Promise<void> {
   const adminId = users['admin@naba.test'];
+  const existingRoleAssignments = await verifyStagingRoleAssignments(manager, users);
+
   await upsert(
     manager,
     `INSERT INTO colleges (id, code, name_ar, name_en, status)
@@ -213,28 +267,23 @@ export async function provisionStagingFixtureData(
     );
   }
 
-  const roleUsers = [
-    ['department_head', users['proctor@naba.test'], IDS.departmentA],
-    ['department_head', users['department-head-b@naba.test'], IDS.departmentB],
-    ['instructor', users['instructor@naba.test'], IDS.departmentA],
-    ['instructor', users['instructor-b@naba.test'], IDS.departmentB],
-  ] as const;
-  for (const [roleCode, userId, departmentId] of roleUsers) {
+  const usersByEmail: Readonly<Record<string, string>> = users;
+  for (const expected of STAGING_ROLE_ASSIGNMENT_PLAN) {
+    if (expected.scopeType !== 'department' || existingRoleAssignments.has(expected.email)) {
+      continue;
+    }
+    const userId = usersByEmail[expected.email];
     const roleRows: Array<{ id: string }> = await manager.query(
       'SELECT id FROM roles WHERE code=$1',
-      [roleCode],
+      [expected.roleCode],
     );
     if (roleRows.length !== 1) {
-      throw new Error(`Required role ${roleCode} is missing or ambiguous.`);
+      throw new Error(`Required role ${expected.roleCode} is missing or ambiguous.`);
     }
-    await upsert(
-      manager,
+    await manager.query(
       `INSERT INTO user_role_assignments (user_id, role_id, scope_type, scope_id, assigned_by_user_id)
-       VALUES ($1, $2, 'department', $3, $4)
-       ON CONFLICT (user_id, role_id, scope_type, scope_id)
-       WHERE revoked_at IS NULL AND scope_type <> 'global' AND scope_id IS NOT NULL
-       DO NOTHING`,
-      [userId, roleRows[0].id, departmentId, adminId],
+       VALUES ($1, $2, $3, $4, $5)`,
+      [userId, roleRows[0].id, expected.scopeType, expected.scopeId, adminId],
     );
   }
 

@@ -1,7 +1,11 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
-import { CanonicalRoleCode, IdentityScopeType } from '../../identity/domain/identity.types';
+import {
+  CanonicalRoleCode,
+  IdentityScopeType,
+  isValidCanonicalRoleAssignmentScope,
+} from '../../identity/domain/identity.types';
 import { PermissionEntity } from '../../identity/infrastructure/persistence/entities/permission.entity';
 import { RolePermissionEntity } from '../../identity/infrastructure/persistence/entities/role-permission.entity';
 import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
@@ -58,7 +62,13 @@ export class AcademicAuthorizationService {
 
     const assignments = await this.activeAssignments(principal.id);
     const hasStudentRole = assignments.some(
-      (assignment) => assignment.role?.code === 'student',
+      (assignment) =>
+        assignment.role?.code === 'student' &&
+        isValidCanonicalRoleAssignmentScope(
+          assignment.role.code,
+          assignment.scopeType,
+          assignment.scopeId,
+        ),
     );
     if (!hasStudentRole) {
       throw new ForbiddenException('An active student role assignment is required');
@@ -79,6 +89,11 @@ export class AcademicAuthorizationService {
       (assignment) =>
         assignment.role &&
         allowedRoles.has(assignment.role.code) &&
+        isValidCanonicalRoleAssignmentScope(
+          assignment.role.code,
+          assignment.scopeType,
+          assignment.scopeId,
+        ) &&
         assignment.scopeType === 'global' &&
         assignment.scopeId === null,
     );
@@ -109,6 +124,11 @@ export class AcademicAuthorizationService {
       (assignment) =>
         assignment.role &&
         allowedRoles.has(assignment.role.code) &&
+        isValidCanonicalRoleAssignmentScope(
+          assignment.role.code,
+          assignment.scopeType,
+          assignment.scopeId,
+        ) &&
         assignment.scopeType === requirement.scopeType &&
         assignment.scopeId === requirement.scopeId,
     );
