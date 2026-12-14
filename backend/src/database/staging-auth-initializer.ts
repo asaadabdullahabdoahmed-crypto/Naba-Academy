@@ -99,6 +99,49 @@ export const TEST_ACCOUNTS = [
 
 type TestAccount = (typeof TEST_ACCOUNTS)[number];
 
+export const STAGING_AUTH_INITIALIZATION_REQUIREMENTS = {
+  passwords: {
+    requiredPerAccount: true,
+    nonEmpty: true,
+    minimumCharacters: 16,
+    lengthMetric: 'JavaScript string length',
+    trimmed: false,
+    characterClassRequirements: 'none',
+    uniquePerAccount: true,
+    uniquenessComparison: 'exact string equality',
+    environmentVariableNames: TEST_ACCOUNTS.map(
+      ({ passwordVariable }) => passwordVariable,
+    ),
+    valuesInspected: false,
+    valuesLogged: false,
+  },
+  apply: {
+    defaultMode: 'dry-run',
+    flag: '--apply',
+    databaseTargetConfirmation: {
+      environmentVariable: 'STAGING_DATABASE_CONFIRMATION',
+      requiredValue: STAGING_DATABASE_CONFIRMATION,
+      alwaysRequired: true,
+    },
+    applyConfirmation: {
+      environmentVariable: 'STAGING_INIT_CONFIRMATION',
+      requiredValue: APPLY_CONFIRMATION,
+    },
+  },
+  passwordReset: {
+    flag: '--reset-passwords',
+    confirmationEnvironmentVariable: 'STAGING_PASSWORD_RESET_CONFIRMATION',
+    requiredConfirmation: PASSWORD_RESET_CONFIRMATION,
+    requiresApply: true,
+  },
+  accountUnlock: {
+    flag: '--unlock-accounts',
+    confirmationEnvironmentVariable: 'STAGING_ACCOUNT_UNLOCK_CONFIRMATION',
+    requiredConfirmation: ACCOUNT_UNLOCK_CONFIRMATION,
+    requiresApply: true,
+  },
+} as const;
+
 const IDENTITY_TABLES = [
   'users',
   'roles',
@@ -371,7 +414,7 @@ async function listAccountStatus(queryRunner: QueryRunner): Promise<void> {
   }
 }
 
-async function inspectIdentitySchema(query: Pick<QueryRunner, 'query'>): Promise<{
+export async function inspectIdentitySchema(query: Pick<QueryRunner, 'query'>): Promise<{
   missingTables: string[];
   missingConstraints: string[];
   missingIndexes: string[];

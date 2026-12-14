@@ -29,11 +29,26 @@ const identity = {
 };
 
 describe('staging read-only preflight', () => {
-  it('uses one read-only transaction and reports whether 179378 is applied', async () => {
+  it('uses one verified read-only transaction and emits only safe aggregate diagnostics', async () => {
     const calls: string[] = [];
     const query = jest.fn(async (sql: string) => {
       calls.push(sql);
       if (sql === STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY) return [identity];
+      if (sql.includes('information_schema.tables')) {
+        return [
+          'users',
+          'roles',
+          'permissions',
+          'role_permissions',
+          'user_role_assignments',
+          'user_sessions',
+          'email_verification_tokens',
+          'password_reset_tokens',
+          'user_account_status_events',
+        ].map((table_name) => ({ table_name }));
+      }
+      if (sql.includes('information_schema.table_constraints')) return [];
+      if (sql.includes('FROM pg_indexes')) return [];
       if (sql.includes('FROM pg_tables')) return [{ count: '60' }];
       if (sql.includes("to_regclass('public.typeorm_migrations')")) {
         return [{ relation: 'public.typeorm_migrations' }];
@@ -46,30 +61,68 @@ describe('staging read-only preflight', () => {
           },
         ];
       }
-      if (sql.includes("to_regclass('public.permissions')")) {
-        return [{ relation: 'public.permissions' }];
+      if (sql.includes('SELECT count(*)::text AS count FROM users')) {
+        return [{ count: '900' }];
       }
-      if (sql.includes('FROM permissions')) return [{ count: '23' }];
-      if (sql.includes("to_regclass('public.role_permissions')")) {
-        return [{ relation: 'public.role_permissions' }];
+      if (sql.includes('FROM user_role_assignments ura') && sql.includes('AS total')) {
+        if (sql.includes("r.code = ANY")) {
+          return [{ total: '2', active: '1', future_dated: '1' }];
+        }
+        return [{
+          total: '4',
+          active: '1',
+          inactive: '1',
+          revoked: '1',
+          future_dated: '1',
+        }];
       }
-      if (sql.includes("to_regclass('public.roles')")) {
-        return [{ relation: 'public.roles' }];
+      if (sql.includes('SELECT count(*)::text AS count FROM permissions')) {
+        return [{ count: '23' }];
       }
       if (sql.includes('SELECT roles.code AS role_code')) return [];
-      if (sql.includes('FROM role_permissions')) return [{ count: '0' }];
+      if (sql.includes('SELECT count(*)::text AS count FROM role_permissions')) {
+        return [{ count: '3' }];
+      }
+      if (sql.includes('GROUP BY code')) {
+        return [
+          { code: 'system_admin', count: '1' },
+          { code: 'department_head', count: '1' },
+          { code: 'instructor', count: '1' },
+          { code: 'student', count: '1' },
+        ];
+      }
+      if (sql.includes('FROM users u')) {
+        return [{
+          normalized_email: 'department-head-b@naba.test',
+          account_status: 'active',
+          email_verified: true,
+          role_code: 'department_head',
+          scope_type: 'global',
+          scope_id: null,
+          assigned_at: '2025-01-01T00:00:00.000Z',
+          revoked_at: null,
+        }];
+      }
       return [];
     });
+    let transactionActive = false;
     const queryRunner = {
       connect: jest.fn(async () => undefined),
-      startTransaction: jest.fn(async () => undefined),
+      startTransaction: jest.fn(async () => {
+        transactionActive = true;
+      }),
       query,
-      isTransactionActive: true,
-      rollbackTransaction: jest.fn(async () => undefined),
+      get isTransactionActive() {
+        return transactionActive;
+      },
+      rollbackTransaction: jest.fn(async () => {
+        transactionActive = false;
+      }),
       release: jest.fn(async () => undefined),
     } as unknown as QueryRunner;
     const dataSource = {
       options: { type: 'postgres', url: databaseUrl },
+      migrations: [],
       initialize: jest.fn(async () => dataSource),
       createQueryRunner: jest.fn(() => queryRunner),
       destroy: jest.fn(async () => undefined),
@@ -79,7 +132,11 @@ describe('staging read-only preflight', () => {
     let report: string | undefined;
     try {
       await runStagingPreflight(
-        { NODE_ENV: 'staging', DATABASE_URL: databaseUrl },
+        {
+          NODE_ENV: 'staging',
+          DATABASE_URL: databaseUrl,
+          ACADEMIC_CATALOG_READS_ENABLED: 'true',
+        },
         dataSource,
       );
       report = log.mock.calls
@@ -96,17 +153,90 @@ describe('staging read-only preflight', () => {
     expect(query).toHaveBeenCalledWith('SET TRANSACTION READ ONLY');
     expect(calls[0]).toBe('SET TRANSACTION READ ONLY');
     expect(calls).toContain(STAGING_DATABASE_IDENTITY_DIAGNOSTIC_QUERY);
+    expect(queryRunner.startTransaction).toHaveBeenCalledWith('REPEATABLE READ');
+    expect(calls.every((sql) => /^\s*(SELECT|SET TRANSACTION READ ONLY)/i.test(sql))).toBe(true);
     expect(queryRunner.rollbackTransaction).toHaveBeenCalledTimes(1);
     expect(queryRunner.release).toHaveBeenCalledTimes(1);
     expect(dataSource.destroy).toHaveBeenCalledTimes(1);
     expect(report).toBeDefined();
     expect(JSON.parse(report as string)).toMatchObject({
       migration179378Applied: true,
+      userCount: 900,
+      userRoleAssignments: {
+        total: 4,
+        active: 1,
+        inactive: 1,
+        revoked: 1,
+        futureDated: 1,
+      },
+      unexpectedGlobalDepartmentHeadOrInstructorAssignments: {
+        total: 2,
+        active: 1,
+        futureDated: 1,
+      },
+      plannedSyntheticAccounts: {
+        plannedCount: 9,
+        existingCount: 1,
+        missingCount: 8,
+        missingRoleAssignmentAccountCount: 0,
+        conflictingAccountCount: 1,
+        conflictingAssignmentCount: 1,
+      },
       permissionDefinitionCount: 23,
-      roleGrantCount: 0,
+      roleGrantCount: 3,
       roleGrants: [],
+      effectiveAcademicFeatureFlags: {
+        ACADEMIC_CATALOG_READS_ENABLED: true,
+        ACADEMIC_OPERATIONS_ENABLED: false,
+        ASSESSMENTS_ENABLED: false,
+        ACADEMIC_WORKFLOWS_ENABLED: false,
+        COMPLETE_ACADEMIC_ENABLED: false,
+      },
+      accountInitializer: {
+        ready: false,
+        readinessScope:
+          'database and identity schema prerequisites; password values are not checked',
+        passwordRequirements: {
+          requiredPerAccount: true,
+          nonEmpty: true,
+          minimumCharacters: 16,
+          lengthMetric: 'JavaScript string length',
+          trimmed: false,
+          characterClassRequirements: 'none',
+          uniquePerAccount: true,
+          uniquenessComparison: 'exact string equality',
+          valuesInspected: false,
+          valuesLogged: false,
+        },
+        applyRequirements: {
+          defaultMode: 'dry-run',
+          flag: '--apply',
+          databaseTargetConfirmation: {
+            environmentVariable: 'STAGING_DATABASE_CONFIRMATION',
+            requiredValue: 'naba_academy_staging',
+            alwaysRequired: true,
+          },
+          applyConfirmation: {
+            environmentVariable: 'STAGING_INIT_CONFIRMATION',
+            requiredValue: 'naba_academy_staging:apply',
+          },
+        },
+        passwordResetRequirements: {
+          confirmationEnvironmentVariable: 'STAGING_PASSWORD_RESET_CONFIRMATION',
+          requiredConfirmation: 'naba_academy_staging:reset-password',
+          requiresApply: true,
+        },
+        accountUnlockRequirements: {
+          confirmationEnvironmentVariable: 'STAGING_ACCOUNT_UNLOCK_CONFIRMATION',
+          requiredConfirmation: 'naba_academy_staging:unlock-accounts',
+          requiresApply: true,
+        },
+      },
       mutations: false,
+      readOnlyTransactionRolledBack: true,
     });
+    expect(report).not.toContain('local-test-only');
+    expect(report).not.toContain('@naba.test');
   });
 
   it('rejects non-staging targets before opening a connection', async () => {
@@ -121,5 +251,30 @@ describe('staging read-only preflight', () => {
       ),
     ).rejects.toThrow('Staging migrations require');
     expect(dataSource.initialize).not.toHaveBeenCalled();
+  });
+
+  it('redacts connection error details', async () => {
+    const dataSource = {
+      initialize: jest
+        .fn()
+        .mockRejectedValue(
+          new Error('connection failed: postgresql://user:credential@host/database'),
+        ),
+    } as unknown as DataSource;
+    let failure: unknown;
+
+    try {
+      await runStagingPreflight(
+        { NODE_ENV: 'staging', DATABASE_URL: databaseUrl },
+        dataSource,
+      );
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain('sensitive details were redacted');
+    expect((failure as Error).message).not.toContain('credential');
+    expect((failure as Error).message).not.toContain('postgresql://');
   });
 });
