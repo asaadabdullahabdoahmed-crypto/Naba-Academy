@@ -9,7 +9,10 @@ import { initializeStagingAuthentication } from './staging-auth-initializer';
 import { initializeStagingFixtures } from './staging-fixture-initializer';
 import { formatSafeStartupError } from './safe-startup-error';
 
+import { runStagingGrantDryRun } from "./staging-grant-provisioner";
+
 export type StagingStartupMode =
+  | "provision-grants-dry-run"
   | 'application'
   | 'preflight'
   | 'migrate'
@@ -19,6 +22,7 @@ export type StagingStartupMode =
   | 'initialize-fixtures-apply';
 
 const STAGING_STARTUP_MODES: readonly StagingStartupMode[] = [
+  "provision-grants-dry-run",
   'application',
   'preflight',
   'migrate',
@@ -29,6 +33,7 @@ const STAGING_STARTUP_MODES: readonly StagingStartupMode[] = [
 ];
 
 const STAGING_STARTUP_MODE_MAP: Readonly<Record<string, StagingStartupMode>> = {
+  "provision-grants-dry-run": "provision-grants-dry-run",
   application: 'application',
   preflight: 'preflight',
   migrate: 'migrate',
@@ -84,6 +89,9 @@ export async function runStagingStartup(
   mode: StagingStartupMode,
 ): Promise<void> {
   switch (mode) {
+    case "provision-grants-dry-run":
+      await runStagingGrantDryRun();
+      break;
     case 'preflight':
       await runStagingPreflight();
       break;
