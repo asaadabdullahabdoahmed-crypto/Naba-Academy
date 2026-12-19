@@ -26,9 +26,12 @@ describe('RemainingAcademicService', () => {
     const enrollments = { findOne: jest.fn().mockResolvedValue({ id: 'enrollment-id' }) };
     const teacherAssignments = { findOne: jest.fn().mockResolvedValue(null) };
     const roleAssignments = { find: jest.fn().mockResolvedValue([]) };
+    const training = repo();
     const tickets = repo();
     const ticketComments = repo();
-    const authorization = { assertScopedPermission: jest.fn().mockResolvedValue(undefined) };
+    const authorization = {
+      assertScopedPermission: jest.fn().mockResolvedValue(undefined),
+    };
     const dataSource = {
       query: jest.fn().mockResolvedValue([]),
       getRepository: jest.fn((entity: unknown) => {
@@ -51,7 +54,7 @@ describe('RemainingAcademicService', () => {
       progress as never,
       projects as never,
       repo() as never,
-      repo() as never,
+      training as never,
       tickets as never,
       ticketComments as never,
       repo() as never,
@@ -72,6 +75,7 @@ describe('RemainingAcademicService', () => {
       ticketComments,
       dataSource,
       projects,
+      training,
       authorization,
     };
   };
@@ -548,5 +552,70 @@ describe('RemainingAcademicService', () => {
         active,
       ),
     ).rejects.toThrow('valid training');
+  });
+
+  it('requires scoped graduation permission before creating field training', async () => {
+    const { service, dataSource, authorization, training } = build(true);
+    dataSource.query.mockResolvedValueOnce([{ departmentId: 'department-1' }]);
+    training.save.mockImplementation(async (value) => value);
+
+    await expect(
+    service.createTraining(
+      'student-1',
+      'Placement site',
+      'Supervisor',
+      '2026-12-01T00:00:00Z',
+      '2027-01-01T00:00:00Z',
+      100,
+      active,
+    ),
+    ).resolves.toMatchObject({ studentUserId: 'student-1', status: 'planned' });
+    expect(authorization.assertScopedPermission).toHaveBeenCalledWith(
+    active,
+    expect.objectContaining({
+      permissionCode: 'academic.graduation.manage',
+      scopeType: 'department',
+      scopeId: 'department-1',
+    }),
+    );
+    expect(training.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not allow out-of-scope staff to update another department field training', async () => {
+    const { service, dataSource, authorization, training } = build(true);
+    dataSource.query.mockResolvedValueOnce([{ departmentId: 'other-department' }]);
+    authorization.assertScopedPermission.mockRejectedValue(
+    new ForbiddenException(),
+    );
+    training.findOneBy.mockResolvedValue({
+    id: 'training-1',
+    studentUserId: 'student-1',
+    requiredHours: 100,
+    completedHours: 0,
+    status: 'planned',
+    });
+
+    await expect(
+    service.updateTraining('training-1', 10, 'active', undefined, active),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(training.save).not.toHaveBeenCalled();
+  });
+
+  it('rejects field training for students without an active department placement', async () => {
+    const { service, dataSource, training } = build(true);
+    dataSource.query.mockResolvedValueOnce([]);
+
+    await expect(
+    service.createTraining(
+      'student-1',
+      'Placement site',
+      'Supervisor',
+      '2026-12-01T00:00:00Z',
+      '2027-01-01T00:00:00Z',
+      100,
+      active,
+    ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(training.save).not.toHaveBeenCalled();
   });
 });

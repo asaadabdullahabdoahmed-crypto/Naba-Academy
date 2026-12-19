@@ -2,6 +2,7 @@ import {
   Entity,
   PrimaryColumn,
   CreateDateColumn,
+  Column,
   ManyToOne,
   JoinColumn,
 } from 'typeorm';
@@ -15,6 +16,9 @@ export class RolePermissionEntity {
 
   @PrimaryColumn({ type: 'uuid', name: 'permission_id' })
   permissionId!: string;
+
+  @Column({ type: 'varchar', length: 120, nullable: true, name: 'approval_reference' })
+  approvalReference!: string | null;
 
   @ManyToOne(() => RoleEntity, { onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'role_id' })

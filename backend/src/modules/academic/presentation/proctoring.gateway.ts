@@ -187,7 +187,7 @@ export class ProctoringGateway implements OnGatewayConnection, OnGatewayDisconne
         this.addPeer(client, 'student', user.id, attemptId, attemptId);
         return;
       }
-      if ((role === 'instructor' || role === 'department_head' || role === 'system_admin') && attemptId && examinationId) {
+      if (role === 'instructor' && attemptId && examinationId) {
         await this.assessments.authorizeProctoringExamination(examinationId, attemptId, user);
         this.addPeer(client, 'proctor', user.id, attemptId, attemptId);
         return;

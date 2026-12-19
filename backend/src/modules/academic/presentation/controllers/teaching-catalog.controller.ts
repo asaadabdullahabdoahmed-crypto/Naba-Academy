@@ -1,5 +1,6 @@
 import { Controller, Get, Header, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
+import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { TeachingCatalogService } from '../../application/teaching-catalog.service';
@@ -9,6 +10,7 @@ import { CourseCatalogQueryDto, CourseOfferingQueryDto, TeachingCatalogQueryDto 
 @Controller('academic')
 @UseGuards(SessionAuthGuard, RolesGuard)
 @Roles('system_admin', 'department_head', 'instructor')
+@Permissions('academic.catalog.read')
 export class TeachingCatalogController {
   constructor(private readonly catalog: TeachingCatalogService) {}
 

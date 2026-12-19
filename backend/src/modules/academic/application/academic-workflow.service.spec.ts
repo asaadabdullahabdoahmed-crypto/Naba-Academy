@@ -4,7 +4,10 @@ import { AcademicWorkflowService } from './academic-workflow.service';
 
 describe('AcademicWorkflowService', () => {
   const repo = () => ({ find: jest.fn(), findOne: jest.fn(), findOneBy: jest.fn(), create: jest.fn(), save: jest.fn() });
-  const dataSource = { getRepository: jest.fn() } as never;
+  const dataSource = { getRepository: jest.fn(), query: jest.fn() };
+  const authorization = {
+    assertScopedPermission: jest.fn().mockResolvedValue(undefined),
+  };
   const storage = {
     createSignedUploadUrl: jest.fn(),
     createSignedDownloadUrl: jest.fn(),
@@ -14,7 +17,8 @@ describe('AcademicWorkflowService', () => {
     const config = { get: jest.fn().mockReturnValue(false) } as unknown as ConfigService;
     const service = new AcademicWorkflowService(
       repo() as never, repo() as never, repo() as never, repo() as never,
-      repo() as never, repo() as never, repo() as never, dataSource, config, storage,
+      repo() as never, repo() as never, repo() as never, dataSource as never, config, storage,
+      authorization as never,
     );
     await expect(service.createAppeal('11111111-1111-4111-8111-111111111111', 'reason', { id: 'student' } as never))
       .rejects.toBeInstanceOf(ForbiddenException);
@@ -34,7 +38,8 @@ describe('AcademicWorkflowService', () => {
     enrollments.findOne.mockResolvedValue(null);
     const service = new AcademicWorkflowService(
       assignments as never, repo() as never, repo() as never, repo() as never,
-      repo() as never, repo() as never, enrollments as never, dataSource, config, storage,
+      repo() as never, repo() as never, enrollments as never, dataSource as never, config, storage,
+      authorization as never,
     );
     await expect(service.submitAssignment(
       '22222222-2222-4222-8222-222222222222',
@@ -63,7 +68,8 @@ describe('AcademicWorkflowService', () => {
     ]);
     const service = new AcademicWorkflowService(
       repo() as never, repo() as never, repo() as never, attendanceRecords as never,
-      repo() as never, repo() as never, repo() as never, dataSource, config, storage,
+      repo() as never, repo() as never, repo() as never, dataSource as never, config, storage,
+      authorization as never,
     );
     await expect(service.listStudentAttendance({
       id: 'student',
@@ -76,5 +82,165 @@ describe('AcademicWorkflowService', () => {
         status: 'present',
       }),
     ]);
+  });
+
+  it('creates an appeal only for the authenticated student’s own academic record', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const appeals = repo();
+    const recordId = '66666666-6666-4666-8666-666666666666';
+    const user = {
+      id: 'student-1',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never;
+    dataSource.query.mockResolvedValueOnce([{ id: recordId }]);
+    appeals.create.mockImplementation((value) => value);
+    appeals.save.mockImplementation(async (value) => value);
+    const service = new AcademicWorkflowService(
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      appeals as never,
+      repo() as never,
+      repo() as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+
+    await expect(service.createAppeal(recordId, 'Review request', user)).resolves.toMatchObject({
+      studentUserId: 'student-1',
+      academicRecordId: recordId,
+    });
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('AND "student_user_id" = $2'),
+      [recordId, 'student-1'],
+    );
+  });
+
+  it('filters appeal review listings to the reviewer’s department scope', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const appeals = repo();
+    const now = new Date();
+    appeals.find.mockResolvedValue([
+      { id: 'appeal-1', submittedAt: now },
+      { id: 'appeal-2', submittedAt: now },
+    ]);
+    dataSource.query.mockResolvedValueOnce([
+      { appealId: 'appeal-1', departmentId: 'department-1' },
+      { appealId: 'appeal-2', departmentId: 'department-2' },
+    ]);
+    authorization.assertScopedPermission.mockImplementation(
+      async (_user, requirement) => {
+        if (requirement.scopeId === 'department-2') throw new ForbiddenException();
+      },
+    );
+    const service = new AcademicWorkflowService(
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      appeals as never,
+      repo() as never,
+      repo() as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+
+    await expect(service.listAppealsForReview({
+      id: 'reviewer-1',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never)).resolves.toEqual([
+      { id: 'appeal-1', submittedAt: now, createdAt: now },
+    ]);
+  });
+
+  it('requires enrolled section scope and permission before reporting a violation', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const violations = repo();
+    violations.create.mockImplementation((value) => value);
+    violations.save.mockImplementation(async (value) => value);
+    const enrollments = { findOne: jest.fn().mockResolvedValue({ id: 'enrollment-1' }) };
+    const assignments = {
+      find: jest.fn().mockResolvedValue([{ role: { code: 'department_head' } }]),
+    };
+    dataSource.getRepository.mockReturnValue(assignments as never);
+    dataSource.query.mockResolvedValueOnce([{ departmentId: 'department-1' }]);
+    authorization.assertScopedPermission.mockResolvedValue(undefined);
+    const user = {
+      id: 'reviewer-1',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never;
+    const service = new AcademicWorkflowService(
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      violations as never,
+      enrollments as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+
+    await expect(service.reportViolation({
+      studentUserId: 'student-1',
+      sectionId: 'section-1',
+      violationType: 'manual_report',
+      description: 'Requires human review',
+    }, user)).resolves.toMatchObject({ status: 'reported', sectionId: 'section-1' });
+    expect(authorization.assertScopedPermission).toHaveBeenCalledWith(
+      user,
+      expect.objectContaining({
+        permissionCode: 'academic.assessments.manage',
+        scopeId: 'department-1',
+      }),
+    );
+    expect(violations.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('denies out-of-scope violation review without persisting a decision', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const violations = repo();
+    violations.findOneBy.mockResolvedValue({
+      id: 'violation-1',
+      sectionId: 'section-1',
+      attemptId: null,
+      status: 'reported',
+    });
+    dataSource.query.mockResolvedValueOnce([{ departmentId: 'other-department' }]);
+    authorization.assertScopedPermission.mockRejectedValue(
+      new ForbiddenException(),
+    );
+    const service = new AcademicWorkflowService(
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      violations as never,
+      repo() as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+
+    await expect(
+      service.reviewViolation('violation-1', 'confirmed', 'Reviewed', {
+        id: 'reviewer-1',
+        accountStatus: 'active',
+        emailVerifiedAt: new Date(),
+      } as never),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(violations.save).not.toHaveBeenCalled();
   });
 });

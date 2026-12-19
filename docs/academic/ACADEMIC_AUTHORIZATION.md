@@ -38,3 +38,64 @@ Before any management feature is enabled in a target environment, approve permis
 - The isolated integration suite verifies section/department ownership, assignment revocation, student enrollment ownership and concurrent capacity behavior using synthetic users. It is not a production threat model or deployment approval.
 
 Detailed endpoint and verification status is in `MVP_BATCH_3_REPORT.md`.
+
+## RBAC provisioning and proposed matrix — owner approval required
+
+The identity foundation has four canonical roles and 22 permission definitions. `role_permissions` currently has **zero grants**; this change adds only the missing definition `academic.teacher_assignments.manage`. The forward migration does not insert grants, and neither CLI is run as part of this change. The proposal below is not approved, provisioned, or an instruction to activate production access.
+
+### Proposed least-privilege role-permission matrix
+
+`role_permissions` grants capabilities to a role, not a scope. A grant is effective for scoped academic operations only when the server also validates the exact active scope and resource relationship. A `system_admin` global assignment does not inherit department access. Student self-service remains governed by authenticated ownership and active enrollment, not broad role grants.
+
+| Canonical role | Proposed assignment scope | Proposed permission grants |
+| --- | --- | --- |
+| `system_admin` | Global platform administration; department operations require a separate exact department assignment | `system.health.read`, `academic.catalog.read`, `academic.users.manage`, `academic.roles.manage`, `academic.security.manage`, `academic.audit.read`, `academic.settings.manage`, `academic.structure.manage`, `academic.finance.manage`, `academic.reports.read`, `academic.support.manage` |
+| `department_head` | One active department; never global inheritance | `academic.students.read`, `academic.catalog.read`, `academic.sections.read`, `academic.sections.manage`, `academic.teacher_assignments.manage`, `academic.enrollments.manage`, `academic.admissions.manage`, `academic.registration.manage`, `academic.grades.manage`, `academic.assessments.manage`, `academic.documents.manage`, `academic.graduation.manage`, `academic.library.manage`, `academic.support.manage`, `academic.structure.manage` |
+| `instructor` | Verified section assignment and the section's active department; the current role-scope schema has no `section` scope | `academic.catalog.read`, `academic.sections.read`, `academic.sections.manage`, `academic.grades.manage`, `academic.assessments.manage`, `academic.graduation.manage` |
+| `student` | Authenticated owner and active enrollment only | No proposed role-permission grants; retain self-ownership, enrollment, and route-specific checks |
+
+These are candidates for owner review, not final policy. The existing permission definitions do not provide narrower operation-by-operation grants for several controllers; the proposal must not be used to imply such enforcement. `academic.department.manage`, `academic.department.read`, and singular `academic.section.read` appear in authorization unit fixtures but are not runtime permission requirements; runtime code uses `academic.sections.read`. The actual missing runtime definition is `academic.teacher_assignments.manage`.
+
+### Current endpoint enforcement review
+
+- `RolesGuard` is a coarse canonical-role check and does not consult `role_permissions` or establish resource ownership/scope. It still protects a number of existing APIs by role only, including administrative account/audit routes and several admission, finance, support, assessment, learning, and catalog routes. The matrix alone cannot strengthen those routes.
+- Batch 3 section management checks an exact department role assignment and a persisted permission. Teacher reads additionally require an active verified instructor and a non-revoked assignment to the requested section. The section assignment relation is not interchangeable with `course_offering` scope. The missing teacher-assignment permission is now defined by a forward migration, but no role receives it.
+- Academic appeal/violation/grade and field-training operations use resource-derived department scope and an exact role assignment/grant. Global administrator fallback has been removed. Global-only administrators are denied by these scoped policies unless they also hold the exact active department assignment.
+- The scoped authorization service still checks principal activity/email verification, future/revoked assignment status, exact scope identity and active hierarchy, and an explicit persisted permission. Missing or ambiguous assignments, scopes, or grants deny access.
+- The management operations/workflow feature flags remain default-disabled. Provisioning a role grant does not enable any feature flag and does not replace route, ownership, enrollment, or teacher-section checks.
+
+### Explicit grant provisioning CLI
+
+`backend/scripts/provision-role-permissions.ts` accepts only an external JSON matrix with `status: "approved"`, a non-empty `approvalReference`, and exact `{ roleCode, permissionCode }` grants. It rejects the proposal status, non-canonical roles, duplicate pairs, and permission codes not present in the database. It inserts only missing pairs using the existing canonical role/permission rows, records the approval reference, and never removes or broadens grants. `ON CONFLICT DO NOTHING` makes repeated application idempotent.
+
+After an owner approves the matrix and records its reference, prepare an approval JSON file and run:
+
+```sh
+cd backend
+DATABASE_URL='<explicitly approved target>' npm run identity:provision-role-permissions -- \
+  --matrix /path/to/owner-approved-role-permissions.json \
+  --target '<database-host>:<port>/<database-name>' --apply
+```
+
+For non-loopback, production, or staging targets, the operator must separately provide `--allow-production` after the relevant change authorization. This task does not authorize or execute that option. No production URL or grant was used here.
+
+### Administrator bootstrap CLI
+
+`backend/scripts/bootstrap-administrator.ts` selects exactly one account by UUID, requires the same UUID as a confirmation, and requires an owner approval reference. The account must already be active and email-verified; the command does not create credentials, change the account status, or bypass email verification. It adds only the canonical global `system_admin` assignment, stores the approval reference, and is idempotent. Non-student role assignments block bootstrap. Existing student assignments are never removed or changed; adding administrator access to a student additionally requires the explicit `--allow-existing-student` option and recorded owner approval. Do not select or promote any real account during this release task.
+
+```sh
+cd backend
+DATABASE_URL='<explicitly approved target>' npm run identity:bootstrap-administrator -- \
+  --user-id '<selected-user-uuid>' \
+  --confirm-user-id '<selected-user-uuid>' \
+  --approval-reference '<owner-approval-reference>' \
+  --target '<database-host>:<port>/<database-name>'
+```
+
+For production/staging, also require separate authorization and `--allow-production`. If the selected identity is an existing student, the additional `--allow-existing-student` option must be supplied deliberately; the original student role assignment remains intact. A global bootstrap assignment does not grant department-scoped academic access.
+
+### Forward migration and release checkpoint
+
+Migrations `1793790000000` and `1793800000000` are additive: the first defines the missing teacher-assignment permission without grants; the second adds nullable approval-reference provenance to role grants and role assignments. Previously applied migrations, user rows, and existing student assignments are untouched. Apply these only to the explicitly isolated verification database during this task; production remains untouched.
+
+Owner approval is still required for the proposed matrix, the scoped `system_admin` policy, the wider route-level permission-enforcement plan, feature activation, production migration, and any real administrator identity selection/bootstrap. Existing student accounts are preserved; no permission matrix or administrator was activated here.

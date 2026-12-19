@@ -1,12 +1,14 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Inject } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { OBJECT_STORAGE, ObjectStorage } from '../../../infrastructure/storage/storage.interface';
 import { UserEntity } from '../../identity/infrastructure/persistence/entities/user.entity';
+import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
+import { AcademicAuthorizationService } from './academic-authorization.service';
 import {
   AcademicAssignmentEntity,
   AcademicAssignmentSubmissionEntity,
@@ -30,6 +32,7 @@ export class AcademicWorkflowService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly config: ConfigService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    private readonly authorization: AcademicAuthorizationService,
   ) {}
 
   private assertEnabled(): void {
@@ -244,6 +247,11 @@ export class AcademicWorkflowService {
   async createAppeal(academicRecordId: string, reason: string, user: UserEntity) {
     this.assertEnabled();
     await this.assertActivePrincipal(user);
+    const records = (await this.dataSource.query(
+      `SELECT "id" FROM "academic_grade_records" WHERE "id" = $1 AND "student_user_id" = $2`,
+      [academicRecordId, user.id],
+    )) as Array<{ id: string }>;
+    if (!records[0]) throw new NotFoundException('Academic record not found.');
     return this.appeals.save(this.appeals.create({
       studentUserId: user.id,
       academicRecordId,
@@ -266,7 +274,30 @@ export class AcademicWorkflowService {
     this.assertEnabled();
     await this.assertActivePrincipal(user);
     const appeals = await this.appeals.find({ order: { submittedAt: 'DESC' } });
-    return appeals.map((appeal) => ({ ...appeal, createdAt: appeal.submittedAt }));
+    const departmentScopes = new Map(
+      (await this.appealDepartmentScopes()).map(({ appealId, departmentId }) => [
+        appealId,
+        departmentId,
+      ]),
+    );
+    const authorizationByDepartment = new Map<string, Promise<void>>();
+    const authorizedAppeals = [];
+    for (const appeal of appeals) {
+      const departmentId = departmentScopes.get(appeal.id);
+      if (!departmentId) continue;
+      let authorization = authorizationByDepartment.get(departmentId);
+      if (!authorization) {
+        authorization = this.assertAppealReviewPermission(user, departmentId);
+        authorizationByDepartment.set(departmentId, authorization);
+      }
+      try {
+        await authorization;
+        authorizedAppeals.push({ ...appeal, createdAt: appeal.submittedAt });
+      } catch (error) {
+        if (!(error instanceof ForbiddenException)) throw error;
+      }
+    }
+    return authorizedAppeals;
   }
 
   async reviewAppeal(appealId: string, status: 'accepted'|'rejected'|'resolved', decisionNotes: string | undefined, user: UserEntity) {
@@ -274,6 +305,9 @@ export class AcademicWorkflowService {
     await this.assertActivePrincipal(user);
     const appeal = await this.appeals.findOneBy({ id: appealId });
     if (!appeal) throw new NotFoundException('Appeal not found.');
+    const scope = (await this.appealDepartmentScopes(appeal.id))[0];
+    if (!scope) throw new NotFoundException('Academic record not found.');
+    await this.assertAppealReviewPermission(user, scope.departmentId);
     appeal.status = status;
     appeal.reviewedByUserId = user.id;
     appeal.decisionNotes = decisionNotes || null;
@@ -281,14 +315,82 @@ export class AcademicWorkflowService {
     return this.appeals.save(appeal);
   }
 
+  private async appealDepartmentScopes(
+    appealId?: string,
+  ): Promise<Array<{ appealId: string; departmentId: string }>> {
+    return this.dataSource.query(
+      `SELECT appeal."id" AS "appealId", course."department_id" AS "departmentId"
+       FROM "academic_grade_appeals" appeal
+       INNER JOIN "academic_grade_records" grade
+         ON grade."id" = appeal."academic_record_id"
+        AND grade."student_user_id" = appeal."student_user_id"
+       INNER JOIN "academic_sections" section
+         ON section."id" = grade."section_id"
+       INNER JOIN "course_offerings" offering
+         ON offering."id" = section."course_offering_id"
+        AND offering."course_id" = grade."course_id"
+       INNER JOIN "courses" course
+         ON course."id" = offering."course_id"
+       WHERE ($1::uuid IS NULL OR appeal."id" = $1)`,
+      [appealId ?? null],
+    );
+  }
+
+  private async assertAppealReviewPermission(user: UserEntity, departmentId: string): Promise<void> {
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.grades.manage',
+      roleCodes: ['department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
+  }
+
   async reportViolation(input: {
     studentUserId: string; sectionId?: string; attemptId?: string; violationType: string; description: string;
   }, user: UserEntity) {
     this.assertEnabled();
     await this.assertActivePrincipal(user);
+    let sectionId = input.sectionId;
+    if (input.attemptId) {
+      const attempts = (await this.dataSource.query(
+        `SELECT attempt."student_user_id" AS "studentUserId", examination."section_id" AS "sectionId"
+         FROM "examination_attempts" attempt
+         INNER JOIN "examinations" examination
+           ON examination."id" = attempt."examination_id"
+         WHERE attempt."id" = $1`,
+        [input.attemptId],
+      )) as Array<{ studentUserId: string; sectionId: string }>;
+      const attempt = attempts[0];
+      if (
+        !attempt ||
+        attempt.studentUserId !== input.studentUserId ||
+        (sectionId && sectionId !== attempt.sectionId)
+      ) {
+        throw new NotFoundException('Examination attempt not found.');
+      }
+      sectionId = attempt.sectionId;
+    }
+    if (!sectionId) {
+      throw new BadRequestException('A section or examination attempt is required to scope a violation report.');
+    }
+    const enrolled = await this.enrollments.findOne({
+      where: { sectionId, studentUserId: input.studentUserId, status: 'active' },
+    });
+    if (!enrolled) throw new ForbiddenException('The student is not enrolled in this section.');
+    const departmentId = await this.sectionDepartmentId(sectionId);
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.assessments.manage',
+      roleCodes: ['instructor', 'department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
+    const assignments = await this.activeRoleAssignments(user.id);
+    if (assignments.some((assignment) => assignment.role?.code === 'instructor')) {
+      await this.assertAssignedInstructor(sectionId, user);
+    }
     return this.violations.save(this.violations.create({
       studentUserId: input.studentUserId,
-      sectionId: input.sectionId || null,
+      sectionId,
       attemptId: input.attemptId || null,
       violationType: input.violationType,
       description: input.description,
@@ -302,10 +404,60 @@ export class AcademicWorkflowService {
     await this.assertActivePrincipal(user);
     const violation = await this.violations.findOneBy({ id: violationId });
     if (!violation) throw new NotFoundException('Violation not found.');
+    const sectionId = violation.sectionId ?? (violation.attemptId
+      ? await this.examinationAttemptSectionId(violation.attemptId)
+      : null);
+    if (!sectionId) throw new ForbiddenException('The violation has no verifiable academic section scope.');
+    const departmentId = await this.sectionDepartmentId(sectionId);
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.assessments.manage',
+      roleCodes: ['department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
     violation.status = status;
     violation.reviewedByUserId = user.id;
     violation.decisionNotes = decisionNotes || null;
     if (status === 'confirmed' || status === 'dismissed' || status === 'resolved') violation.resolvedAt = new Date();
     return this.violations.save(violation);
+  }
+
+  private async examinationAttemptSectionId(attemptId: string): Promise<string | null> {
+    const attempts = (await this.dataSource.query(
+      `SELECT examination."section_id" AS "sectionId"
+       FROM "examination_attempts" attempt
+       INNER JOIN "examinations" examination
+         ON examination."id" = attempt."examination_id"
+       WHERE attempt."id" = $1`,
+      [attemptId],
+    )) as Array<{ sectionId: string }>;
+    return attempts[0]?.sectionId ?? null;
+  }
+
+  private async sectionDepartmentId(sectionId: string): Promise<string> {
+    const sections = (await this.dataSource.query(
+      `SELECT course."department_id" AS "departmentId"
+       FROM "academic_sections" section
+       INNER JOIN "course_offerings" offering
+         ON offering."id" = section."course_offering_id"
+       INNER JOIN "courses" course
+         ON course."id" = offering."course_id"
+       WHERE section."id" = $1`,
+      [sectionId],
+    )) as Array<{ departmentId: string }>;
+    const departmentId = sections[0]?.departmentId;
+    if (!departmentId) throw new NotFoundException('Academic section not found.');
+    return departmentId;
+  }
+
+  private activeRoleAssignments(userId: string): Promise<UserRoleAssignmentEntity[]> {
+    return this.dataSource.getRepository(UserRoleAssignmentEntity).find({
+      where: {
+        userId,
+        revokedAt: IsNull(),
+        assignedAt: LessThanOrEqual(new Date()),
+      },
+      relations: { role: true },
+    });
   }
 }

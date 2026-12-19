@@ -235,17 +235,48 @@ export class RemainingAcademicService {
   }
 
   async createTraining(studentUserId:string,siteName:string,supervisorName:string,startsAt:string,endsAt:string,requiredHours:number,user:UserEntity) {
-    this.assertEnabled(); this.assertActive(user); const start=new Date(startsAt), end=new Date(endsAt);
+    this.assertEnabled();
+    this.assertActive(user);
+    const start=new Date(startsAt), end=new Date(endsAt);
     if(!Number.isInteger(requiredHours)||requiredHours<0||end<=start) throw new BadRequestException('A valid training period and non-negative required hours are required.');
+    await this.assertTrainingManagementScope(user, studentUserId);
     const saved=await this.training.save(this.training.create({studentUserId,siteName,supervisorName,startsAt:start,endsAt:end,requiredHours,completedHours:0,status:'planned'}));
     await this.audit(user,'FIELD_TRAINING_CREATED','field_training',saved.id,{}); return saved;
   }
   async updateTraining(id:string,completedHours:number,status:string,evaluation:unknown,user:UserEntity) {
-    this.assertEnabled(); const row=await this.training.findOneBy({id}); if(!row) throw new NotFoundException('Field training record not found.');
+    this.assertEnabled(); this.assertActive(user); const row=await this.training.findOneBy({id}); if(!row) throw new NotFoundException('Field training record not found.');
+    await this.assertTrainingManagementScope(user, row.studentUserId);
     if(!Number.isInteger(completedHours)||completedHours<0||completedHours>row.requiredHours) throw new BadRequestException('Completed hours exceed the valid range.');
     if(!['planned','active','completed','cancelled'].includes(status)) throw new BadRequestException('Invalid field-training status.');
     row.completedHours=completedHours; row.status=status; row.evaluation=evaluation||null; const saved=await this.training.save(row);
     await this.audit(user,'FIELD_TRAINING_UPDATED','field_training',id,{completedHours,status}); return saved;
+  }
+
+  private async assertTrainingManagementScope(user: UserEntity, studentUserId: string): Promise<void> {
+    const placements = (await this.dataSource.query(
+      `SELECT program."department_id" AS "departmentId"
+       FROM "student_academic_placements" placement
+       INNER JOIN "academic_programs" program
+         ON program."id" = placement."academic_program_id"
+       WHERE placement."user_id" = $1
+         AND placement."effective_to" IS NULL
+         AND placement."effective_from" <= CURRENT_DATE
+         AND program."status" = 'active'
+         AND program."deleted_at" IS NULL
+       ORDER BY placement."effective_from" DESC, placement."recorded_at" DESC
+       LIMIT 1`,
+      [studentUserId],
+    )) as Array<{ departmentId: string }>;
+    const departmentId = placements[0]?.departmentId;
+    if (!departmentId) {
+      throw new ForbiddenException('Field training requires an active student department placement.');
+    }
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.graduation.manage',
+      roleCodes: ['instructor', 'department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
   }
 
   async createTicket(category:string,subject:string,description:string,priority:'low'|'normal'|'high'|'urgent',user:UserEntity) {
@@ -253,12 +284,50 @@ export class RemainingAcademicService {
     await this.audit(user,'HELPDESK_TICKET_CREATED','helpdesk_ticket',saved.id,{}); return saved;
   }
   async ticketInbox(user:UserEntity) { this.assertEnabled(); this.assertActive(user); return this.tickets.find({where:{requesterUserId:user.id},order:{createdAt:'DESC'}}); }
-  async listTickets() { this.assertEnabled(); return this.tickets.find({order:{createdAt:'DESC'},take:100}); }
+  async listTickets(user:UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    const tickets = await this.tickets.find({order:{createdAt:'DESC'},take:100});
+    const authorized = [];
+    for (const ticket of tickets) {
+      try {
+        await this.assertSupportTicketScope(user, ticket.requesterUserId);
+        authorized.push(ticket);
+      } catch (error) {
+        if (!(error instanceof ForbiddenException)) throw error;
+      }
+    }
+    return authorized;
+  }
   async updateTicket(id:string,status:string,priority:string,assignedToUserId:string|undefined,resolution:string|undefined,user:UserEntity) {
-    this.assertEnabled(); const ticket=await this.tickets.findOneBy({id}); if(!ticket) throw new NotFoundException('Ticket not found.');
+    this.assertEnabled(); this.assertActive(user); const ticket=await this.tickets.findOneBy({id}); if(!ticket) throw new NotFoundException('Ticket not found.');
+    await this.assertSupportTicketScope(user, ticket.requesterUserId);
     if(!['open','in_progress','waiting','resolved','closed','cancelled'].includes(status)||!['low','normal','high','urgent'].includes(priority)) throw new BadRequestException('Invalid ticket status or priority.');
     ticket.status=status; ticket.priority=priority; ticket.assignedToUserId=assignedToUserId||ticket.assignedToUserId; ticket.resolution=resolution||ticket.resolution; ticket.resolvedAt=['resolved','closed'].includes(status)?new Date():null;
     const saved=await this.tickets.save(ticket); await this.audit(user,'HELPDESK_TICKET_UPDATED','helpdesk_ticket',id,{status,priority}); return saved;
+  }
+  private async assertSupportTicketScope(user: UserEntity, requesterUserId: string): Promise<void> {
+    const placements = await this.dataSource.query(
+      `SELECT program."department_id" AS "departmentId"
+       FROM "student_academic_placements" placement
+       INNER JOIN "academic_programs" program ON program."id" = placement."academic_program_id"
+       WHERE placement."user_id" = $1
+         AND placement."effective_to" IS NULL
+         AND placement."effective_from" <= CURRENT_DATE
+         AND program."status" = 'active'
+         AND program."deleted_at" IS NULL
+       ORDER BY placement."effective_from" DESC, placement."recorded_at" DESC
+       LIMIT 1`,
+      [requesterUserId],
+    ) as Array<{ departmentId: string }>;
+    const departmentId = placements[0]?.departmentId;
+    if (!departmentId) throw new ForbiddenException('Support ticket has no verifiable department scope.');
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.support.manage',
+      roleCodes: ['department_head'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
   }
   async addTicketComment(id:string,body:string,isInternal:boolean,user:UserEntity) {
     this.assertEnabled(); this.assertActive(user);
@@ -280,7 +349,29 @@ export class RemainingAcademicService {
   }
 
   async enqueueNotification(recipientUserId:string,type:string,title:string,body:string,payload:unknown,user:UserEntity) {
-    this.assertEnabled(); this.assertActive(user); const saved=await this.notifications.save(this.notifications.create({recipientUserId,type,title,body,payload:payload||null,status:'pending',attemptCount:0,nextAttemptAt:new Date()}));
+    this.assertEnabled(); this.assertActive(user);
+    const placements = await this.dataSource.query(
+      `SELECT program."department_id" AS "departmentId"
+       FROM "student_academic_placements" placement
+       INNER JOIN "academic_programs" program ON program."id" = placement."academic_program_id"
+       WHERE placement."user_id" = $1
+         AND placement."effective_to" IS NULL
+         AND placement."effective_from" <= CURRENT_DATE
+         AND program."status" = 'active'
+         AND program."deleted_at" IS NULL
+       ORDER BY placement."effective_from" DESC, placement."recorded_at" DESC
+       LIMIT 1`,
+      [recipientUserId],
+    ) as Array<{ departmentId: string }>;
+    const departmentId = placements[0]?.departmentId;
+    if (!departmentId) throw new ForbiddenException('Notification recipient has no verifiable department scope.');
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.support.manage',
+      roleCodes: ['department_head'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
+    const saved=await this.notifications.save(this.notifications.create({recipientUserId,type,title,body,payload:payload||null,status:'pending',attemptCount:0,nextAttemptAt:new Date()}));
     await this.audit(user,'NOTIFICATION_ENQUEUED','notification',saved.id,{}); return saved;
   }
   async notificationsForUser(user:UserEntity) { this.assertEnabled(); this.assertActive(user); return this.notifications.find({where:{recipientUserId:user.id},order:{createdAt:'DESC'}}); }
@@ -307,11 +398,26 @@ export class RemainingAcademicService {
     return { delivered };
   }
   async createCalendarEvent(title:string,description:string|undefined,startsAt:string,endsAt:string,scopeType:string,scopeId:string|undefined,user:UserEntity) {
-    this.assertEnabled(); const start=new Date(startsAt), end=new Date(endsAt); if(end<start) throw new BadRequestException('Calendar end cannot precede start.');
+    this.assertEnabled(); this.assertActive(user); const start=new Date(startsAt), end=new Date(endsAt); if(end<start) throw new BadRequestException('Calendar end cannot precede start.');
     if(!['global','department','section'].includes(scopeType)) throw new BadRequestException('Invalid calendar scope.');
     if(scopeType!=='global'&&!scopeId) throw new BadRequestException('Scoped calendar events require scope ID.');
-    if (scopeType === 'department' && (!user.departmentId || user.departmentId !== scopeId)) {
-      throw new ForbiddenException('Department-scoped calendar events require an exact assigned department scope.');
+    if (scopeType === 'global') {
+      throw new ForbiddenException('Department or section users cannot publish global calendar events.');
+    }
+    if (scopeType === 'department') {
+      if ((user as UserEntity & { departmentId?: string }).departmentId &&
+          (user as UserEntity & { departmentId?: string }).departmentId !== scopeId) {
+        throw new ForbiddenException('Department-scoped calendar events require an exact assigned department scope.');
+      }
+      await this.authorization.assertScopedPermission(user, {
+        permissionCode: 'academic.sections.manage',
+        roleCodes: ['department_head', 'instructor'],
+        scopeType: 'department',
+        scopeId: scopeId!,
+      });
+    }
+    if (scopeType === 'section') {
+      await this.assertSectionTeacher(scopeId!, user);
     }
     const saved=await this.calendar.save(this.calendar.create({title,description:description||null,startsAt:start,endsAt:end,scopeType,scopeId:scopeType==='global'?null:scopeId||null,status:'published',createdByUserId:user.id}));
     await this.audit(user,'CALENDAR_EVENT_CREATED','academic_calendar_event',saved.id,{}); return saved;
@@ -368,6 +474,26 @@ export class RemainingAcademicService {
     if (input.courseId === input.prerequisiteCourseId) throw new BadRequestException('A course cannot prerequisite itself.');
     const effectiveFrom = new Date(input.effectiveFrom);
     if (Number.isNaN(effectiveFrom.getTime())) throw new BadRequestException('A valid prerequisite effective date is required.');
+    const courseRows = await this.dataSource.query(
+      `SELECT "department_id" AS "departmentId" FROM "courses" WHERE "id" = $1 AND "deleted_at" IS NULL`,
+      [input.courseId],
+    ) as Array<{ departmentId: string }>;
+    const prerequisiteRows = await this.dataSource.query(
+      `SELECT "department_id" AS "departmentId" FROM "courses" WHERE "id" = $1 AND "deleted_at" IS NULL`,
+      [input.prerequisiteCourseId],
+    ) as Array<{ departmentId: string }>;
+    const courseDepartmentId = courseRows[0]?.departmentId;
+    const prerequisiteDepartmentId = prerequisiteRows[0]?.departmentId;
+    if (!courseDepartmentId || !prerequisiteDepartmentId) throw new NotFoundException('Course or prerequisite course not found.');
+    if (courseDepartmentId !== prerequisiteDepartmentId) {
+      throw new ForbiddenException('Cross-department prerequisites require an authorized central administrator.');
+    }
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.structure.manage',
+      roleCodes: ['department_head', 'system_admin'],
+      scopeType: 'department',
+      scopeId: courseDepartmentId,
+    });
     await this.dataSource.query(
       `INSERT INTO "course_prerequisites" ("course_id","prerequisite_course_id","rule_group","minimum_outcome","effective_from","status","created_by_user_id") VALUES ($1,$2,$3,$4,$5,'draft',$6)`,
       [input.courseId,input.prerequisiteCourseId,input.ruleGroup,JSON.stringify(input.minimumOutcome||{}),effectiveFrom,user.id],

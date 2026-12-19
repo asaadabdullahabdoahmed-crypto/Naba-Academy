@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -17,7 +17,6 @@ import {
 } from '../infrastructure/persistence/assessment.entity';
 import { SaveAnswerDto, SubmitAttemptDto, ProctorEventDto } from '../presentation/dto/assessment.dto';
 import { AcademicTeacherSectionAssignmentEntity, AcademicSectionEntity } from '../infrastructure/persistence/academic-operations.entity';
-import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
 
 @Injectable()
 export class AssessmentService {
@@ -313,13 +312,6 @@ export class AssessmentService {
   private async assertAssignedInstructor(sectionId: string, user: UserEntity): Promise<void> {
     if (user.accountStatus !== 'active' || !user.emailVerifiedAt) {
       throw new ForbiddenException('An active authenticated instructor identity is required.');
-    }
-    if (this.dataSource) {
-      const administrativeAssignment = await this.dataSource.getRepository(UserRoleAssignmentEntity).findOne({
-        where: { userId: user.id, revokedAt: IsNull() },
-        relations: ['role'],
-      });
-      if (administrativeAssignment?.role?.code === 'system_admin') return;
     }
     if (!this.dataSource) throw new ForbiddenException('Assessment persistence is unavailable.');
     const assignment = await this.dataSource.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({

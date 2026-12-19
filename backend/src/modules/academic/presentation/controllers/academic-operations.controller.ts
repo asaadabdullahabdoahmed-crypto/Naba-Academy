@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
+import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
@@ -36,6 +37,7 @@ export class AcademicOperationsController {
 
   @Get('academic/sections/my')
   @Roles('instructor')
+  @Permissions('academic.sections.read')
   @Header('Cache-Control', 'no-store')
   listMySections(
     @Query() query: AcademicCatalogQueryDto,
@@ -56,6 +58,7 @@ export class AcademicOperationsController {
 
   @Get('academic/sections')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.read')
   @Header('Cache-Control', 'no-store')
   listSections(
     @Query() query: AcademicOperationsQueryDto,
@@ -66,6 +69,7 @@ export class AcademicOperationsController {
 
   @Post('academic/sections')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.manage')
   createSection(
     @Body() input: CreateAcademicSectionDto,
     @CurrentUser() user: UserEntity,
@@ -75,6 +79,7 @@ export class AcademicOperationsController {
 
   @Get('academic/sections/:sectionId/teachers')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.read')
   @Header('Cache-Control', 'no-store')
   listTeachers(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
@@ -86,6 +91,7 @@ export class AcademicOperationsController {
 
   @Post('academic/sections/:sectionId/teachers')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.teacher_assignments.manage')
   assignTeacher(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @Body() input: AssignTeacherDto,
@@ -96,6 +102,7 @@ export class AcademicOperationsController {
 
   @Delete('academic/sections/:sectionId/teachers/:teacherUserId')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.teacher_assignments.manage')
   unassignTeacher(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @Param('teacherUserId', new ParseUUIDPipe({ version: '4' })) teacherUserId: string,
@@ -106,6 +113,7 @@ export class AcademicOperationsController {
 
   @Get('academic/sections/:sectionId/students')
   @Roles('system_admin', 'department_head', 'instructor')
+  @Permissions('academic.sections.read')
   @Header('Cache-Control', 'no-store')
   listEnrolledStudents(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
@@ -117,6 +125,7 @@ export class AcademicOperationsController {
 
   @Post('academic/sections/:sectionId/enrollments')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.enrollments.manage')
   enrollStudent(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @Body() input: AdminEnrollStudentDto,
@@ -127,6 +136,7 @@ export class AcademicOperationsController {
 
   @Patch('academic/sections/:sectionId')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.manage')
   updateSection(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @Body() input: UpdateAcademicSectionDto,
@@ -137,6 +147,7 @@ export class AcademicOperationsController {
 
   @Post('academic/sections/:sectionId/open')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.manage')
   openSection(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @CurrentUser() user: UserEntity,
@@ -146,6 +157,7 @@ export class AcademicOperationsController {
 
   @Post('academic/sections/:sectionId/close')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.manage')
   closeSection(
     @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
     @CurrentUser() user: UserEntity,
@@ -165,6 +177,7 @@ export class AcademicOperationsController {
 
   @Delete('academic/enrollments/:enrollmentId')
   @Roles('system_admin', 'department_head')
+  @Permissions('academic.enrollments.manage')
   cancelEnrollment(
     @Param('enrollmentId', new ParseUUIDPipe({ version: '4' })) enrollmentId: string,
     @Body() input: CancelEnrollmentDto,

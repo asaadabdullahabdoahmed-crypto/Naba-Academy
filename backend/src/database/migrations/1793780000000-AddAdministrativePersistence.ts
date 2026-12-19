@@ -51,13 +51,6 @@ export class AddAdministrativePersistence1793780000000 implements MigrationInter
         CONSTRAINT "fk_study_plan_course_course" FOREIGN KEY ("course_id") REFERENCES "courses"("id") ON DELETE RESTRICT
       );
 
-      CREATE TABLE "migration_179378_role_permission_grants" (
-        "role_id" uuid NOT NULL,
-        "permission_id" uuid NOT NULL,
-        "granted_at" timestamptz NOT NULL,
-        PRIMARY KEY ("role_id", "permission_id")
-      );
-
       CREATE TABLE "migration_179378_permissions" (
         "code" varchar(120) PRIMARY KEY,
         "name_ar" varchar(160) NOT NULL,
@@ -103,46 +96,6 @@ export class AddAdministrativePersistence1793780000000 implements MigrationInter
       FROM inserted_permissions;
     `);
 
-    await queryRunner.query(`
-      WITH intended_grants AS (
-        SELECT r.id AS role_id, p.id AS permission_id
-        FROM "roles" r
-        CROSS JOIN "permissions" p
-        WHERE r.code = 'system_admin'
-          AND (p.code LIKE 'academic.%' OR p.code = 'system.health.read')
-        UNION
-        SELECT r.id AS role_id, p.id AS permission_id
-        FROM "roles" r
-        CROSS JOIN "permissions" p
-        WHERE r.code = 'department_head'
-          AND p.code IN (
-            'academic.students.read',
-            'academic.structure.manage',
-            'academic.catalog.read',
-            'academic.sections.manage',
-            'academic.sections.read',
-            'academic.enrollments.manage',
-            'academic.admissions.manage',
-            'academic.registration.manage',
-            'academic.grades.manage',
-            'academic.assessments.manage',
-            'academic.reports.read',
-            'academic.audit.read',
-            'academic.support.manage'
-          )
-      ),
-      inserted_grants AS (
-        INSERT INTO "role_permissions" ("role_id", "permission_id")
-        SELECT role_id, permission_id
-        FROM intended_grants
-        ON CONFLICT DO NOTHING
-        RETURNING "role_id", "permission_id", "granted_at"
-      )
-      INSERT INTO "migration_179378_role_permission_grants"
-        ("role_id", "permission_id", "granted_at")
-      SELECT "role_id", "permission_id", "granted_at"
-      FROM inserted_grants;
-    `);
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
@@ -167,13 +120,6 @@ export class AddAdministrativePersistence1793780000000 implements MigrationInter
       }
 
       await queryRunner.query(`
-        DELETE FROM "role_permissions" role_permission
-        USING "migration_179378_role_permission_grants" migration_grant
-        WHERE role_permission."role_id" = migration_grant."role_id"
-          AND role_permission."permission_id" = migration_grant."permission_id"
-          AND role_permission."granted_at" = migration_grant."granted_at";
-      `);
-      await queryRunner.query(`
         DELETE FROM "permissions" permission
         USING "migration_179378_permissions" migration_permission
         WHERE permission."code" = migration_permission."code"
@@ -187,9 +133,6 @@ export class AddAdministrativePersistence1793780000000 implements MigrationInter
             WHERE role_permission."permission_id" = permission."id"
           );
       `);
-      await queryRunner.query(
-        `DROP TABLE "migration_179378_role_permission_grants";`,
-      );
       await queryRunner.query(`DROP TABLE "migration_179378_permissions";`);
       await queryRunner.query(`DROP TABLE "study_plan_courses";`);
       await queryRunner.query(`DROP TABLE "study_plans";`);

@@ -4,6 +4,8 @@ import { Repository } from 'typeorm';
 import { UserRoleAssignmentEntity } from '../../infrastructure/persistence/entities/user-role-assignment.entity';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
 import { ROLES_KEY } from '../decorators/roles.decorator';
+import { PERMISSIONS_KEY } from '../decorators/permissions.decorator';
+import { RolePermissionEntity } from '../../infrastructure/persistence/entities/role-permission.entity';
 import { RolesGuard } from './roles.guard';
 
 describe('RolesGuard', () => {
@@ -13,6 +15,9 @@ describe('RolesGuard', () => {
   let getAllAndOverride: jest.SpyInstance;
   let roleAssignmentRepository: jest.Mocked<
     Pick<Repository<UserRoleAssignmentEntity>, 'find'>
+  >;
+  let rolePermissionRepository: jest.Mocked<
+    Pick<Repository<RolePermissionEntity>, 'find'>
   >;
   let guard: RolesGuard;
 
@@ -32,11 +37,19 @@ describe('RolesGuard', () => {
     roleAssignmentRepository = {
       find: jest.fn(),
     };
-    guard = new RolesGuard(reflector, roleAssignmentRepository);
+    rolePermissionRepository = {
+      find: jest.fn(),
+    };
+    guard = new RolesGuard(reflector, roleAssignmentRepository, rolePermissionRepository);
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY ? ['student'] : undefined,
+    );
   });
 
   it('allows an authenticated user with an active required role', async () => {
-    getAllAndOverride.mockReturnValue(['student']);
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY ? ['student'] : undefined,
+    );
     roleAssignmentRepository.find.mockResolvedValue([
       { role: { code: 'student' } } as UserRoleAssignmentEntity,
     ]);
@@ -88,5 +101,46 @@ describe('RolesGuard', () => {
       ForbiddenException,
     );
     expect(roleAssignmentRepository.find).not.toHaveBeenCalled();
+  });
+
+  it('denies an active role when the persisted permission grant is missing', async () => {
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY
+        ? ['department_head']
+        : key === PERMISSIONS_KEY
+          ? ['academic.reports.read']
+          : undefined,
+    );
+    roleAssignmentRepository.find.mockResolvedValue([
+      { roleId: 'role-1', role: { code: 'department_head' } } as UserRoleAssignmentEntity,
+    ]);
+    rolePermissionRepository.find.mockResolvedValue([]);
+
+    await expect(
+      guard.canActivate(createContext({ id: 'department-head-1' })),
+    ).rejects.toThrow('Missing required permission');
+  });
+
+  it('allows an active role with a matching persisted permission grant', async () => {
+    getAllAndOverride.mockImplementation((key: string) =>
+      key === ROLES_KEY
+        ? ['department_head']
+        : key === PERMISSIONS_KEY
+          ? ['academic.reports.read']
+          : undefined,
+    );
+    roleAssignmentRepository.find.mockResolvedValue([
+      { roleId: 'role-1', role: { code: 'department_head' } } as UserRoleAssignmentEntity,
+    ]);
+    rolePermissionRepository.find.mockResolvedValue([
+      {
+        roleId: 'role-1',
+        permission: { code: 'academic.reports.read' },
+      } as RolePermissionEntity,
+    ]);
+
+    await expect(
+      guard.canActivate(createContext({ id: 'department-head-1' })),
+    ).resolves.toBe(true);
   });
 });

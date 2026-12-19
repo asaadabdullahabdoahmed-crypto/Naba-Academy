@@ -96,17 +96,7 @@ export class AcademicAuthorizationService {
       throw new ForbiddenException('The academic scope is missing or inactive');
     }
 
-    const grants = await this.rolePermissions.find({
-      where: { roleId: In([matchingAssignments[0].roleId]) },
-      relations: ['permission'],
-    });
-    if (
-      !grants.some(
-        (grant) => grant.permission?.code === requirement.permissionCode,
-      )
-    ) {
-      throw new ForbiddenException('The assigned role lacks the required permission');
-    }
+    await this.assertPermissionGranted(matchingAssignments[0].roleId, requirement.permissionCode);
   }
 
   private assertActivePrincipal(
@@ -207,5 +197,15 @@ export class AcademicAuthorizationService {
     }
 
     return false;
+  }
+
+  private async assertPermissionGranted(roleId: string, permissionCode: string): Promise<void> {
+    const grants = await this.rolePermissions.find({
+      where: { roleId: In([roleId]) },
+      relations: ['permission'],
+    });
+    if (!grants.some((grant) => grant.permission?.code === permissionCode)) {
+      throw new ForbiddenException('The assigned role lacks the required permission');
+    }
   }
 }

@@ -48,14 +48,7 @@ describe('administrative persistence migration safety', () => {
     expect(schemaAndPermissionSql).toContain(
       'INSERT INTO "migration_179378_permissions"',
     );
-    expect(schemaAndPermissionSql).toContain('INSERT INTO "role_permissions"');
-    expect(schemaAndPermissionSql).toContain('RETURNING "role_id", "permission_id", "granted_at"');
-    expect(schemaAndPermissionSql).toContain(
-      'INSERT INTO "migration_179378_role_permission_grants"',
-    );
-    expect(schemaAndPermissionSql).toContain(
-      "(p.code LIKE 'academic.%' OR p.code = 'system.health.read')",
-    );
+    expect(schemaAndPermissionSql).not.toContain('INSERT INTO "role_permissions"');
   });
 
   it('refuses to roll back when administrative data exists and performs no drops or grant changes', async () => {
@@ -90,7 +83,7 @@ describe('administrative persistence migration safety', () => {
     expect(rollbackTransaction).toHaveBeenCalledTimes(1);
   });
 
-  it('reverts only role grants recorded as inserted by this migration', async () => {
+  it('does not alter role grants when rolling back permission metadata', async () => {
     const { queryRunner, query, startTransaction, commitTransaction } =
       createQueryRunner();
     query.mockImplementation(async (statement: string) => {
@@ -101,21 +94,16 @@ describe('administrative persistence migration safety', () => {
     await new AddAdministrativePersistence1793780000000().down(queryRunner);
 
     const statements = query.mock.calls.map(([statement]) => statement);
-    const grantCleanup = statements.find((statement) =>
-      statement.includes('DELETE FROM "role_permissions"'),
-    );
     expect(startTransaction).toHaveBeenCalledTimes(1);
-    expect(grantCleanup).toContain('"migration_179378_role_permission_grants"');
-    expect(grantCleanup).toContain('role_permission."granted_at" = migration_grant."granted_at"');
+    expect(statements.some((statement) => statement.includes('DELETE FROM "role_permissions"'))).toBe(
+      false,
+    );
     const permissionCleanup = statements.find((statement) =>
       statement.includes('DELETE FROM "permissions"'),
     );
     expect(permissionCleanup).toContain('"migration_179378_permissions"');
     expect(permissionCleanup).toContain('IS NOT DISTINCT FROM');
     expect(permissionCleanup).toContain('NOT EXISTS');
-    expect(statements.indexOf(grantCleanup!)).toBeLessThan(
-      statements.indexOf('DROP TABLE "study_plan_courses";'),
-    );
     expect(commitTransaction).toHaveBeenCalledTimes(1);
   });
 

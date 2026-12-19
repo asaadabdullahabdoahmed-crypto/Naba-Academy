@@ -67,4 +67,7 @@ export class UserRoleAssignmentEntity {
 
   @Column({ type: 'varchar', length: 500, nullable: true, name: 'revocation_reason' })
   revocationReason!: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true, name: 'approval_reference' })
+  approvalReference!: string | null;
 }

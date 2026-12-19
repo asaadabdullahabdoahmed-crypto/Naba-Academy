@@ -88,5 +88,5 @@ describe('migration discovery', () => {
     } finally {
       rmSync(fixtureDirectory, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 });

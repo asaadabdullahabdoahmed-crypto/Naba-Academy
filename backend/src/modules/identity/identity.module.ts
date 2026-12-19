@@ -27,6 +27,8 @@ import { CsrfGuard } from './presentation/guards/csrf.guard';
 import { OriginRefererGuard } from './presentation/guards/origin-referer.guard';
 import { RateLimiterGuard } from './presentation/guards/rate-limiter.guard';
 import { RolesGuard } from './presentation/guards/roles.guard';
+import { RolePermissionProvisioningService } from './application/services/role-permission-provisioning.service';
+import { AdministratorBootstrapService } from './application/services/administrator-bootstrap.service';
 
 export const IDENTITY_ENTITIES = [
   UserEntity,
@@ -63,6 +65,8 @@ export const IDENTITY_ENTITIES = [
     AuthenticationService,
     SessionService,
     PasswordResetService,
+    RolePermissionProvisioningService,
+    AdministratorBootstrapService,
     IdentityRateLimiterService,
     SessionAuthGuard,
     CsrfGuard,
@@ -82,6 +86,8 @@ export const IDENTITY_ENTITIES = [
     AuthenticationService,
     SessionService,
     PasswordResetService,
+    RolePermissionProvisioningService,
+    AdministratorBootstrapService,
     IdentityRateLimiterService,
     SessionAuthGuard,
     CsrfGuard,
