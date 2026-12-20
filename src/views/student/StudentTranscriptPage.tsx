@@ -70,7 +70,7 @@ export const StudentTranscriptPage: React.FC<StudentTranscriptPageProps> = ({ lo
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer"
           >
             <Download size={14} className="text-[#D6A53A]" />
-            <span>{isAr ? 'تحميل نسخة رقمية' : 'Export Copy'}</span>
+            <span>{isAr ? 'طلب نسخة رسمية' : 'Request Official Copy'}</span>
           </button>
         </div>
       }
@@ -113,13 +113,13 @@ export const StudentTranscriptPage: React.FC<StudentTranscriptPageProps> = ({ lo
           </div>
 
           <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'لا توجد فصول دراسية منتهية وموثقة في السجل حالياً' : 'No finalized semester records on transcript currently'}
+            {isAr ? 'تفاصيل السجل الأكاديمي غير متصلة' : 'Transcript detail records are not connected'}
           </h3>
 
           <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
             {isAr
-              ? 'يتم إصدار السجل الأكاديمي التراكمي وتحديث الدرجات تلقائيًا بعد اختتام الاختبارات النهائية للفصل الدراسي وتدقيق النتائج رسميًا.'
-              : 'Cumulative transcript records and earned credits are updated automatically following final semester grade closure and official verification.'}
+              ? 'لا توجد واجهة متصلة لاستعراض المقررات والدرجات والساعات المعتمدة في السجل. لا تعني هذه الحالة عدم وجود سجل أكاديمي.'
+              : 'No connected API provides transcript course, grade, or earned-credit records. This does not indicate that academic history is absent.'}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">

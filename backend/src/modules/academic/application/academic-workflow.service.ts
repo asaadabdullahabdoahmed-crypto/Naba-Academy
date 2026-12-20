@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource, IsNull, LessThanOrEqual, Repository } from 'typeorm';
+import { DataSource, In, IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Inject } from '@nestjs/common';
 import { randomUUID } from 'crypto';
@@ -85,6 +85,83 @@ export class AcademicWorkflowService {
     await this.assertAssignedInstructor(assignment.sectionId, user);
     assignment.status = 'published';
     return this.assignments.save(assignment);
+  }
+
+  async listInstructorAssignments(sectionId: string, user: UserEntity) {
+    this.assertEnabled();
+    await this.assertAssignedInstructor(sectionId, user);
+    const assignments = await this.assignments.find({
+      where: { sectionId },
+      relations: ['section', 'section.courseOffering', 'section.courseOffering.course', 'section.courseOffering.term'],
+      order: { createdAt: 'DESC' },
+    });
+    return assignments.map((assignment) => this.assignmentSummary(assignment));
+  }
+
+  async listMyAssignments(user: UserEntity) {
+    this.assertEnabled();
+    await this.assertActivePrincipal(user);
+    const enrollments = await this.enrollments.find({
+      where: { studentUserId: user.id, status: 'active' },
+    });
+    const sectionIds = [...new Set(enrollments.map(({ sectionId }) => sectionId))];
+    if (sectionIds.length === 0) return [];
+
+    const assignments = await this.assignments.find({
+      where: { sectionId: In(sectionIds), status: 'published' },
+      relations: ['section', 'section.courseOffering', 'section.courseOffering.course', 'section.courseOffering.term'],
+      order: { dueAt: 'ASC' },
+    });
+    if (assignments.length === 0) return [];
+
+    const submissions = await this.submissions.find({
+      where: {
+        studentUserId: user.id,
+        assignmentId: In(assignments.map(({ id }) => id)),
+      },
+    });
+    const submissionsByAssignment = new Map(
+      submissions.map((submission) => [submission.assignmentId, submission]),
+    );
+    return assignments.map((assignment) => {
+      const submission = submissionsByAssignment.get(assignment.id);
+      return {
+        ...this.assignmentSummary(assignment),
+        submission: submission
+          ? {
+            id: submission.id,
+            status: submission.status,
+            awardedPoints: submission.awardedPoints,
+            feedback: submission.feedback,
+            submittedAt: submission.submittedAt,
+            gradedAt: submission.gradedAt,
+          }
+          : null,
+      };
+    });
+  }
+
+  async listAssignmentSubmissions(assignmentId: string, user: UserEntity) {
+    this.assertEnabled();
+    const assignment = await this.assignments.findOneBy({ id: assignmentId });
+    if (!assignment) throw new NotFoundException('Assignment not found.');
+    await this.assertAssignedInstructor(assignment.sectionId, user);
+    const submissions = await this.submissions.find({
+      where: { assignmentId },
+      relations: ['student'],
+      order: { submittedAt: 'ASC' },
+    });
+    return submissions.map((submission) => ({
+      id: submission.id,
+      studentUserId: submission.studentUserId,
+      studentNameAr: submission.student.nameAr,
+      studentNameEn: submission.student.nameEn,
+      status: submission.status,
+      awardedPoints: submission.awardedPoints,
+      feedback: submission.feedback,
+      submittedAt: submission.submittedAt,
+      gradedAt: submission.gradedAt,
+    }));
   }
 
   async submitAssignment(assignmentId: string, privateObjectKey: string, user: UserEntity) {
@@ -242,6 +319,42 @@ export class AcademicWorkflowService {
         })),
       };
     }));
+  }
+
+  private assignmentSummary(assignment: AcademicAssignmentEntity) {
+    const section = assignment.section;
+    const offering = section.courseOffering;
+    const course = offering.course;
+    const term = offering.term;
+    return {
+      id: assignment.id,
+      sectionId: assignment.sectionId,
+      titleAr: assignment.titleAr,
+      titleEn: assignment.titleEn,
+      briefAr: assignment.briefAr,
+      briefEn: assignment.briefEn,
+      dueAt: assignment.dueAt,
+      maxPoints: assignment.maxPoints,
+      allowLate: assignment.allowLate,
+      status: assignment.status,
+      createdAt: assignment.createdAt,
+      section: {
+        id: section.id,
+        code: section.code,
+        course: {
+          id: course.id,
+          code: course.code,
+          nameAr: course.nameAr,
+          nameEn: course.nameEn,
+        },
+        term: {
+          id: term.id,
+          code: term.code,
+          nameAr: term.nameAr,
+          nameEn: term.nameEn,
+        },
+      },
+    };
   }
 
   async createAppeal(academicRecordId: string, reason: string, user: UserEntity) {

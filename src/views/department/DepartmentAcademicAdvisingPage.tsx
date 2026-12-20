@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Users, GraduationCap, BookOpen, CheckCircle2, Award, Search, ShieldCheck, AlertCircle } from 'lucide-react';
+import React from 'react';
+import { GraduationCap, ShieldCheck } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 
@@ -9,9 +9,7 @@ interface DepartmentAcademicAdvisingPageProps {
 
 export const DepartmentAcademicAdvisingPage: React.FC<DepartmentAcademicAdvisingPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
-  const [searchTerm, setSearchTerm] = useState('');
-
-  // Domain advising rosters from backend (empty state when not connected)
+  // Advisor assignments and academic-risk records have no connected API yet.
   const advisorRosters: { id: string; advisorNameAr: string; advisorNameEn: string; rankAr: string; rankEn: string; studentCount: number; atRiskCount: number }[] = [];
 
   return (
@@ -69,12 +67,12 @@ export const DepartmentAcademicAdvisingPage: React.FC<DepartmentAcademicAdvising
               <GraduationCap size={24} />
             </div>
             <h3 className="text-sm font-bold text-[#102033] mb-1">
-              {isAr ? 'لا تتوفر بيانات قوائم الإرشاد الأكاديمي حالياً' : 'No academic advising rosters currently available'}
+              {isAr ? 'بيانات الإرشاد الأكاديمي غير متصلة' : 'Academic advising data is not connected'}
             </h3>
             <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
               {isAr
-                ? 'يتم توزيع الطلاب على المرشدين الأكاديميين وتحديث السجلات الأكاديمية تلقائياً بالتنسيق مع وحدة الإرشاد بعمادة شؤون الطلاب.'
-                : 'Student advisor allocations and academic rosters are synchronized through the University Student Affairs Advising Unit.'}
+                ? 'لا توجد واجهة متصلة لتوزيع المرشدين أو متابعة المخاطر والتخرج. لا تعني هذه الحالة عدم وجود طلاب أو مرشدين.'
+                : 'No connected API provides advisor assignments, at-risk status, or graduation progress. Missing data does not mean students or advisors are absent.'}
             </p>
             <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EFF3F8] text-[11px] text-[#607086] border border-[#DCE3EB]">
               <ShieldCheck size={13} className="text-[#D6A53A]" />

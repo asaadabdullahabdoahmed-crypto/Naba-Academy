@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { AcademicWorkflowService } from '../../application/academic-workflow.service';
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
@@ -17,6 +17,35 @@ import {
 @UseGuards(SessionAuthGuard, RolesGuard)
 export class AcademicWorkflowController {
   constructor(private readonly workflows: AcademicWorkflowService) {}
+
+  @Get('academic/sections/:sectionId/assignments')
+  @Roles('instructor')
+  @Permissions('academic.sections.read')
+  @Header('Cache-Control', 'no-store')
+  listInstructorAssignments(
+    @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.workflows.listInstructorAssignments(sectionId, user);
+  }
+
+  @Get('students/me/academic-assignments')
+  @Roles('student')
+  @Header('Cache-Control', 'no-store')
+  listMyAssignments(@CurrentUser() user: UserEntity) {
+    return this.workflows.listMyAssignments(user);
+  }
+
+  @Get('academic/assignments/:assignmentId/submissions')
+  @Roles('instructor')
+  @Permissions('academic.grades.manage')
+  @Header('Cache-Control', 'no-store')
+  listAssignmentSubmissions(
+    @Param('assignmentId', new ParseUUIDPipe({ version: '4' })) assignmentId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.workflows.listAssignmentSubmissions(assignmentId, user);
+  }
 
   @Post('academic/assignments')
   @Roles('instructor')

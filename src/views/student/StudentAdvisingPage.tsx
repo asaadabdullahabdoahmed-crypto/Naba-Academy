@@ -17,10 +17,12 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
 
   const [messageText, setMessageText] = useState('');
   const [inquiryType, setInquiryType] = useState('plan');
+  const [saving, setSaving] = useState(false);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!messageText.trim()) return;
+    if (!messageText.trim() || saving) return;
+    setSaving(true);
     try {
       await createSupportTicket(
         'academic_advising',
@@ -32,10 +34,12 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
         messageText.trim(),
         'normal',
       );
-      toast.success(isAr ? 'تم إرسال الاستشارة الأكاديمية.' : 'Academic consultation submitted.');
+      toast.success(isAr ? 'تم تسجيل طلب الاستشارة.' : 'Advising support request submitted.');
       setMessageText('');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إرسال الاستشارة.' : 'Unable to submit the consultation.'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -44,8 +48,8 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
       title={isAr ? 'الإرشاد والتوجيه الأكاديمي' : 'Academic Advising & Guidance'}
       subtitle={
         isAr
-          ? 'التواصل الأكاديمي مع المرشد، التخطيط للمقررات، ومتابعة المسار التعليمي'
-          : 'Direct academic guidance, degree planning, and study progression'
+          ? 'تقديم طلبات دعم بشأن التخطيط الدراسي والتقدم الأكاديمي'
+          : 'Submit support requests about study planning and academic progress'
       }
       breadcrumbs={[
         { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
@@ -108,8 +112,8 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
               </h3>
               <p className="text-xs text-[#607086] mt-0.5">
                 {isAr
-                  ? 'سيتم توجيه طلبك إلى المرشد الأكاديمي المختص وموافقتك بالرد الرسمي'
-                  : 'Your inquiry will be routed to your designated academic advisor with formal feedback'}
+                  ? 'يُسجل الطلب كطلب دعم أكاديمي؛ لا تعرض هذه الصفحة تعيين مرشد أو حالة الرد.'
+                  : 'This creates an academic-advising support ticket; advisor assignment and replies are not shown on this page.'}
               </p>
             </div>
 
@@ -152,10 +156,11 @@ export const StudentAdvisingPage: React.FC<StudentAdvisingPageProps> = ({ locale
               <div className="flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs disabled:opacity-50"
                 >
                   <Send size={14} className="text-[#D6A53A]" />
-                  <span>{isAr ? 'إرسال الاستشارة' : 'Submit Consultation'}</span>
+                  <span>{saving ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'إرسال طلب الدعم' : 'Submit Support Request')}</span>
                 </button>
               </div>
             </form>

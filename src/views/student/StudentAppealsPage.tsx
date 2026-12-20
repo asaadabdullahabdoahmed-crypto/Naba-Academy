@@ -4,6 +4,7 @@ import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
 import { createAppeal, listMyAppeals } from '../../services/academicWorkflowClient';
+import { createSupportTicket } from '../../services/remainingAcademicClient';
 
 interface StudentAppealsPageProps {
   locale: Locale;
@@ -13,9 +14,10 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
   const { isAr } = useTranslation();
   const { toast } = useToast();
 
-  const [appealType, setAppealType] = useState('GRADE');
+  const [appealType, setAppealType] = useState<'GRADE'|'ABSENCE'|'EXAM_CONFLICT'|'GENERAL_SUPPORT'>('GRADE');
   const [courseCode, setCourseCode] = useState('');
   const [reason, setReason] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [appeals, setAppeals] = useState<Array<{ id: string; reason: string; status: string; createdAt: string }>>([]);
 
   useEffect(() => {
@@ -26,17 +28,37 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reason.trim() || !courseCode.trim()) {
-      toast.error(isAr ? 'يرجى إدخال رمز السجل الأكاديمي وسبب التظلم.' : 'Enter the academic record ID and appeal reason.');
+    if (!reason.trim() || (appealType === 'GRADE' && !courseCode.trim())) {
+      toast.error(isAr ? 'يرجى إدخال سبب الطلب ومعرّف السجل لتظلم الدرجات.' : 'Enter the request details and an academic record ID for grade appeals.');
       return;
     }
+    setSubmitting(true);
     try {
-      await createAppeal(courseCode.trim(), reason.trim());
-      setAppeals(await listMyAppeals());
-      toast.success(isAr ? 'تم إرسال التظلم للمراجعة.' : 'Appeal submitted for review.');
+      if (appealType === 'GRADE') {
+        await createAppeal(courseCode.trim(), reason.trim());
+        setAppeals(await listMyAppeals());
+        toast.success(isAr ? 'تم إرسال التظلم للمراجعة.' : 'Grade appeal submitted for review.');
+      } else {
+        const subjects: Record<string, [string, string]> = {
+          ABSENCE: ['Attendance inquiry', 'استفسار عن الحضور'],
+          EXAM_CONFLICT: ['Examination schedule conflict', 'تعارض جدول الاختبارات'],
+          GENERAL_SUPPORT: ['Academic support inquiry', 'استفسار دعم أكاديمي'],
+        };
+        const [subjectEn, subjectAr] = subjects[appealType];
+        await createSupportTicket(
+          'academic_advising',
+          isAr ? subjectAr : subjectEn,
+          reason.trim(),
+          'normal',
+        );
+        toast.success(isAr ? 'تم إرسال الطلب إلى الدعم الأكاديمي. لا يُعد ذلك اعتماداً لعذر أو استثناء.' : 'Request sent to academic support. This does not constitute approval of an excuse or exception.');
+      }
       setReason('');
+      setCourseCode('');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إرسال التظلم.' : 'Unable to submit appeal.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -59,12 +81,12 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
         <div className="lg:col-span-2 bg-white rounded-2xl border border-[#DCE3EB] p-6 md:p-8 shadow-xs space-y-5">
           <div>
             <h3 className="text-sm font-bold text-[#102033]">
-              {isAr ? 'تقديم تظلم أو طلب دعم جديد' : 'Submit New Appeal or Support Ticket'}
+              {isAr ? 'تقديم تظلم درجات أو طلب دعم أكاديمي' : 'Submit a Grade Appeal or Academic Support Request'}
             </h3>
             <p className="text-xs text-[#607086] mt-0.5">
               {isAr
-                ? 'تُراجع جميع الطلبات من قبل اللجنة الأكاديمية المختصة في الشؤون الطلابية'
-                : 'All requests are evaluated independently by the Academic Appeals Committee'}
+                ? 'تُرسل تظلمات الدرجات للمراجعة؛ أما الاستفسارات الأخرى فتُسجل كتذاكر دعم ولا تمثل قرارات اعتماد.'
+                : 'Grade appeals enter the review workflow; other inquiries are support tickets, not approval decisions.'}
             </p>
           </div>
 
@@ -77,7 +99,12 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
                 <select
                   aria-label={isAr ? 'نوع التظلم' : 'Appeal type'}
                   value={appealType}
-                  onChange={(e) => setAppealType(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === 'GRADE' || value === 'ABSENCE' || value === 'EXAM_CONFLICT' || value === 'GENERAL_SUPPORT') {
+                      setAppealType(value);
+                    }
+                  }}
                   className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3.5 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50] cursor-pointer"
                 >
                   <option value="GRADE">{isAr ? 'إعادة مراجعة رصد درجة' : 'Grade Verification / Re-check'}</option>
@@ -97,6 +124,8 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
                   value={courseCode}
                   onChange={(e) => setCourseCode(e.target.value)}
                   placeholder={isAr ? 'UUID للسجل الأكاديمي' : 'Academic record UUID'}
+                  required={appealType === 'GRADE'}
+                  disabled={appealType !== 'GRADE'}
                   className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3.5 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
                 />
               </div>
@@ -124,10 +153,11 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer"
+                disabled={submitting}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer disabled:opacity-60"
               >
                 <Send size={14} className="text-[#D6A53A]" />
-                <span>{isAr ? 'إرسال الطلب' : 'Submit Request'}</span>
+                <span>{submitting ? (isAr ? 'جارٍ الإرسال…' : 'Submitting…') : (isAr ? 'إرسال الطلب' : 'Submit Request')}</span>
               </button>
             </div>
           </form>
@@ -151,7 +181,7 @@ export const StudentAppealsPage: React.FC<StudentAppealsPageProps> = ({ locale }
 
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs space-y-3">
             <h3 className="text-xs font-bold text-[#102033]">
-              {isAr ? 'الطلبات السابقة' : 'Past Requests'}
+              {isAr ? 'تظلمات الدرجات السابقة' : 'Past Grade Appeals'}
             </h3>
             {appeals.length === 0 ? (
               <div className="text-center py-6 text-xs text-[#607086]">

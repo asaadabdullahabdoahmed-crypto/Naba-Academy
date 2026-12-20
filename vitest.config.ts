@@ -14,6 +14,7 @@ export default defineConfig({
       'src/views/admin/**/*.test.tsx',
       'src/views/alumni/**/*.test.tsx',
       'src/views/auth/**/*.test.tsx',
+      'src/views/department/**/*.test.tsx',
       'src/views/instructor/**/*.test.tsx',
       'src/views/student/**/*.test.tsx',
     ],

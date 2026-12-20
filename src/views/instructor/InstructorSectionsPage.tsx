@@ -5,7 +5,7 @@ import type { AcademicSection, AcademicSectionStudent } from '../../contracts/ac
 import { useTranslation } from '../../i18n/dictionaries';
 import type { Locale } from '../../i18n/dictionaries';
 import { ApiError } from '../../services/apiClient';
-import { academicOperationsClient } from '../../services/academicOperationsClient';
+import { listAllMySections, listAllStudentsInSection } from '../../services/academicOperationsClient';
 
 interface InstructorSectionsPageProps {
   locale: Locale;
@@ -34,9 +34,9 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    academicOperationsClient.listMySections({ page: 1, pageSize: 100 }, controller.signal)
+    listAllMySections(controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setSections(result.data);
+        if (!controller.signal.aborted) setSections(result);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
@@ -59,9 +59,9 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
     const controller = new AbortController();
     setRosterLoading(true);
     setRosterError('');
-    academicOperationsClient.listStudents(selectedId, { page: 1, pageSize: 100 }, controller.signal)
+    listAllStudentsInSection(selectedId, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setStudents(result.data);
+        if (!controller.signal.aborted) setStudents(result);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {

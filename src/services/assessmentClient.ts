@@ -176,21 +176,30 @@ export async function addBankQuestion(bankId: string, input: {
   });
 }
 
+export interface QuestionBankQuestion {
+  id: string;
+  bankId: string;
+  questionType: 'multiple_choice' | 'true_false' | 'short_answer';
+  textAr: string;
+  textEn: string;
+  optionsAr: string[] | null;
+  optionsEn: string[] | null;
+  points: number;
+  displayOrder: number;
+}
+
+export interface InstructorQuestionBank {
+  id: string;
+  sectionId: string;
+  titleAr: string;
+  titleEn: string;
+  questions: QuestionBankQuestion[];
+}
+
 export async function listQuestionBanks(sectionId: string) {
-  return apiRequest<Array<{
-    id: string;
-    attemptId: string;
-    titleAr: string;
-    titleEn: string;
-    questions: Array<{
-      id: string;
-      questionType: 'multiple_choice' | 'true_false' | 'short_answer';
-      textAr: string;
-      textEn: string;
-      points: number;
-      displayOrder: number;
-    }>;
-  }>>(`/assessments/sections/${encodeURIComponent(sectionId)}/question-banks`);
+  return apiRequest<InstructorQuestionBank[]>(
+    `/assessments/sections/${encodeURIComponent(sectionId)}/question-banks`,
+  );
 }
 
 export async function getManualAnswers(attemptId: string) {

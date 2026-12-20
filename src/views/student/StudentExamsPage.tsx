@@ -27,6 +27,8 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
   const [exams, setExams] = useState<ScheduledExamination[]>([]);
   const [selectedExam, setSelectedExam] = useState<ScheduledExamination | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   const isDetailView = Boolean(examId);
@@ -34,16 +36,20 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(false);
     const load = examId
-      ? getScheduledExamination(examId).then((exam) => setSelectedExam(exam))
-      : listScheduledExaminations().then((items) => setExams(items));
+      ? getScheduledExamination(examId).then((exam) => { if (active) setSelectedExam(exam); })
+      : listScheduledExaminations().then((items) => { if (active) setExams(items); });
     load.catch((error: unknown) => {
-      if (active) toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الاختبارات.' : 'Unable to load examinations.'));
+      if (active) {
+        setLoadError(true);
+        toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الاختبارات.' : 'Unable to load examinations.'));
+      }
     }).finally(() => {
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [examId, isAr, toast]);
+  }, [examId, isAr, retry, toast]);
 
   return (
     <PortalPage
@@ -88,6 +94,14 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
       }
     >
       <div className="space-y-6">
+        {loadError && (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <p>{isAr ? 'تعذر تحميل بيانات الاختبار؛ لا يمكن استنتاج حالة الجدول.' : 'Examination data could not be loaded; schedule status cannot be inferred.'}</p>
+            <button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-2 font-bold underline">
+              {isAr ? 'إعادة المحاولة' : 'Retry'}
+            </button>
+          </div>
+        )}
         {/* Proctored Environment Notice */}
         <div className="p-5 rounded-2xl bg-[#EFF3F8] border border-[#DCE3EB] flex items-start gap-4 shadow-xs">
           <div className="w-10 h-10 rounded-xl bg-[#082B50] text-[#D6A53A] flex items-center justify-center shrink-0">
@@ -105,7 +119,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
           </div>
         </div>
 
-        {isDetailView ? (
+        {isDetailView ? !loadError && (
           /* Single Exam Detail Shell */
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 md:p-8 shadow-xs space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#DCE3EB]">
@@ -156,7 +170,7 @@ export const StudentExamsPage: React.FC<StudentExamsPageProps> = ({ locale }) =>
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 text-center text-xs text-[#607086]">
             {isAr ? 'جاري تحميل جدول الاختبارات…' : 'Loading examination schedule…'}
           </div>
-          ) : exams.length > 0 ? (
+          ) : loadError ? null : exams.length > 0 ? (
           <div className="grid gap-3 md:grid-cols-2">
             {exams.map((exam) => (
               <Link key={exam.id} to={`/${locale}/student/exams/${exam.id}`} className="rounded-2xl border border-[#DCE3EB] bg-white p-5 text-start shadow-xs hover:border-[#082B50]">

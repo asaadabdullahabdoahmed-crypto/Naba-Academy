@@ -1,22 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Calendar, CheckCircle2, ClipboardList, LoaderCircle, Search, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import {
-  ClipboardList,
-  Upload,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Search,
-  Filter,
-  ArrowRight,
-  ArrowLeft,
-  Calendar,
-  BookOpen,
-} from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
-import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
-import { createAssignmentUploadUrl, submitAssignment } from '../../services/academicWorkflowClient';
+import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { ApiError } from '../../services/apiClient';
+import {
+  createAssignmentUploadUrl,
+  listMyAssignments,
+  StudentAcademicAssignment,
+  submitAssignment,
+} from '../../services/academicWorkflowClient';
 
 interface StudentAssignmentsPageProps {
   locale: Locale;
@@ -25,167 +19,220 @@ interface StudentAssignmentsPageProps {
 export const StudentAssignmentsPage: React.FC<StudentAssignmentsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
   const { toast } = useToast();
-  const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
-
-  const [searchTerm, setSearchTerm] = useState('');
+  const [assignments, setAssignments] = useState<StudentAcademicAssignment[]>([]);
+  const [selectedFiles, setSelectedFiles] = useState<Record<string, File | undefined>>({});
+  const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'submitted'>('all');
-  const [assignmentId, setAssignmentId] = useState('');
-  const [privateObjectKey, setPrivateObjectKey] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [submittingId, setSubmittingId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const text = (en: string, ar: string) => isAr ? ar : en;
 
-  const handleSubmit = async () => {
-    if (!assignmentId.trim() || (!selectedFile && !privateObjectKey.trim())) {
-      toast.error(isAr ? 'أدخل معرّف التكليف واختر ملفاً أو مفتاحاً خاصاً.' : 'Enter assignment ID and select a file or private key.');
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    listMyAssignments(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setAssignments(result);
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setAssignments([]);
+          setError(
+            cause instanceof ApiError
+              ? cause.message
+              : text('Unable to load your published assignments.', 'تعذر تحميل التكليفات المنشورة لك.'),
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [retry]);
+
+  const visibleAssignments = useMemo(() => assignments.filter((assignment) => {
+    const hasSubmission = assignment.submission !== null;
+    const matchesStatus = filterStatus === 'all'
+      || (filterStatus === 'submitted' ? hasSubmission : !hasSubmission);
+    const query = search.trim().toLocaleLowerCase();
+    const matchesSearch = !query || [
+      assignment.titleAr,
+      assignment.titleEn,
+      assignment.section.course.code,
+      assignment.section.course.nameAr,
+      assignment.section.course.nameEn,
+    ].some((value) => value.toLocaleLowerCase().includes(query));
+    return matchesStatus && matchesSearch;
+  }), [assignments, filterStatus, search]);
+
+  const handleSubmit = async (assignment: StudentAcademicAssignment) => {
+    const file = selectedFiles[assignment.id];
+    if (!file) {
+      toast.error(text('Choose a file before submitting.', 'اختر ملفاً قبل التسليم.'));
       return;
     }
-    setSubmitting(true);
+
+    setSubmittingId(assignment.id);
     try {
-      let objectKey = privateObjectKey.trim();
-      if (selectedFile) {
-        const upload = await createAssignmentUploadUrl(assignmentId.trim(), selectedFile.name, selectedFile.type || 'application/octet-stream');
-        const response = await fetch(upload.uploadUrl, {
-          method: 'PUT',
-          headers: { 'Content-Type': selectedFile.type || 'application/octet-stream' },
-          body: selectedFile,
-        });
-        if (!response.ok) throw new Error(isAr ? 'تعذر رفع الملف إلى التخزين الخاص.' : 'Unable to upload the file to private storage.');
-        objectKey = upload.key;
+      const upload = await createAssignmentUploadUrl(
+        assignment.id,
+        file.name,
+        file.type || 'application/octet-stream',
+      );
+      const response = await fetch(upload.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (!response.ok) {
+        throw new Error(text('Unable to upload the file to private storage.', 'تعذر رفع الملف إلى التخزين الخاص.'));
       }
-      await submitAssignment(assignmentId.trim(), objectKey);
-      toast.success(isAr ? 'تم تسجيل تسليم التكليف.' : 'Assignment submission recorded.');
-      setAssignmentId('');
-      setPrivateObjectKey('');
-      setSelectedFile(null);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تسليم التكليف.' : 'Unable to submit assignment.'));
+      await submitAssignment(assignment.id, upload.key);
+      setSelectedFiles((current) => ({ ...current, [assignment.id]: undefined }));
+      toast.success(text('Assignment submission recorded.', 'تم تسجيل تسليم التكليف.'));
+      setRetry((value) => value + 1);
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : text('Unable to submit assignment.', 'تعذر تسليم التكليف.'));
     } finally {
-      setSubmitting(false);
+      setSubmittingId('');
     }
   };
 
   return (
     <PortalPage
-      title={isAr ? 'التكليفات والواجبات الأكاديمية' : 'Assignments & Coursework'}
-      subtitle={
-        isAr
-          ? 'متابعة الواجبات الدراسية، تسليم التكليفات، ومراجعة التقييمات'
-          : 'Track academic coursework, submit assignments, and review grades'
-      }
+      title={text('Assignments & Coursework', 'التكليفات والواجبات الأكاديمية')}
+      subtitle={text('Review published assignments for your active sections, submit work, and see released feedback and marks.', 'استعرض تكليفات شعبك النشطة وسلّم أعمالك واطلع على الملاحظات والدرجات المنشورة.')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
-        { label: isAr ? 'التكليفات والواجبات' : 'Assignments' },
+        { label: text('Student Portal', 'بوابة الطالب'), path: `/${locale}/student/dashboard` },
+        { label: text('Assignments', 'التكليفات') },
       ]}
       locale={locale}
       actions={
-        <Link
-          to={`/${locale}/student/courses`}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs"
-        >
-          <BookOpen size={14} className="text-[#D6A53A]" />
-          <span>{isAr ? 'المقررات الدراسية' : 'My Courses'}</span>
+        <Link to={`/${locale}/student/courses`} className="inline-flex min-h-10 items-center rounded-lg bg-[#082B50] px-3 text-xs font-bold text-white">
+          {text('My Courses', 'المقررات الدراسية')}
         </Link>
       }
     >
-      <div className="space-y-6">
-        {/* Filter and Search Bar */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="relative w-full sm:w-96">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3.5 text-[#607086]" />
+      <div className="space-y-5">
+        {error && (
+          <div role="alert" className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <AlertCircle size={18} aria-hidden="true" />
+            <span>{error}</span>
+            <button type="button" className="ms-auto font-bold underline" onClick={() => setRetry((value) => value + 1)}>
+              {text('Retry', 'إعادة المحاولة')}
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:flex-row">
+          <label className="relative min-w-0 flex-1">
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#607086]" aria-hidden="true" />
             <input
-               aria-label={isAr ? 'البحث في التكليفات' : 'Search assignments'}
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={isAr ? 'البحث في عناوين التكليفات أو المقررات...' : 'Search assignments or courses...'}
-              className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl ps-10 pe-4 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50] transition-colors"
+              aria-label={text('Search assignments', 'البحث في التكليفات')}
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={text('Search assignment or course', 'البحث باسم التكليف أو المقرر')}
+              className="min-h-11 w-full rounded-lg border border-[#DCE3EB] ps-9 pe-3 text-sm"
             />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="inline-flex p-1 bg-[#F7F9FC] rounded-xl border border-[#DCE3EB] text-xs">
-              <button
-                type="button"
-                onClick={() => setFilterStatus('all')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                  filterStatus === 'all'
-                    ? 'bg-[#082B50] text-white shadow-xs'
-                    : 'text-[#607086] hover:text-[#102033]'
-                }`}
-              >
-                {isAr ? 'الكل' : 'All'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterStatus('pending')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                  filterStatus === 'pending'
-                    ? 'bg-[#082B50] text-white shadow-xs'
-                    : 'text-[#607086] hover:text-[#102033]'
-                }`}
-              >
-                {isAr ? 'قيد التسليم' : 'Pending'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilterStatus('submitted')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                  filterStatus === 'submitted'
-                    ? 'bg-[#082B50] text-white shadow-xs'
-                    : 'text-[#607086] hover:text-[#102033]'
-                }`}
-              >
-                {isAr ? 'تم التسليم' : 'Submitted'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:grid-cols-3">
-          <input aria-label={isAr ? 'معرّف التكليف' : 'Assignment UUID'} value={assignmentId} onChange={(event) => setAssignmentId(event.target.value)} placeholder={isAr ? 'معرّف التكليف UUID' : 'Assignment UUID'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
-          <div className="flex flex-col gap-2">
-            <input aria-label={isAr ? 'ملف التكليف' : 'Assignment file'} type="file" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} className="block w-full rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
-            <input aria-label={isAr ? 'مفتاح الملف الخاص' : 'Private object key'} value={privateObjectKey} onChange={(event) => setPrivateObjectKey(event.target.value)} placeholder={isAr ? 'أو مفتاح ملف خاص موجود' : 'Or existing private object key'} className="rounded-lg border border-[#DCE3EB] px-3 py-2 text-xs" />
-          </div>
-          <button type="button" onClick={handleSubmit} disabled={submitting} className="rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white disabled:opacity-60">
-            {submitting ? (isAr ? 'جاري التسليم…' : 'Submitting…') : (isAr ? 'تسليم التكليف' : 'Submit Assignment')}
-          </button>
-        </div>
-
-        {/* Factual Academic Empty State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
-            <ClipboardList size={28} className="text-[#082B50]" />
-          </div>
-
-          <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'لا توجد تكليفات أو واجبات مستحقة حالياً' : 'No assignments or coursework due at this time'}
-          </h3>
-
-          <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
-            {isAr
-              ? 'ستظهر هنا الواجبات والمشاريع المحددة مع مواعيد التسليم ودرجات التقييم فور اعتمادها ونشرها من قبل أساتذة المقررات.'
-              : 'Coursework tasks, submission deadlines, and evaluation marks will appear here once published by course instructors.'}
-          </p>
-
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to={`/${locale}/student/courses`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold transition-colors shadow-xs"
+          </label>
+          <label>
+            <span className="sr-only">{text('Filter assignments by submission status', 'تصفية التكليفات حسب حالة التسليم')}</span>
+            <select
+              aria-label={text('Filter assignments by submission status', 'تصفية التكليفات حسب حالة التسليم')}
+              value={filterStatus}
+              onChange={(event) => setFilterStatus(event.target.value as typeof filterStatus)}
+              className="min-h-11 w-full rounded-lg border border-[#DCE3EB] px-3 text-sm sm:w-48"
             >
-              <span>{isAr ? 'استعراض المقررات' : 'Go to Courses'}</span>
-              <ArrowIcon size={14} />
-            </Link>
-
-            <Link
-              to={`/${locale}/student/grades`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white hover:bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] text-xs font-semibold transition-colors"
-            >
-              <CheckCircle2 size={14} />
-              <span>{isAr ? 'سجل الدرجات والتقييم' : 'View Grades Record'}</span>
-            </Link>
-          </div>
+              <option value="all">{text('All', 'الكل')}</option>
+              <option value="pending">{text('Not submitted', 'غير مسلّم')}</option>
+              <option value="submitted">{text('Submitted', 'تم التسليم')}</option>
+            </select>
+          </label>
         </div>
+
+        {loading ? (
+          <div role="status" className="flex items-center gap-2 rounded-xl border border-[#DCE3EB] bg-white p-5 text-sm text-[#64748B]">
+            <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />{text('Loading assignments…', 'جارٍ تحميل التكليفات…')}
+          </div>
+        ) : visibleAssignments.length === 0 ? (
+          <div role="status" className="rounded-2xl border border-[#DCE3EB] bg-white p-8 text-center">
+            <ClipboardList size={28} className="mx-auto text-[#082B50]" aria-hidden="true" />
+            <h2 className="mt-3 font-bold text-[#102033]">
+              {assignments.length
+                ? text('No assignments match this search and filter.', 'لا توجد تكليفات تطابق البحث والتصفية.')
+                : text('No published assignments were returned for your active sections.', 'لم تُرجع الخدمة تكليفات منشورة لشعبك النشطة.')}
+            </h2>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {visibleAssignments.map((assignment) => {
+              const submission = assignment.submission;
+              return (
+                <article key={assignment.id} className="rounded-2xl border border-[#DCE3EB] bg-white p-4 sm:p-5">
+                  <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-[#607086]">
+                        {assignment.section.course.code} · {assignment.section.code} · {assignment.section.term.code}
+                      </p>
+                      <h2 className="mt-1 break-words font-bold text-[#102033]">{isAr ? assignment.titleAr : assignment.titleEn}</h2>
+                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-[#475569]">{isAr ? assignment.briefAr : assignment.briefEn}</p>
+                      <p className="mt-2 flex items-center gap-2 text-xs text-[#64748B]">
+                        <Calendar size={14} aria-hidden="true" />
+                        {text('Due', 'موعد التسليم')}: {new Intl.DateTimeFormat(locale === 'ar' ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(assignment.dueAt))}
+                        {' · '}{text('Maximum points', 'الدرجة القصوى')}: {assignment.maxPoints}
+                        {assignment.allowLate && ` · ${text('Late submissions allowed', 'التسليم المتأخر مسموح')}`}
+                      </p>
+                    </div>
+
+                    {submission ? (
+                      <div className="min-w-64 rounded-xl bg-[#F7F9FC] p-3 text-sm">
+                        <p className="flex items-center gap-2 font-bold text-[#102033]">
+                          <CheckCircle2 size={16} className="text-green-700" aria-hidden="true" />
+                          {submission.status === 'graded' ? text('Graded', 'تم التقييم') : text('Submitted', 'تم التسليم')}
+                        </p>
+                        <p className="mt-2 text-xs text-[#64748B]">
+                          {text('Submitted', 'تاريخ التسليم')}: {new Intl.DateTimeFormat(locale === 'ar' ? 'ar' : 'en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(submission.submittedAt))}
+                        </p>
+                        {submission.awardedPoints !== null && (
+                          <p className="mt-2 font-bold text-[#082B50]">{submission.awardedPoints} / {assignment.maxPoints}</p>
+                        )}
+                        {submission.feedback && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-[#475569]">{submission.feedback}</p>}
+                      </div>
+                    ) : (
+                      <div className="flex min-w-64 flex-col gap-2 rounded-xl bg-[#F7F9FC] p-3">
+                        <label className="text-xs font-semibold text-[#334155]">
+                          {text('Choose your submission file', 'اختر ملف التسليم')}
+                          <input
+                            type="file"
+                            aria-label={`${text('Submission file for', 'ملف التسليم للتكليف')} ${isAr ? assignment.titleAr : assignment.titleEn}`}
+                            onChange={(event) => setSelectedFiles((current) => ({
+                              ...current,
+                              [assignment.id]: event.target.files?.[0],
+                            }))}
+                            className="mt-1 block w-full text-xs"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          disabled={submittingId !== '' || !selectedFiles[assignment.id]}
+                          onClick={() => void handleSubmit(assignment)}
+                          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#082B50] px-3 text-xs font-bold text-white disabled:opacity-50"
+                        >
+                          <Upload size={15} aria-hidden="true" />
+                          {submittingId === assignment.id ? text('Submitting…', 'جارٍ التسليم…') : text('Submit assignment', 'تسليم التكليف')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     </PortalPage>
   );

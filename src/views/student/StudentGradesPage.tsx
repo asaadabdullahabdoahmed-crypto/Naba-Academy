@@ -17,18 +17,35 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
   const [results, setResults] = useState<PublishedExaminationResult[]>([]);
   const [gpa, setGpa] = useState<number | null>(null);
   const [scale, setScale] = useState<number | null>(null);
+  const [resultsLoading, setResultsLoading] = useState(true);
+  const [resultsError, setResultsError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   useEffect(() => {
+    let active = true;
+    setResultsLoading(true);
+    setResultsError(false);
     listPublishedExaminationResults()
-      .then(setResults)
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الدرجات المنشورة.' : 'Unable to load published grades.')));
+      .then((items) => { if (active) setResults(items); })
+      .catch((error: unknown) => {
+        if (active) {
+          setResults([]);
+          setResultsError(true);
+          toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الدرجات المنشورة.' : 'Unable to load published grades.'));
+        }
+      })
+      .finally(() => { if (active) setResultsLoading(false); });
     getGpa()
       .then((value) => {
+        if (!active) return;
         setGpa(value.gpa);
         setScale(value.scale ?? null);
       })
-      .catch(() => undefined);
-  }, [isAr, toast]);
+      .catch((error: unknown) => {
+        if (active) toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل المعدل التراكمي.' : 'Unable to load GPA.'));
+      });
+    return () => { active = false; };
+  }, [isAr, retry, toast]);
 
   return (
     <PortalPage
@@ -62,7 +79,7 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
             </span>
             <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">—</div>
             <span className="text-[11px] text-[#607086] mt-1 block">
-              {isAr ? 'بانتظار رصد درجات الفصل' : 'Awaiting term grade finalization'}
+              {isAr ? 'بيانات المعدل الفصلي غير متاحة من الخدمة الحالية' : 'Term GPA is not provided by the connected service'}
             </span>
           </div>
 
@@ -84,13 +101,24 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
               —
             </div>
             <span className="text-[11px] text-[#607086] mt-1 block">
-              {isAr ? 'حسب الخطة الدراسية' : 'Per study plan'}
+              {isAr ? 'تفاصيل الخطة الدراسية غير متصلة' : 'Study-plan credit data is not connected'}
             </span>
           </div>
         </div>
 
         {/* Published examination grades returned only by the academic backend */}
-        {results.length > 0 ? (
+        {resultsLoading ? (
+          <p role="status" className="rounded-xl border border-[#DCE3EB] bg-white p-5 text-sm text-[#607086]">
+            {isAr ? 'جارٍ تحميل النتائج المنشورة…' : 'Loading published results…'}
+          </p>
+        ) : resultsError ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+            <p>{isAr ? 'تعذر تحميل النتائج؛ لا يمكن استنتاج حالة الدرجات.' : 'Results could not be loaded; grade status cannot be inferred.'}</p>
+            <button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-2 font-bold underline">
+              {isAr ? 'إعادة المحاولة' : 'Retry'}
+            </button>
+          </div>
+        ) : results.length > 0 ? (
           <div className="grid gap-3 md:grid-cols-2">
             {results.map((result) => (
               <div key={result.attemptId} className="rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs">
@@ -112,13 +140,13 @@ export const StudentGradesPage: React.FC<StudentGradesPageProps> = ({ locale }) 
           </div>
 
           <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'لا توجد درجات مرصودة لهذا الفصل الدراسي حالياً' : 'No grades recorded for this term currently'}
+            {isAr ? 'لم تُرجع الخدمة نتائج اختبارات منشورة' : 'No published examination results were returned'}
           </h3>
 
           <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
             {isAr
-              ? 'تُعلن الدرجات وتفاصيل أعمال السنة والاختبارات الفصلية فور تدقيقها واعتمادها من مجلس القسم الأكاديمي ولجنة الرصد.'
-              : 'Grades, coursework marks, and final exam results will appear here once verified and approved by the academic department board.'}
+              ? 'تعرض هذه الصفحة نتائج الاختبارات المنشورة فقط. تُراجع درجات التكليفات في صفحة التكليفات؛ ولا توفر الخدمة الحالية كشفاً كاملاً أو معدل الفصل والساعات المكتسبة.'
+              : 'This page displays published examination results only. Assignment grades appear with coursework; the current service does not provide a complete transcript, term GPA, or earned credits.'}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">

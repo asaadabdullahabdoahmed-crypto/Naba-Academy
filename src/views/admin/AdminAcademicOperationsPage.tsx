@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, LoaderCircle, RefreshCw, Search } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import type {
@@ -7,13 +7,20 @@ import type {
   AcademicSectionStudent,
   AcademicTeacherAssignment,
 } from '../../contracts/academicOperations';
+import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from '../../i18n/dictionaries';
 import type { Locale } from '../../i18n/dictionaries';
+import { getAcademicDepartmentScopeIds } from '../../services/academicDepartmentScope';
 import { ApiError } from '../../services/apiClient';
 import { academicOperationsClient, type AcademicSectionInput } from '../../services/academicOperationsClient';
 
+export type AcademicOperationsPortal = 'admin' | 'department';
+export type AcademicOperationsMode = 'sections' | 'assignments' | 'enrollments';
+
 interface AdminAcademicOperationsPageProps {
   locale: Locale;
+  portalKey?: AcademicOperationsPortal;
+  mode?: AcademicOperationsMode;
 }
 
 interface SectionFormState {
@@ -45,10 +52,16 @@ function apiDateTime(value: string): string | null {
   return value ? new Date(value).toISOString() : null;
 }
 
-export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPageProps> = ({ locale }) => {
+export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPageProps> = ({
+  locale,
+  portalKey = 'admin',
+  mode = 'sections',
+}) => {
+  const { user } = useAuth();
   const { isAr } = useTranslation();
   const [departmentId, setDepartmentId] = useState('');
   const [appliedDepartmentId, setAppliedDepartmentId] = useState('');
+  const [scopedDepartmentId, setScopedDepartmentId] = useState('');
   const [search, setSearch] = useState('');
   const [sections, setSections] = useState<AcademicSection[]>([]);
   const [selectedId, setSelectedId] = useState('');
@@ -63,6 +76,12 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
   const [actionError, setActionError] = useState('');
   const [retry, setRetry] = useState(0);
 
+  const authorizedDepartmentIds = useMemo(
+    () => getAcademicDepartmentScopeIds(user?.roles),
+    [user?.roles],
+  );
+  const activeDepartmentId = portalKey === 'department' ? scopedDepartmentId : appliedDepartmentId;
+  const hasDepartmentScope = portalKey !== 'department' || authorizedDepartmentIds.includes(scopedDepartmentId);
   const text = (en: string, ar: string) => isAr ? ar : en;
   const errorMessage = (cause: unknown) => {
     if (cause instanceof ApiError && cause.status === 403) {
@@ -78,7 +97,18 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
   };
 
   useEffect(() => {
-    if (!appliedDepartmentId) {
+    if (portalKey !== 'department') return;
+    setScopedDepartmentId((current) =>
+      authorizedDepartmentIds.includes(current)
+        ? current
+        : authorizedDepartmentIds.length === 1
+          ? authorizedDepartmentIds[0]
+          : '',
+    );
+  }, [portalKey, authorizedDepartmentIds]);
+
+  useEffect(() => {
+    if (!activeDepartmentId) {
       setSections([]);
       setError('');
       setLoading(false);
@@ -89,7 +119,7 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
     setError('');
     academicOperationsClient
       .listSections(
-        { departmentId: appliedDepartmentId, page: 1, pageSize: 100, search: search || undefined },
+        { departmentId: activeDepartmentId, page: 1, pageSize: 100, search: search || undefined },
         controller.signal,
       )
       .then((result: AcademicSectionPage) => {
@@ -105,7 +135,15 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [appliedDepartmentId, search, retry]);
+  }, [activeDepartmentId, search, retry]);
+
+  useEffect(() => {
+    setSelectedId('');
+    setForm(EMPTY_FORM);
+    setTeachers([]);
+    setStudents([]);
+    setActionError('');
+  }, [activeDepartmentId]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -213,35 +251,77 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
     });
   };
 
+  const pageTitle = mode === 'assignments'
+    ? text('Teaching Assignments', 'تكليفات التدريس')
+    : mode === 'enrollments'
+      ? text('Enrollment Management', 'إدارة التسجيل')
+      : portalKey === 'admin'
+        ? text('Academic Sections', 'الشُعب الأكاديمية')
+        : text('Department Course Offerings & Sections', 'المقررات والشُعب المطروحة بالقسم');
+  const pageSubtitle = portalKey === 'admin'
+    ? text('Manage sections, assigned teachers, enrollment and registration windows within your authorized department.', 'إدارة الشعب والمدرسين والتسجيل وفترات القبول ضمن نطاق القسم المصرح به.')
+    : text('View and manage persisted course sections, teaching assignments and student enrollments for your assigned department.', 'عرض وإدارة الشعب وتكليفات التدريس وتسجيلات الطلاب المحفوظة ضمن القسم المسند إليك.');
+
   return (
     <PortalPage
-      title={text('Academic Sections', 'الشُعب الأكاديمية')}
-      subtitle={text('Manage sections, assigned teachers, enrollment and registration windows within your authorized department.', 'إدارة الشعب والمدرسين والتسجيل وفترات القبول ضمن نطاق القسم المصرح به.')}
+      title={pageTitle}
+      subtitle={pageSubtitle}
       breadcrumbs={[
-        { label: text('Admin Portal', 'بوابة الإدارة'), path: `/${locale}/admin/dashboard` },
-        { label: text('Academic Operations', 'العمليات الأكاديمية') },
+        {
+          label: portalKey === 'admin' ? text('Admin Portal', 'بوابة الإدارة') : text('Department Portal', 'بوابة رئيس القسم'),
+          path: `/${locale}/${portalKey}/dashboard`,
+        },
+        { label: pageTitle },
       ]}
       locale={locale}
     >
       <div className="space-y-5">
+        {mode === 'enrollments' && (
+          <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+            {text(
+              'This workflow manages persisted section enrollments. Prerequisite waivers, credit overloads and course-substitution petitions are not supported by an institutional approval workflow yet.',
+              'تدير هذه الصفحة تسجيلات الشعب المحفوظة. لا تتوفر حالياً آلية مؤسسية لاعتماد استثناء المتطلبات أو زيادة الساعات أو استبدال المقررات.',
+            )}
+          </p>
+        )}
         <form
           className="flex flex-col gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs md:flex-row"
           onSubmit={(event) => {
             event.preventDefault();
-            setAppliedDepartmentId(departmentId.trim());
+            if (portalKey === 'department') {
+              setRetry((value) => value + 1);
+            } else {
+              setAppliedDepartmentId(departmentId.trim());
+            }
           }}
         >
-          <label className="flex-1 text-xs font-semibold text-[#102033]">
-            {text('Authorized department ID', 'معرّف القسم المصرح به')}
-            <input
-              aria-label={text('Authorized department ID', 'معرّف القسم المصرح به')}
-              value={departmentId}
-              onChange={(event) => setDepartmentId(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-normal"
-              placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
-              required
-            />
-          </label>
+          {portalKey === 'department' ? (
+            <label className="flex-1 text-xs font-semibold text-[#102033]">
+              {text('Assigned department', 'القسم المسند')}
+              <select
+                aria-label={text('Assigned department', 'القسم المسند')}
+                value={scopedDepartmentId}
+                onChange={(event) => setScopedDepartmentId(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-normal"
+                required
+              >
+                <option value="">{text('Select an assigned department', 'اختر قسماً مسنداً')}</option>
+                {authorizedDepartmentIds.map((id) => <option key={id} value={id}>{id}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label className="flex-1 text-xs font-semibold text-[#102033]">
+              {text('Authorized department ID', 'معرّف القسم المصرح به')}
+              <input
+                aria-label={text('Authorized department ID', 'معرّف القسم المصرح به')}
+                value={departmentId}
+                onChange={(event) => setDepartmentId(event.target.value)}
+                className="mt-1 w-full rounded-lg border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2 font-normal"
+                placeholder="xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx"
+                required
+              />
+            </label>
+          )}
           <label className="flex-1 text-xs font-semibold text-[#102033]">
             {text('Filter sections', 'تصفية الشعب')}
             <span className="relative mt-1 block">
@@ -259,6 +339,15 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
           </button>
         </form>
 
+        {portalKey === 'department' && authorizedDepartmentIds.length === 0 && (
+          <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            {text(
+              'No active department-scoped role assignment was returned for your account. Ask an administrator to verify your institutional assignment.',
+              'لم يُعثر على إسناد دور نشط مرتبط بقسم لحسابك. يرجى التحقق من الإسناد المؤسسي مع الإدارة.',
+            )}
+          </p>
+        )}
+
         {error && (
           <div role="alert" className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
             <span className="flex items-center gap-2"><AlertCircle size={17} />{error}</span>
@@ -275,7 +364,13 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
             {loading ? (
               <div role="status" className="flex items-center gap-2 py-8 text-sm text-[#607086]"><LoaderCircle className="animate-spin" size={18} />{text('Loading…', 'جارٍ التحميل…')}</div>
             ) : error ? null : sections.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[#607086]">{appliedDepartmentId ? text('No sections found.', 'لا توجد شعب.') : text('Enter your department ID to load its sections.', 'أدخل معرّف القسم لعرض شعبه.')}</p>
+              <p className="py-8 text-center text-sm text-[#607086]">
+                {activeDepartmentId
+                  ? text('No sections found.', 'لا توجد شعب.')
+                  : hasDepartmentScope
+                    ? text('Select your assigned department to load its sections.', 'اختر القسم المسند إليك لعرض شعبه.')
+                    : text('No active department assignment is available for this account.', 'لا يتوفر إسناد قسم نشط لهذا الحساب.')}
+              </p>
             ) : (
               <div className="space-y-2">
                 {sections.map((section) => (
@@ -298,6 +393,7 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
             )}
           </section>
 
+          {hasDepartmentScope && (
           <section className="space-y-4">
             <form onSubmit={submitSection} className="space-y-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs">
               <h2 className="text-sm font-bold text-[#102033]">{selectedId ? text('Edit section', 'تعديل الشعبة') : text('Create section', 'إنشاء شعبة')}</h2>
@@ -351,6 +447,7 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
               </div>
             )}
           </section>
+          )}
         </div>
       </div>
     </PortalPage>

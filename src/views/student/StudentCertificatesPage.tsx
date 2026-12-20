@@ -1,147 +1,118 @@
 import React, { useState } from 'react';
-import { Award, Download, Eye, ShieldCheck, PlusCircle, FileText, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Award, FileText, PlusCircle, ShieldCheck } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
+import { requestAcademicDocument } from '../../services/completeAcademicClient';
 
 interface StudentCertificatesPageProps {
   locale: Locale;
 }
 
+type DocumentType = 'transcript' | 'enrollment_letter' | 'certificate' | 'document';
+
 export const StudentCertificatesPage: React.FC<StudentCertificatesPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
   const { toast } = useToast();
-  const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
-
   const [showRequestModal, setShowRequestModal] = useState(false);
-  const [docType, setDocType] = useState('enrollment');
+  const [docType, setDocType] = useState<DocumentType>('enrollment_letter');
+  const [saving, setSaving] = useState(false);
+  const [lastRequestId, setLastRequestId] = useState('');
 
-  const handleRequestDocument = (e: React.FormEvent) => {
-    e.preventDefault();
-    setShowRequestModal(false);
-    toast.info(
-      isAr
-        ? 'خدمة استخراج الوثائق الرسمية تتطلب ربط نظام شؤون الطلاب وقاعدة البيانات'
-        : 'Official academic document request requires connection to student affairs backend service'
-    );
+  const handleRequestDocument = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try {
+      const request = await requestAcademicDocument(docType);
+      setLastRequestId(request.id);
+      setShowRequestModal(false);
+      toast.success(isAr ? 'تم تسجيل طلب الوثيقة.' : 'Document request submitted.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تقديم طلب الوثيقة.' : 'Unable to submit the document request.'));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <PortalPage
       title={isAr ? 'الوثائق والشهادات الأكاديمية' : 'Certificates & Documents'}
-      subtitle={
-        isAr
-          ? 'استخراج الإفادات الدراسية، شهادات إثبات القيد، والوثائق الأكاديمية'
-          : 'Download enrollment letters, academic records, and achievement certificates'
-      }
+      subtitle={isAr ? 'تقديم طلبات الوثائق الأكاديمية الرسمية.' : 'Submit requests for official academic documents.'}
       breadcrumbs={[
         { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
         { label: isAr ? 'الوثائق والشهادات' : 'Certificates' },
       ]}
       locale={locale}
       actions={
-        <button
-          type="button"
-          onClick={() => setShowRequestModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer"
-        >
-          <PlusCircle size={14} className="text-[#D6A53A]" />
-          <span>{isAr ? 'طلب إفادة أو وثيقة جديدة' : 'Request New Document'}</span>
+        <button type="button" onClick={() => setShowRequestModal(true)} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white">
+          <PlusCircle size={15} />
+          {isAr ? 'طلب وثيقة' : 'Request Document'}
         </button>
       }
     >
-      <div className="space-y-6">
-        {/* Verification System Notice */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center shrink-0 border border-[#DCE3EB]">
-            <ShieldCheck size={22} className="text-[#D6A53A]" />
-          </div>
+      <div className="space-y-5">
+        <section className="flex items-start gap-4 rounded-2xl border border-[#DCE3EB] bg-white p-5">
+          <ShieldCheck size={22} className="shrink-0 text-[#082B50]" />
           <div>
-            <h3 className="text-sm font-bold text-[#102033]">
-              {isAr ? 'منظومة التحقق الرقمي للوثائق الأكاديمية' : 'Digital Verification System'}
-            </h3>
-            <p className="text-xs text-[#607086] mt-1 leading-relaxed">
+            <h2 className="text-sm font-bold text-[#102033]">{isAr ? 'معالجة وإصدار الوثائق' : 'Document processing and issuance'}</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[#607086]">
               {isAr
-                ? 'تصدر جميع الوثائق والإفادات الأكاديمية الصادرة من أكاديمية نبا بتوقيع إلكتروني ورمز استجابة سريعة (QR) للتحقق الفوري من صحة البيانات.'
-                : 'All documents and enrollment certificates issued by NABA Academy feature secure digital signatures and verifiable QR codes for instant validation.'}
+                ? 'يمكن تسجيل الطلب، لكن لا تتوفر واجهة لمراجعته أو إصدار الملف. رقم الطلب لا يعني أن الوثيقة صدرت أو أصبحت قابلة للتحقق.'
+                : 'Requests can be recorded, but no interface is available to review or issue files. A request ID does not mean a document has been issued or can be verified.'}
             </p>
           </div>
-        </div>
+        </section>
 
-        {/* Factual Academic Empty State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
-            <Award size={28} className="text-[#082B50]" />
-          </div>
-
-          <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'لا توجد وثائق أو إفادات صادرة حالياً' : 'No documents or certificates issued yet'}
-          </h3>
-
-          <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
-            {isAr
-              ? 'يمكنك التقدم بطلب إصدار إفادة قيد دراسي، تعريف طالب، أو كشف درجات إلكتروني من خلال زر طلب وثيقة جديدة.'
-              : 'You can submit an official request for proof of enrollment, student identification letter, or transcripts via the action above.'}
-          </p>
-
-          <div className="flex justify-center">
-            <button
-              type="button"
-              onClick={() => setShowRequestModal(true)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold transition-colors shadow-xs cursor-pointer"
-            >
-              <PlusCircle size={14} className="text-[#D6A53A]" />
-              <span>{isAr ? 'طلب إفادة دراسية إلكترونية' : 'Request Electronic Certificate'}</span>
-            </button>
-          </div>
-        </div>
+        {lastRequestId ? (
+          <section className="rounded-2xl border border-[#DCE3EB] bg-white p-6" role="status">
+            <Award size={24} className="mb-3 text-[#082B50]" />
+            <h2 className="text-sm font-bold text-[#102033]">{isAr ? 'تم تسجيل طلب الوثيقة' : 'Document request recorded'}</h2>
+            <p className="mt-2 break-all font-mono text-xs text-[#607086]">{lastRequestId}</p>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-[#DCE3EB] bg-white p-8 text-center">
+            <FileText size={28} className="mx-auto mb-3 text-[#082B50]" />
+            <h2 className="text-sm font-bold text-[#102033]">{isAr ? 'لم يتم تسجيل طلب في هذه الجلسة' : 'No request submitted in this session'}</h2>
+            <p className="mt-2 text-xs text-[#607086]">
+              {isAr ? 'يمكنك تقديم طلب جديد؛ ستظهر رسالة تأكيد ورقم الطلب بعد نجاح الإرسال.' : 'Submit a request to receive a confirmation and request ID.'}
+            </p>
+          </section>
+        )}
       </div>
 
-      {/* Document Request Modal */}
       {showRequestModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 border border-[#DCE3EB] shadow-2xl">
-            <div className="w-12 h-12 rounded-xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto">
-              <FileText size={24} className="text-[#D6A53A]" />
-            </div>
-
-            <h3 className="text-base font-bold text-center text-[#102033]">
-              {isAr ? 'طلب وثيقة أو إفادة أكاديمية' : 'Request Academic Document'}
-            </h3>
-
-            <form onSubmit={handleRequestDocument} className="space-y-4 pt-2">
-              <div>
-                <label className="block text-xs font-bold text-[#102033] mb-1.5">
-                  {isAr ? 'نوع الوثيقة المطلوبة' : 'Document Type'}
-                </label>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="document-request-title" className="w-full max-w-md space-y-4 rounded-2xl border border-[#DCE3EB] bg-white p-6 shadow-2xl">
+            <FileText size={24} className="mx-auto text-[#082B50]" />
+            <h2 id="document-request-title" className="text-center text-base font-bold text-[#102033]">
+              {isAr ? 'طلب وثيقة أكاديمية' : 'Request Academic Document'}
+            </h2>
+            <form onSubmit={handleRequestDocument} className="space-y-4">
+              <label className="block text-xs font-bold text-[#102033]" htmlFor="document-type">
+                {isAr ? 'نوع الوثيقة المطلوبة' : 'Document type'}
                 <select
+                  id="document-type"
                   value={docType}
-                  onChange={(e) => setDocType(e.target.value)}
-                  className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl px-3.5 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50] cursor-pointer"
+                  onChange={(event) => setDocType(event.target.value as DocumentType)}
+                  className="mt-2 w-full rounded-xl border border-[#DCE3EB] bg-[#F7F9FC] px-3 py-2.5 text-xs"
                 >
-                  <option value="enrollment">{isAr ? 'شهادة إثبات قيد وانتظام دراسي' : 'Proof of Enrollment Certificate'}</option>
-                  <option value="official_letter">{isAr ? 'خطاب تعريف رسمي موجه لجهة' : 'Official Student Identification Letter'}</option>
-                  <option value="transcript_copy">{isAr ? 'نسخة رسمية من السجل الأكاديمي' : 'Official Academic Transcript Copy'}</option>
+                  <option value="enrollment_letter">{isAr ? 'إفادة قيد' : 'Enrollment letter'}</option>
+                  <option value="transcript">{isAr ? 'كشف درجات' : 'Transcript'}</option>
+                  <option value="certificate">{isAr ? 'شهادة' : 'Certificate'}</option>
+                  <option value="document">{isAr ? 'وثيقة أكاديمية أخرى' : 'Other academic document'}</option>
                 </select>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowRequestModal(false)}
-                  className="px-4 py-2 rounded-lg border border-[#DCE3EB] text-[#102033] text-xs font-bold hover:bg-[#F7F9FC] transition-colors cursor-pointer"
-                >
+              </label>
+              <div className="flex justify-end gap-3">
+                <button type="button" onClick={() => setShowRequestModal(false)} className="min-h-10 rounded-lg border border-[#DCE3EB] px-4 py-2 text-xs font-bold">
                   {isAr ? 'إلغاء' : 'Cancel'}
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold transition-colors cursor-pointer"
-                >
-                  {isAr ? 'تقديم الطلب' : 'Submit Request'}
+                <button type="submit" disabled={saving} className="min-h-10 rounded-lg bg-[#082B50] px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                  {saving ? (isAr ? 'جارٍ التقديم…' : 'Submitting…') : (isAr ? 'تقديم الطلب' : 'Submit Request')}
                 </button>
               </div>
             </form>
-          </div>
+          </section>
         </div>
       )}
     </PortalPage>

@@ -38,6 +38,6 @@ describe('StudentAttendancePage', () => {
     );
 
     await waitFor(() => expect(screen.getByText('present')).toBeTruthy());
-    expect(screen.getByText('100%')).toBeTruthy();
+    expect(screen.queryByText('100%')).toBeNull();
   });
 });

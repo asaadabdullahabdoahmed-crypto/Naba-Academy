@@ -132,3 +132,47 @@ export async function listAllMySections(signal?: AbortSignal): Promise<AcademicS
 
   return sections;
 }
+
+export async function listAllStudentsInSection(
+  sectionId: string,
+  signal?: AbortSignal,
+): Promise<AcademicSectionStudent[]> {
+  const students: AcademicSectionStudent[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const result = await academicOperationsClient.listStudents(
+      sectionId,
+      { page, pageSize: 100 },
+      signal,
+    );
+    students.push(...result.data);
+    totalPages = result.meta.totalPages;
+    page += 1;
+  }
+
+  return students;
+}
+
+export async function listAllTeachersInSection(
+  sectionId: string,
+  signal?: AbortSignal,
+): Promise<AcademicTeacherAssignment[]> {
+  const teachers: AcademicTeacherAssignment[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  while (page <= totalPages) {
+    const result = await academicOperationsClient.listTeachers(
+      sectionId,
+      { page, pageSize: 100 },
+      signal,
+    );
+    teachers.push(...result.data);
+    totalPages = result.meta.totalPages;
+    page += 1;
+  }
+
+  return teachers;
+}

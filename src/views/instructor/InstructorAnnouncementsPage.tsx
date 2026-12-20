@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { Bell, Plus, Send, CheckCircle2, ArrowRight, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bell, Send } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { useToast } from '../../components/ui/toast';
 import { broadcastAnnouncement } from '../../services/remainingAcademicClient';
+import type { AcademicSection } from '../../contracts/academicOperations';
+import { listAllMySections } from '../../services/academicOperationsClient';
 
 interface InstructorAnnouncementsPageProps {
   locale: Locale;
@@ -12,12 +14,25 @@ interface InstructorAnnouncementsPageProps {
 export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
   const { toast } = useToast();
+  const [sections, setSections] = useState<AcademicSection[]>([]);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [targetSection, setTargetSection] = useState('ALL');
+  const [targetSection, setTargetSection] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  // Honest data-driven container: empty until real announcements are fetched
-  const announcements: any[] = [];
+  useEffect(() => {
+    const controller = new AbortController();
+    listAllMySections(controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        setSections(items);
+        setTargetSection((current) => items.some((section) => section.id === current) ? current : '');
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الشعب المسندة.' : 'Unable to load assigned sections.'));
+      });
+    return () => controller.abort();
+  }, [isAr, toast]);
 
   return (
     <PortalPage
@@ -41,16 +56,17 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
               {isAr ? 'إنشاء إعلان جديد' : 'New Announcement'}
             </h3>
             <p className="text-xs text-[#607086] mt-0.5">
-              {isAr ? 'سيصل الإعلان فوراً لجميع الطلاب في الشعب المحددة' : 'Broadcasts to enrolled students in target sections'}
+              {isAr ? 'سيصل الإعلان فوراً للطلاب المسجلين في الشعبة المختارة' : 'Broadcast to enrolled students in the selected section'}
             </p>
           </div>
 
           <form onSubmit={async (event) => {
             event.preventDefault();
-            if (targetSection === 'ALL' || !title.trim() || !content.trim()) {
-              toast.error(isAr ? 'أدخل الشعبة والعنوان والنص.' : 'Enter section, title, and body.');
+            if (!targetSection || !title.trim() || !content.trim() || saving) {
+              toast.error(isAr ? 'اختر الشعبة وأدخل العنوان والنص.' : 'Select a section and enter a title and body.');
               return;
             }
+            setSaving(true);
             try {
               const result = await broadcastAnnouncement(targetSection, title.trim(), content.trim());
               toast.success(isAr ? `تم إرسال الإعلان إلى ${result.recipientCount} طالب.` : `Announcement sent to ${result.recipientCount} students.`);
@@ -58,25 +74,35 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
               setContent('');
             } catch (error) {
               toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر إرسال الإعلان.' : 'Unable to send announcement.'));
+            } finally {
+              setSaving(false);
             }
           }} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-[#102033] mb-1">
+              <label htmlFor="announcement-section" className="block text-xs font-semibold text-[#102033] mb-1">
                 {isAr ? 'الشعبة المستهدفة' : 'Target Section'}
               </label>
-              <input
-                value={targetSection === 'ALL' ? '' : targetSection}
-                onChange={(event) => setTargetSection(event.target.value.trim() || 'ALL')}
-                placeholder={isAr ? 'معرّف الشعبة UUID' : 'Section UUID'}
+              <select
+                id="announcement-section"
+                aria-label={isAr ? 'الشعبة المستهدفة' : 'Target Section'}
+                value={targetSection}
+                onChange={(event) => setTargetSection(event.target.value)}
                 className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-lg px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
-              />
+                required
+              >
+                <option value="">{isAr ? 'اختر شعبة مسندة' : 'Select an assigned section'}</option>
+                {sections.map((section) => (
+                  <option key={section.id} value={section.id}>{section.course.code} · {section.code}</option>
+                ))}
+              </select>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#102033] mb-1">
+              <label htmlFor="announcement-title" className="block text-xs font-semibold text-[#102033] mb-1">
                 {isAr ? 'عنوان الإعلان' : 'Announcement Title'}
               </label>
               <input
+                id="announcement-title"
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -86,10 +112,11 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#102033] mb-1">
+              <label htmlFor="announcement-body" className="block text-xs font-semibold text-[#102033] mb-1">
                 {isAr ? 'نص الإعلان' : 'Message Body'}
               </label>
               <textarea
+                id="announcement-body"
                 rows={5}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -100,11 +127,11 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
 
             <button
               type="submit"
-              disabled={targetSection === 'ALL' || !title.trim() || !content.trim()}
+              disabled={!targetSection || !title.trim() || !content.trim() || saving}
               className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#082B50] text-white rounded-lg text-xs font-semibold border border-[#DCE3EB] disabled:opacity-50"
             >
               <Send size={14} className="text-[#D6A53A]/60" />
-              <span>{isAr ? 'نشر الإعلان للطلاب' : 'Publish Announcement'}</span>
+              <span>{saving ? (isAr ? 'جارٍ الإرسال…' : 'Sending…') : (isAr ? 'نشر الإعلان للطلاب' : 'Publish Announcement')}</span>
             </button>
           </form>
         </div>
@@ -113,29 +140,17 @@ export const InstructorAnnouncementsPage: React.FC<InstructorAnnouncementsPagePr
         <div className="lg:col-span-2 space-y-4">
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs">
             <h4 className="text-xs font-bold text-[#082B50]">
-              {isAr ? 'سجل الإعلانات السابقة والمنشورة' : 'Published Announcements History'}
+              {isAr ? 'حالة سجل الإعلانات' : 'Announcement history status'}
             </h4>
           </div>
 
-          {announcements.length > 0 ? (
-            <div className="space-y-3">
-              {/* Populated when real announcements exist */}
-            </div>
-          ) : (
-            <div className="bg-white rounded-2xl border border-[#DCE3EB] p-12 text-center shadow-xs">
-              <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-                <Bell size={24} />
-              </div>
-              <h4 className="text-sm font-bold text-[#102033] mb-1">
-                {isAr ? 'لا توجد إعلانات منشورة حالياً' : 'No announcements published yet.'}
-              </h4>
-              <p className="text-xs text-[#607086] max-w-sm mx-auto leading-relaxed">
-                {isAr
-                  ? 'ستظهر هنا كافة الإعلانات والتعاميم الصادرة للطلاب في الشعب المكلفة.'
-                  : 'Announcements published to your assigned course sections will appear here.'}
-              </p>
-            </div>
-          )}
+          <div className="rounded-2xl border border-[#DCE3EB] bg-white p-8 text-center shadow-xs">
+            <Bell size={24} className="mx-auto mb-3 text-[#082B50]" />
+            <h4 className="text-sm font-bold text-[#102033]">{isAr ? 'سجل الإعلانات غير متصل' : 'Announcement history is not connected'}</h4>
+            <p className="mx-auto mt-2 max-w-sm text-xs leading-relaxed text-[#607086]">
+              {isAr ? 'تُرسل الإعلانات للشعبة المختارة ويُعرض عدد المستلمين بعد الإرسال؛ لا توفر الخدمة الحالية واجهة لاسترجاع السجل.' : 'Broadcasts target the selected section and return a recipient count; the current service has no history-read endpoint.'}
+            </p>
+          </div>
         </div>
       </div>
     </PortalPage>

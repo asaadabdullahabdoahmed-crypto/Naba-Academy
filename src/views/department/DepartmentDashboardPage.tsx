@@ -33,7 +33,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
       subtitle={
         isAr
           ? 'إدارة البرامج الأكاديمية، متابعة أعضاء هيئة التدريس، ومراقبة الجودة والاعتماد الأكاديمي'
-          : 'Oversee academic programs, faculty allocations, student petitions, and quality accreditation'
+          : 'Oversee academic programs, faculty allocations, section enrollments, and quality accreditation'
       }
       breadcrumbs={[
         { label: isAr ? 'بوابة رئيس القسم' : 'Department Portal', path: `/${locale}/department/dashboard` },
@@ -47,7 +47,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] hover:bg-[#061E38] text-white rounded-lg text-xs font-bold transition-colors shadow-xs"
           >
             <ClipboardCheck size={14} className="text-[#D6A53A]" />
-            <span>{isAr ? 'اعتماد الطلبات' : 'Review Petitions'}</span>
+            <span>{isAr ? 'إدارة التسجيل' : 'Manage Enrollments'}</span>
           </Link>
           <Link
             to={`/${locale}/department/reports`}
@@ -73,7 +73,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
             </div>
             <div className="text-2xl font-bold text-[#102033] font-mono">—</div>
             <p className="text-[11px] text-[#607086] mt-1">
-              {isAr ? 'الكادر الأكاديمي المعتمد' : 'Appointed faculty staff'}
+              {isAr ? 'ملخص هيئة التدريس غير متصل' : 'Faculty summary is not connected'}
             </p>
           </div>
 
@@ -88,7 +88,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
             </div>
             <div className="text-2xl font-bold text-[#102033] font-mono">—</div>
             <p className="text-[11px] text-[#607086] mt-1">
-              {isAr ? 'الخطط الدراسية المعتمدة' : 'Accredited study plans'}
+              {isAr ? 'تفاصيل الخطط الدراسية غير متاحة' : 'Study-plan details are unavailable'}
             </p>
           </div>
 
@@ -103,14 +103,14 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
             </div>
             <div className="text-2xl font-bold text-[#102033] font-mono">—</div>
             <p className="text-[11px] text-[#607086] mt-1">
-              {isAr ? 'الفصل الدراسي الحالي' : 'Current academic term'}
+              {isAr ? 'ملخص الشعب يتطلب تقريراً أكاديمياً' : 'Section summary requires an academic report API'}
             </p>
           </div>
 
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs text-[#607086] font-medium">
-                {isAr ? 'طلبات بانتظار الاعتماد' : 'Pending Petitions'}
+                {isAr ? 'طلبات التسجيل' : 'Enrollment Petitions'}
               </span>
               <div className="w-8 h-8 rounded-lg bg-[#EFF3F8] text-[#082B50] flex items-center justify-center">
                 <ClipboardCheck size={16} />
@@ -118,7 +118,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
             </div>
             <div className="text-2xl font-bold text-[#102033] font-mono">—</div>
             <p className="text-[11px] text-[#607086] mt-1">
-              {isAr ? 'طلبات التسجيل والاستثناءات' : 'Enrollment & waiver petitions'}
+              {isAr ? 'طلبات الاستثناءات غير مدعومة' : 'Exception petitions are not supported'}
             </p>
           </div>
         </div>
@@ -218,17 +218,17 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 <GraduationCap size={22} />
               </div>
               <p className="text-xs font-bold text-[#102033]">
-                {isAr ? 'لا توجد برامج أكاديمية نشطة مسجلة حالياً' : 'No active academic programs currently loaded'}
+                {isAr ? 'ملخص البرامج غير متاح في لوحة التحكم' : 'Program summaries are not available on this dashboard'}
               </p>
               <p className="text-[11px] text-[#607086] mt-1 max-w-sm mx-auto">
                 {isAr
-                  ? 'يتم استيراد الخطط الدراسية المعتمدة تلقائياً من نظام إدارة البرامج الأكاديمية بالجامعة.'
-                  : 'Approved study plans are synchronized automatically from the university academic programs registry.'}
+                  ? 'اعرض بيانات البرنامج المتاحة من رابط البرامج؛ لا توفر واجهة الدليل الحالية تفاصيل الخطط الدراسية.'
+                  : 'Open the Programs page for available catalog metadata; the current catalog API does not expose study-plan details.'}
               </p>
             </div>
           </div>
 
-          {/* Enrollment Approvals & Student Petitions */}
+          {/* Department enrollment operations */}
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs">
             <div className="flex items-center justify-between pb-4 border-b border-[#DCE3EB] mb-4">
               <div className="flex items-center gap-2.5">
@@ -237,7 +237,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-[#102033]">
-                    {isAr ? 'طلبات التسجيل والاستثناءات' : 'Enrollment Petitions & Waivers'}
+                    {isAr ? 'إدارة التسجيل بالشعب' : 'Section Enrollment Management'}
                   </h2>
                   <p className="text-[11px] text-[#607086]">
                     {isAr ? 'قرارات رئيس القسم الأكاديمية' : 'Department Chair decisions'}
@@ -248,7 +248,7 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 to={`/${locale}/department/enrollments`}
                 className="text-xs text-[#174F89] hover:text-[#082B50] font-semibold flex items-center gap-1"
               >
-                <span>{isAr ? 'إدارة الطلبات' : 'Manage Petitions'}</span>
+                <span>{isAr ? 'إدارة التسجيل' : 'Manage Enrollments'}</span>
                 <ArrowIcon size={12} />
               </Link>
             </div>
@@ -258,12 +258,12 @@ export const DepartmentDashboardPage: React.FC<DepartmentDashboardPageProps> = (
                 <ClipboardCheck size={22} />
               </div>
               <p className="text-xs font-bold text-[#102033]">
-                {isAr ? 'لا توجد طلبات معلقة بانتظار الاعتماد' : 'No pending petitions awaiting decision'}
+                {isAr ? 'آلية اعتماد الطلبات الأكاديمية غير متاحة' : 'Academic petition approvals are unavailable'}
               </p>
               <p className="text-[11px] text-[#607086] mt-1 max-w-sm mx-auto">
                 {isAr
-                  ? 'ستظهر هنا طلبات استثناء المتطلبات السابقة ورفع الساعات المحولة من المرشدين الأكاديميين.'
-                  : 'Prerequisite waivers and credit overload requests routed by academic advisors will appear here.'}
+                  ? 'يمكن عرض تسجيلات الشعب وإدارتها، لكن استثناء المتطلبات وزيادة الساعات واستبدال المقررات تحتاج إلى سياسة وآلية اعتماد مؤسسية.'
+                  : 'Section enrollments can be managed, but prerequisite waivers, credit overloads and course substitutions require institutional policy and an approval workflow.'}
               </p>
             </div>
           </div>

@@ -11,7 +11,7 @@ interface DepartmentQualityPageProps {
 export const DepartmentQualityPage: React.FC<DepartmentQualityPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
 
-  // Domain KPIs from backend (empty state when not connected)
+  // Quality indicators and learning-outcome matrices have no connected API yet.
   const kpis: DepartmentQualityKpi[] = [];
 
   return (
@@ -84,12 +84,12 @@ export const DepartmentQualityPage: React.FC<DepartmentQualityPageProps> = ({ lo
               <Award size={24} />
             </div>
             <h3 className="text-sm font-bold text-[#102033] mb-1">
-              {isAr ? 'مؤشرات الجودة والاعتماد قيد المراجعة للدورة الأكاديمية الحالية' : 'Quality indicators pending for current evaluation cycle'}
+              {isAr ? 'بيانات مؤشرات الجودة غير متصلة' : 'Quality indicator data is not connected'}
             </h3>
             <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
               {isAr
-                ? 'يتم احتساب ورفع مؤشرات الأداء الرئيسية (KPIs) وتقارير ملفات المقررات بعد إغلاق رصد الدرجات واعتمادها من عمادة التطوير والجودة.'
-                : 'Performance indicators (KPIs) and course dossier evaluations are computed following final grade reconciliations by the Quality Assurance Deanship.'}
+                ? 'لا توجد واجهة متصلة لمؤشرات الأداء أو ملفات المقررات أو مصفوفة مخرجات التعلم. لا تعني هذه الحالة عدم وجود نتائج جودة.'
+                : 'No connected API provides performance indicators, course dossiers, or learning-outcome matrices. Missing data does not mean quality results are absent.'}
             </p>
             <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EFF3F8] text-[11px] text-[#607086] border border-[#DCE3EB]">
               <ShieldCheck size={13} className="text-[#D6A53A]" />

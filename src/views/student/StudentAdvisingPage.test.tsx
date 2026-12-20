@@ -28,7 +28,7 @@ describe('StudentAdvisingPage', () => {
     fireEvent.change(screen.getByPlaceholderText('Provide details regarding your academic question or proposed study schedule...'), {
       target: { value: 'Which courses should I register next term?' },
     });
-    fireEvent.submit(screen.getByRole('button', { name: 'Submit Consultation' }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: 'Submit Support Request' }).closest('form')!);
 
     await waitFor(() => expect(createSupportTicket).toHaveBeenCalledWith(
       'academic_advising',

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { UserCheck, CheckCircle2, AlertTriangle, Clock, ArrowRight, ArrowLeft, ShieldCheck, FileText } from 'lucide-react';
+import { UserCheck, ArrowRight, ArrowLeft, ShieldCheck, FileText } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { listMyAttendance, type StudentAttendanceRecord } from '../../services/academicWorkflowClient';
@@ -14,14 +14,31 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
   const { isAr } = useTranslation();
   const { toast } = useToast();
   const [records, setRecords] = useState<StudentAttendanceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
-    listMyAttendance()
-      .then(setRecords)
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل سجل الحضور.' : 'Unable to load attendance.')));
-  }, [isAr, toast]);
-  const presentCount = records.filter((record) => record.status === 'present' || record.status === 'late').length;
+    const controller = new AbortController();
+    setLoading(true);
+    setLoadError(false);
+    listMyAttendance(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setRecords(items);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setRecords([]);
+          setLoadError(true);
+          toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل سجل الحضور.' : 'Unable to load attendance.'));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [isAr, retry, toast]);
+  const presentCount = records.filter((record) => record.status === 'present').length;
   const excusedCount = records.filter((record) => record.status === 'excused').length;
-  const overall = records.length ? `${Math.round((presentCount / records.length) * 100)}%` : '—';
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
   return (
@@ -39,11 +56,11 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
       locale={locale}
       actions={
         <Link
-          to={`/${locale}/student/support`}
+          to={`/${locale}/student/appeals`}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] rounded-lg text-xs font-bold transition-colors shadow-xs"
         >
           <FileText size={14} className="text-[#D6A53A]" />
-          <span>{isAr ? 'تقديم عذر غياب' : 'Submit Absence Excuse'}</span>
+          <span>{isAr ? 'طلب دعم بشأن الحضور' : 'Contact support about attendance'}</span>
         </Link>
       }
     >
@@ -69,13 +86,13 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-5 text-center shadow-xs">
             <span className="text-xs text-[#607086] font-medium block">
-              {isAr ? 'نسبة الحضور الإجمالية' : 'Overall Attendance'}
+              {isAr ? 'سجلات الحضور المنتظم' : 'Present Records'}
             </span>
             <div className="text-2xl font-black text-[#082B50] mt-1 font-mono">
-              {overall}
+              {presentCount}
             </div>
             <span className="text-[11px] text-[#607086] mt-1 block">
-              {isAr ? 'تحسب من الفصول الافتراضية' : 'Calculated from virtual classes'}
+              {isAr ? 'من السجلات المعادة فقط؛ لا تمثل نسبة رسمية' : 'Returned records only; not an official rate'}
             </span>
           </div>
 
@@ -99,12 +116,23 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
               —
             </div>
             <span className="text-[11px] text-[#607086] font-medium mt-1 block">
-              {isAr ? 'حسب السجل الأكاديمي' : 'Per academic record'}
+              {isAr ? 'حالة الحرمان لا تُحسب في هذه الواجهة' : 'Official standing is not calculated here'}
             </span>
           </div>
         </div>
 
-        {records.length > 0 ? (
+        {loading ? (
+          <p role="status" className="rounded-xl border border-[#DCE3EB] bg-white p-5 text-sm text-[#607086]">
+            {isAr ? 'جارٍ تحميل سجل الحضور…' : 'Loading attendance records…'}
+          </p>
+        ) : loadError ? (
+          <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+            <p>{isAr ? 'تعذر تحميل السجل؛ لا يمكن استنتاج حالة الحضور من هذا الخطأ.' : 'Attendance could not be loaded; record status cannot be inferred from this error.'}</p>
+            <button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-2 font-bold underline">
+              {isAr ? 'إعادة المحاولة' : 'Retry'}
+            </button>
+          </div>
+        ) : records.length > 0 ? (
           <div className="bg-white rounded-2xl border border-[#DCE3EB] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
@@ -134,13 +162,13 @@ export const StudentAttendancePage: React.FC<StudentAttendancePageProps> = ({ lo
           </div>
 
           <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'لا توجد سجلات غياب مسجلة لهذا الفصل الدراسي' : 'No absence records logged for this semester'}
+            {isAr ? 'لم تُرجع الخدمة سجلات حضور لحسابك' : 'No attendance records were returned for your account'}
           </h3>
 
           <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
             {isAr
-              ? 'تُحدث بيانات حضور المحاضرات الرقمية ومجموع الساعات التفاعلية آلياً فور انعقاد الجلسات التدريسية للمقررات.'
-              : 'Classroom attendance data and interactive lecture hours update automatically upon completion of teaching sessions.'}
+              ? 'تعني هذه الحالة عدم ورود سجلات حضور، ولا تؤكد عدم وجود غياب أو محاضرات.'
+              : 'This means no attendance records were returned; it does not confirm that absences or lectures do not exist.'}
           </p>
 
           <div className="flex flex-wrap items-center justify-center gap-3">

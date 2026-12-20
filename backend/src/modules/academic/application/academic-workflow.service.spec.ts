@@ -243,4 +243,150 @@ describe('AcademicWorkflowService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(violations.save).not.toHaveBeenCalled();
   });
+
+  it('lists only published assignments from the student’s active enrollments and omits private object keys', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const assignmentId = '77777777-7777-4777-8777-777777777777';
+    const sectionId = '88888888-8888-4888-8888-888888888888';
+    const assignments = repo();
+    assignments.find.mockResolvedValue([{
+      id: assignmentId,
+      sectionId,
+      titleAr: 'واجب',
+      titleEn: 'Assignment',
+      briefAr: 'الوصف',
+      briefEn: 'Brief',
+      dueAt: new Date('2027-01-01T00:00:00Z'),
+      maxPoints: 20,
+      allowLate: false,
+      status: 'published',
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+      section: {
+        id: sectionId,
+        code: 'SEC-1',
+        courseOffering: {
+          course: { id: 'course-1', code: 'CS1', nameAr: 'مقرر', nameEn: 'Course' },
+          term: { id: 'term-1', code: 'TERM-1', nameAr: 'الفصل', nameEn: 'Term' },
+        },
+      },
+    }]);
+    const enrollments = repo();
+    enrollments.find.mockResolvedValue([{ sectionId }]);
+    const submissions = repo();
+    submissions.find.mockResolvedValue([{
+      id: 'submission-1',
+      assignmentId,
+      privateObjectKey: 'private/student/file.pdf',
+      status: 'graded',
+      awardedPoints: 18,
+      feedback: 'Good work',
+      submittedAt: new Date('2026-12-20T00:00:00Z'),
+      gradedAt: new Date('2026-12-21T00:00:00Z'),
+    }]);
+    const service = new AcademicWorkflowService(
+      assignments as never,
+      submissions as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      enrollments as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+
+    const result = await service.listMyAssignments({
+      id: 'student-1',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never);
+
+    expect(enrollments.find).toHaveBeenCalledWith({
+      where: { studentUserId: 'student-1', status: 'active' },
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      id: assignmentId,
+      section: { id: sectionId, course: { code: 'CS1' }, term: { code: 'TERM-1' } },
+      submission: { id: 'submission-1', awardedPoints: 18, feedback: 'Good work' },
+    });
+    expect(result[0].submission).not.toHaveProperty('privateObjectKey');
+  });
+
+  it('requires active section assignment to list assignments and submissions for grading', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const assignmentId = '99999999-9999-4999-8999-999999999999';
+    const sectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const assignment = {
+      id: assignmentId,
+      sectionId,
+      titleAr: 'واجب',
+      titleEn: 'Assignment',
+      briefAr: 'الوصف',
+      briefEn: 'Brief',
+      dueAt: new Date('2027-01-01T00:00:00Z'),
+      maxPoints: 20,
+      allowLate: false,
+      status: 'published',
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+      section: {
+        id: sectionId,
+        code: 'SEC-1',
+        courseOffering: {
+          course: { id: 'course-1', code: 'CS1', nameAr: 'مقرر', nameEn: 'Course' },
+          term: { id: 'term-1', code: 'TERM-1', nameAr: 'الفصل', nameEn: 'Term' },
+        },
+      },
+    };
+    const assignments = repo();
+    assignments.find.mockResolvedValue([assignment]);
+    assignments.findOneBy.mockResolvedValue({ id: assignmentId, sectionId });
+    const submissions = repo();
+    submissions.find.mockResolvedValue([{
+      id: 'submission-1',
+      studentUserId: 'student-1',
+      privateObjectKey: 'private/student/file.pdf',
+      status: 'submitted',
+      awardedPoints: null,
+      feedback: null,
+      submittedAt: new Date('2026-12-20T00:00:00Z'),
+      gradedAt: null,
+      student: { nameAr: 'طالب', nameEn: 'Student' },
+    }]);
+    const sectionAssignments = repo();
+    sectionAssignments.findOne.mockResolvedValue({ id: 'teacher-assignment-1' });
+    dataSource.getRepository.mockReturnValue(sectionAssignments as never);
+    const service = new AcademicWorkflowService(
+      assignments as never,
+      submissions as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+    const instructor = {
+      id: 'instructor-1',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never;
+
+    await expect(service.listInstructorAssignments(sectionId, instructor)).resolves.toMatchObject([
+      { id: assignmentId, section: { code: 'SEC-1' } },
+    ]);
+    await expect(service.listAssignmentSubmissions(assignmentId, instructor)).resolves.toMatchObject([
+      { id: 'submission-1', studentNameEn: 'Student', status: 'submitted' },
+    ]);
+    expect(sectionAssignments.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { sectionId, teacherUserId: 'instructor-1', status: 'active' },
+    }));
+    const submissionResult = await service.listAssignmentSubmissions(assignmentId, instructor);
+    expect(submissionResult[0]).not.toHaveProperty('privateObjectKey');
+  });
 });

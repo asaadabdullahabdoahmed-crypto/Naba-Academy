@@ -64,8 +64,18 @@ export async function sendAcademicMessage(recipientUserId: string, subject: stri
   return apiRequest<{ id: string }>('/academic/messages', { method: 'POST', body: JSON.stringify({ recipientUserId, subject, body }) });
 }
 
-export async function getAcademicInbox() {
-  return apiRequest<Array<{ id: string; senderUserId: string; subject: string; body: string; sentAt: string; readAt: string|null }>>('/academic/messages/inbox');
+export interface AcademicMessage {
+  id: string;
+  senderUserId: string;
+  recipientUserId: string;
+  subject: string;
+  body: string;
+  sentAt: string;
+  readAt: string | null;
+}
+
+export async function getAcademicInbox(signal?: AbortSignal) {
+  return apiRequest<AcademicMessage[]>('/academic/messages/inbox', { signal });
 }
 
 export async function openAcademicSurvey(input: { titleAr: string; titleEn: string; surveyType: string; closesAt?: string }) {

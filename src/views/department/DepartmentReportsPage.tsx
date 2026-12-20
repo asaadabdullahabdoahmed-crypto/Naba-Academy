@@ -27,10 +27,10 @@ export const DepartmentReportsPage: React.FC<DepartmentReportsPageProps> = ({ lo
     : 'Comprehensive grade distributions, faculty workloads, and annual departmental analytics';
   let breadcrumbLabel = isAr ? 'التقارير' : 'Reports';
   let EmptyIcon = FileText;
-  let emptyTitle = isAr ? 'لا تتوفر تقارير منشورة حالياً' : 'No published reports currently available';
+  let emptyTitle = isAr ? 'مصدر التقارير الأكاديمية غير متصل' : 'Academic reporting data is not connected';
   let emptyDesc = isAr
-    ? 'يتم إصدار التقارير الإحصائية المعتمدة بنهاية الفصول الدراسية بعد إغلاق النتائج وتدقيق لجان القياس والتقويم.'
-    : 'Statistical and performance reports are published at the close of academic semesters following committee reconciliations.';
+    ? 'لا توجد واجهة خلفية متصلة لتقارير القسم؛ لا تعني هذه الحالة عدم وجود تقارير أو نتائج محفوظة.'
+    : 'No department reporting API is connected. This state does not indicate that reports or academic results are absent.';
 
   if (isGrades) {
     pageTitle = isAr ? 'اعتماد الدرجات والنتائج النهائية' : 'Final Grade Approvals & Results';
@@ -39,10 +39,10 @@ export const DepartmentReportsPage: React.FC<DepartmentReportsPageProps> = ({ lo
       : 'Review and certify course grade sheets prior to official transmission to the University Registrar';
     breadcrumbLabel = isAr ? 'اعتماد الدرجات' : 'Grade Approvals';
     EmptyIcon = FileCheck2;
-    emptyTitle = isAr ? 'لا توجد كشوف درجات معلقة للاعتماد حالياً' : 'No grade rosters pending certification';
+    emptyTitle = isAr ? 'واجهة اعتماد كشوف الدرجات غير متصلة' : 'Grade-roster certification is not connected';
     emptyDesc = isAr
-      ? 'ستظهر هنا كشوف درجات المقررات المحالة من أساتذة المواد بعد انتهاء فترات الاختبارات ورصد الدرجات.'
-      : 'Course grade rosters forwarded by faculty instructors will appear here following examination grading periods.';
+      ? 'لا توجد واجهة متصلة لاستعراض كشوف الدرجات واعتمادها؛ لا يمكن استنتاج حالة الدرجات من غياب البيانات.'
+      : 'No connected API provides grade rosters for review and certification; their status cannot be inferred from missing data.';
   } else if (isAttendance) {
     pageTitle = isAr ? 'متابعة الحرمان والغياب الأكاديمي' : 'Attendance Tracking & Denial Sanctions';
     pageSubtitle = isAr
@@ -50,10 +50,10 @@ export const DepartmentReportsPage: React.FC<DepartmentReportsPageProps> = ({ lo
       : 'Audit attendance thresholds and confirm examination denial notices for excessive absences';
     breadcrumbLabel = isAr ? 'الحرمان والغياب' : 'Attendance & Denials';
     EmptyIcon = AlertTriangle;
-    emptyTitle = isAr ? 'لا توجد قوائم حرمان أو تجاوز نسب غياب مسجلة' : 'No absence denial records on file';
+    emptyTitle = isAr ? 'تقارير الغياب والحرمان غير متصلة' : 'Attendance and examination-denial reports are not connected';
     emptyDesc = isAr
-      ? 'يتم احتساب نسب الغياب آلياً عبر نظام الحضور الإلكتروني وإشعار الطلاب وأولياء الأمور بالإنذارات النظامية.'
-      : 'Absence percentages are computed automatically via the attendance engine, with regulatory warnings sent to students.';
+      ? 'لا توجد واجهة متصلة لحساب نسب الغياب أو مراجعة قرارات الحرمان؛ لا تُعرض سجلات افتراضية.'
+      : 'No connected API provides absence thresholds or denial records. No sample records are displayed.';
   } else if (isNotifications) {
     pageTitle = isAr ? 'التعاميم والقرارات الإدارية للقسم' : 'Department Circulars & Official Notices';
     pageSubtitle = isAr
@@ -61,10 +61,10 @@ export const DepartmentReportsPage: React.FC<DepartmentReportsPageProps> = ({ lo
       : 'Decisions issued by the Department Council and academic circulars from the College Deanship';
     breadcrumbLabel = isAr ? 'التعاميم والقرارات' : 'Notifications & Circulars';
     EmptyIcon = BellRing;
-    emptyTitle = isAr ? 'لا توجد تعاميم أو قرارات جديدة' : 'No circulars or administrative notices';
+    emptyTitle = isAr ? 'واجهة تعاميم القسم غير متصلة' : 'Department circulars are not connected';
     emptyDesc = isAr
-      ? 'تُنشر التعاميم الأكاديمية والقرارات الرسمية المعتمدة الصادرة عن إدارة الجامعة ومجلس القسم هنا.'
-      : 'Official academic circulars and approved administrative resolutions are published here.';
+      ? 'لا توجد واجهة متصلة لاستعراض تعاميم القسم وقراراته؛ لا تعني هذه الحالة عدم وجود تعاميم.'
+      : 'No connected API provides department circulars or decisions. This does not imply that none exist.';
   }
 
   return (

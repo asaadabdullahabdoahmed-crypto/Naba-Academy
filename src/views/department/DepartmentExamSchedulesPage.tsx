@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Clock, Plus, Download, ShieldCheck, Filter } from 'lucide-react';
+import { Calendar, ShieldCheck } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import type { ExamItem } from '../../types';
@@ -11,7 +11,7 @@ interface DepartmentExamSchedulesPageProps {
 export const DepartmentExamSchedulesPage: React.FC<DepartmentExamSchedulesPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
 
-  // Domain exams from backend (empty state when not connected)
+  // The backend does not expose a department-scoped schedule or approval API.
   const examSchedules: ExamItem[] = [];
 
   return (
@@ -27,17 +27,6 @@ export const DepartmentExamSchedulesPage: React.FC<DepartmentExamSchedulesPagePr
         { label: isAr ? 'جداول الاختبارات' : 'Exam Schedules' },
       ]}
       locale={locale}
-      actions={
-        <button
-          type="button"
-          disabled={examSchedules.length === 0}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#DCE3EB] text-[#607086] cursor-not-allowed rounded-lg text-xs font-bold transition-colors shadow-xs"
-          title={isAr ? 'لا يوجد جدول متاح للتصدير' : 'No timetable available to export'}
-        >
-          <Download size={14} />
-          <span>{isAr ? 'تصدير جدول الاختبارات' : 'Export Timetable (PDF)'}</span>
-        </button>
-      }
     >
       <div className="space-y-6">
         {examSchedules.length === 0 ? (
@@ -46,12 +35,12 @@ export const DepartmentExamSchedulesPage: React.FC<DepartmentExamSchedulesPagePr
               <Calendar size={24} />
             </div>
             <h3 className="text-sm font-bold text-[#102033] mb-1">
-              {isAr ? 'لا يوجد جدول اختبارات معتمد حالياً' : 'No approved examination schedule on record'}
+              {isAr ? 'واجهة جدول الاختبارات للقسم غير متصلة' : 'Department examination schedule is not connected'}
             </h3>
             <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
               {isAr
-                ? 'يتم إصدار ونشر جداول الاختبارات الموحدة وتوزيع القاعات ولجان المراقبة بالتنسيق مع اللجنة المركزية للاختبارات بالجامعة.'
-                : 'Unified examination schedules, hall assignments, and invigilation rosters are issued in coordination with the University Central Exams Committee.'}
+                ? 'لا توجد واجهة خلفية متصلة لاستعراض جداول القسم أو اعتمادها وتصديرها. لا تُعرض سجلات تجريبية.'
+                : 'No backend API is connected to list, approve, or export department exam schedules. No sample records are shown.'}
             </p>
             <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EFF3F8] text-[11px] text-[#607086] border border-[#DCE3EB]">
               <ShieldCheck size={13} className="text-[#D6A53A]" />
