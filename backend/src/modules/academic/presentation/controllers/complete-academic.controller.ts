@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { CompleteAcademicService } from '../../application/complete-academic.service';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
@@ -8,7 +8,7 @@ import { CurrentUser } from '../../../identity/presentation/decorators/current-u
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import {
   SubmitAdmissionDto, DecideAdmissionDto, PostFinanceDto, RequestDocumentDto,
-  SendMessageDto, OpenSurveyDto, SurveyResponseDto, SubmitClearanceDto,
+  SendMessageDto, OpenSurveyDto, SurveyResponseDto, SubmitClearanceDto, LibraryResourceQueryDto,
 } from '../dto/complete-academic.dto';
 
 @Controller()
@@ -84,6 +84,12 @@ export class CompleteAcademicController {
   @Roles('student')
   reserveResource(@Param('resourceId', new ParseUUIDPipe({ version: '4' })) id: string, @CurrentUser() user: UserEntity) {
     return this.academic.reserveResource(id, user);
+  }
+
+  @Get('students/me/library/resources')
+  @Roles('student')
+  listAvailableLibraryResources(@Query() query: LibraryResourceQueryDto, @CurrentUser() user: UserEntity) {
+    return this.academic.listAvailableLibraryResources(query.search, user);
   }
 
   @Post('students/me/graduation-clearance')

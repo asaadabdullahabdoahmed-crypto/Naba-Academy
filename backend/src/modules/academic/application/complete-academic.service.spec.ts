@@ -1,5 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { DataSource } from 'typeorm';
+import { LibraryResourceEntity } from '../infrastructure/persistence/complete-academic.entity';
 import { CompleteAcademicService } from './complete-academic.service';
 
 describe('CompleteAcademicService', () => {
@@ -45,5 +47,84 @@ describe('CompleteAcademicService', () => {
       balanceMinor: 7500,
       currency: 'SAR',
     });
+  });
+
+  it('lists only available resources and safely escapes search wildcards', async () => {
+    const query = jest.fn().mockResolvedValue([{ id: 'resource-1', titleEn: 'Math book', status: 'available' }]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.listAvailableLibraryResources('  50%_\\  ', activeStudent)).resolves.toEqual([
+      { id: 'resource-1', titleEn: 'Math book', status: 'available' },
+    ]);
+
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining("WHERE status = 'available'"),
+      ['50%_\\', '%50\\%\\_\\\\%'],
+    );
+    expect(query.mock.calls[0][0]).not.toContain('private_object_key');
+  });
+
+  it('serializes library reservations and records the audit event in the same transaction', async () => {
+    const resource = { id: 'resource-1', status: 'available' };
+    const resourceRepository = {
+      findOne: jest.fn().mockResolvedValue(resource),
+      save: jest.fn().mockResolvedValue(resource),
+    };
+    const reservation = { id: 'reservation-1' };
+    const reservationRepository = {
+      create: jest.fn((input) => input),
+      save: jest.fn().mockResolvedValue(reservation),
+    };
+    const manager = {
+      getRepository: jest.fn((entity: unknown) =>
+        entity === LibraryResourceEntity ? resourceRepository : reservationRepository,
+      ),
+      query: jest.fn().mockResolvedValue([]),
+    };
+    const transaction = jest.fn((callback: (entityManager: typeof manager) => unknown) => callback(manager));
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { transaction } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.reserveResource('resource-1', activeStudent)).resolves.toBe(reservation);
+    expect(resourceRepository.findOne).toHaveBeenCalledWith({
+      where: { id: 'resource-1' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(resourceRepository.save).toHaveBeenCalledWith({ id: 'resource-1', status: 'reserved' });
+    expect(reservationRepository.save).toHaveBeenCalled();
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining('complete_academic_audit_events'),
+      [activeStudentId, 'LIBRARY_RESERVED', 'library_reservation', 'reservation-1', '{"resourceId":"resource-1"}'],
+    );
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a reservation for an unavailable resource without writing a reservation', async () => {
+    const resourceRepository = { findOne: jest.fn().mockResolvedValue({ id: 'resource-1', status: 'reserved' }) };
+    const reservationRepository = { create: jest.fn(), save: jest.fn() };
+    const manager = {
+      getRepository: jest.fn((entity: unknown) =>
+        entity === LibraryResourceEntity ? resourceRepository : reservationRepository,
+      ),
+      query: jest.fn(),
+    };
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never,
+      { transaction: (callback: (entityManager: typeof manager) => unknown) => callback(manager) } as unknown as DataSource,
+      config(true),
+    );
+
+    await expect(service.reserveResource('resource-1', activeStudent)).rejects.toThrow('Library resource is unavailable.');
+    expect(reservationRepository.save).not.toHaveBeenCalled();
+    expect(manager.query).not.toHaveBeenCalled();
   });
 });

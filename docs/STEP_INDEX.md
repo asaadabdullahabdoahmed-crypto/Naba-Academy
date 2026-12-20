@@ -40,7 +40,7 @@
 | **21** | Graduation | `IMPLEMENTED IN ISOLATION` | STEP 20 | Configurable clearance submission and conferral state; degree-audit rules remain policy-dependent. |
 | **22** | Documents | `IMPLEMENTED IN ISOLATION` | STEP 10, 21 | Document request/verification and private storage workflow; official templates/signing remain external. |
 | **23** | Communication | `IMPLEMENTED IN ISOLATION` | STEP 07 | Direct user messaging behind COMPLETE_ACADEMIC_ENABLED; announcements/discussion boards remain. |
-| **24** | Library | `IMPLEMENTED IN ISOLATION` | STEP 08 | Resource and reservation persistence/API behind COMPLETE_ACADEMIC_ENABLED. |
+| **24** | Library | `PARTIAL / IMPLEMENTED IN ISOLATION` | STEP 08 | Resource persistence, bounded student title/ISBN search, and transactional single-resource reservation exist behind COMPLETE_ACADEMIC_ENABLED; repository coverage, advanced indexing, digital delivery, and broader circulation workflows remain incomplete. |
 | **25** | Notifications & Calendar | `IMPLEMENTED IN ISOLATION` | STEP 23 | Pending/delivered notifications and published calendar feed are implemented; production dispatch and external calendar integration are not configured. |
 | **25A** | Notifications & Calendar | `IMPLEMENTED IN ISOLATION` | STEP 25 | Pending/delivered notification dispatch and published calendar feed verified. |
 | **26** | Support, Complaints & Surveys | `IMPLEMENTED IN ISOLATION` | STEP 07 | Survey responses and helpdesk ticket/comment persistence exist; institutional reporting and escalation policy remain open. |

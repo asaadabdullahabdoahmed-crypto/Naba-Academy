@@ -52,6 +52,18 @@ export async function reserveLibraryResource(resourceId: string) {
   return apiRequest<{ id: string }>(`/academic/library/${resourceId}/reserve`, { method: 'POST', body: '{}' });
 }
 
+export async function listLibraryResources(search = '') {
+  const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+  return apiRequest<Array<{
+    id: string;
+    titleAr: string;
+    titleEn: string;
+    resourceType: string;
+    isbn: string | null;
+    status: 'available';
+  }>>(`/students/me/library/resources${query}`);
+}
+
 export async function submitGraduationClearance(requirements: Record<string, unknown>) {
   return apiRequest<{ id: string }>('/students/me/graduation-clearance', { method: 'POST', body: JSON.stringify({ requirements }) });
 }

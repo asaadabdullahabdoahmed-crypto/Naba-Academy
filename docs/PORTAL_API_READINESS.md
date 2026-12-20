@@ -45,4 +45,6 @@ All operations API methods are blocked unless `ACADEMIC_OPERATIONS_ENABLED=true`
 
 The only currently operational/live academic API remains the student's legacy self-profile read. The new catalog and current-placement APIs are not live integrations; Batch 3 operations are implemented but disabled by default and have not been deployed. Learning, assessments, grading, and related workflows remain unavailable. Local disposable PostgreSQL verification does not imply a live Neon integration.
 
+The complete-academic module now includes a default-disabled student library catalog read at `GET /api/v1/students/me/library/resources?search=...`. It returns at most 100 available resource metadata rows, searches bilingual titles and ISBN, and omits private object keys. Reservations remain behind the same complete-academic flag; resource locking and reservation/audit writes are transactional. This endpoint is not live or production-enabled.
+
 For the domain and schema decision log, approval gates, and resumable implementation checkpoint, see `docs/academic/ACADEMIC_DOMAIN_MODEL.md`, `docs/academic/ACADEMIC_SCHEMA_REVIEW.md`, `docs/academic/ACADEMIC_MIGRATION_PLAN.md`, and `docs/academic/ACADEMIC_PHASE_CHECKPOINT.md`.

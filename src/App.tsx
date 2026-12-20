@@ -74,6 +74,7 @@ import { StudentTranscriptPage } from './views/student/StudentTranscriptPage';
 import { StudentAdvisingPage } from './views/student/StudentAdvisingPage';
 import { StudentLecturesPage } from './views/student/StudentLecturesPage';
 import { StudentQuizPage } from './views/student/StudentQuizPage';
+import { StudentLibraryPage } from './views/student/StudentLibraryPage';
 
 // Instructor views
 import { InstructorDashboardPage } from './views/instructor/InstructorDashboardPage';
@@ -267,7 +268,7 @@ export default function App() {
                     <Route path="student/certificates" element={<CompleteAcademicWorkflowPage locale={loc} module="documents" portalKey="student" />} />
                     <Route path="student/documents" element={<CompleteAcademicWorkflowPage locale={loc} module="documents" portalKey="student" />} />
                     <Route path="student/appeals" element={<StudentAppealsPage locale={loc} />} />
-                    <Route path="student/library" element={<CompleteAcademicWorkflowPage locale={loc} module="library" portalKey="student" />} />
+                    <Route path="student/library" element={<StudentLibraryPage locale={loc} />} />
                     <Route path="student/forums" element={<CompleteAcademicWorkflowPage locale={loc} module="messages" portalKey="student" />} />
                     <Route path="student/messages" element={<CompleteAcademicWorkflowPage locale={loc} module="messages" portalKey="student" />} />
                     <Route path="student/profile" element={<StudentProfilePage locale={loc} />} />
@@ -353,7 +354,7 @@ export default function App() {
                     <Route path="admin/courses" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/courses/:courseId" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/terms" element={<AdminCoursesPage locale={loc} />} />
-                    <Route path="admin/library" element={<CompleteAcademicWorkflowPage locale={loc} module="library" portalKey="admin" />} />
+                    <Route path="admin/library" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/departments" element={<AdminAcademicStructurePage locale={loc} />} />
                     <Route path="admin/sections" element={<AdminAcademicOperationsPage locale={loc} />} />
                     <Route path="admin/admissions" element={<CompleteAcademicWorkflowPage locale={loc} module="admissions" portalKey="admin" />} />

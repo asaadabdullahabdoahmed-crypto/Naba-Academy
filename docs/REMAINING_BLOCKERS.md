@@ -25,7 +25,7 @@
 - Expert WCAG and assistive-technology audit
 - Full load/performance test
 - Complete announcements/discussion-board workflows
-- Repository coverage and library search/indexing
+- Full library repository coverage and advanced search/indexing (the gated catalog endpoint only searches existing bilingual titles and ISBNs)
 - Complete helpdesk escalation and survey analytics
 - Graduation project supervisor/evaluation and alumni event workflows
 - Official PDF/transcript/certificate rendering and verification

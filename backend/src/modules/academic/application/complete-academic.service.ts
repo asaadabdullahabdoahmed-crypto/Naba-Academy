@@ -205,13 +205,45 @@ export class CompleteAcademicService {
   async reserveResource(id: string, user: UserEntity) {
     this.assertEnabled();
     this.assertActive(user);
-    const resource = await this.libraryResources.findOneBy({ id });
-    if (!resource || resource.status !== 'available') throw new BadRequestException('Library resource is unavailable.');
-    const saved = await this.libraryReservations.save(this.libraryReservations.create({ resourceId: id, studentUserId: user.id, status: 'reserved' }));
-    resource.status = 'reserved';
-    await this.libraryResources.save(resource);
-    await this.audit(user, 'LIBRARY_RESERVED', 'library_reservation', saved.id, { resourceId: id });
-    return saved;
+    return this.dataSource.transaction(async (manager) => {
+      const resources = manager.getRepository(LibraryResourceEntity);
+      const reservations = manager.getRepository(LibraryReservationEntity);
+      const resource = await resources.findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!resource || resource.status !== 'available') throw new BadRequestException('Library resource is unavailable.');
+
+      const saved = await reservations.save(reservations.create({ resourceId: id, studentUserId: user.id, status: 'reserved' }));
+      resource.status = 'reserved';
+      await resources.save(resource);
+      await manager.query(
+        `INSERT INTO "complete_academic_audit_events" ("actor_user_id","action","entity_type","entity_id","details") VALUES ($1,$2,$3,$4,$5)`,
+        [user.id, 'LIBRARY_RESERVED', 'library_reservation', saved.id, JSON.stringify({ resourceId: id })],
+      );
+      return saved;
+    });
+  }
+
+  async listAvailableLibraryResources(search: string | undefined, user: UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    const normalizedSearch = search?.trim() || null;
+    const searchPattern = normalizedSearch?.replace(/[\\%_]/g, '\\$&');
+    return this.dataSource.query(
+      `SELECT id,
+              title_ar AS "titleAr",
+              title_en AS "titleEn",
+              resource_type AS "resourceType",
+              isbn,
+              status
+       FROM library_resources
+       WHERE status = 'available'
+         AND ($1::text IS NULL
+           OR title_ar ILIKE $2 ESCAPE E'\\\\'
+           OR title_en ILIKE $2 ESCAPE E'\\\\'
+           OR COALESCE(isbn, '') ILIKE $2 ESCAPE E'\\\\')
+       ORDER BY title_en ASC, id ASC
+       LIMIT 100`,
+      [normalizedSearch, searchPattern ? `%${searchPattern}%` : null],
+    );
   }
 
   async submitClearance(requirements: Record<string, unknown>, user: UserEntity) {

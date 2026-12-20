@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { IsArray, IsEmail, IsEnum, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class SubmitAdmissionDto {
@@ -43,4 +44,12 @@ export class SurveyResponseDto {
 
 export class SubmitClearanceDto {
   @IsObject() requirements!: Record<string, unknown>;
+}
+
+export class LibraryResourceQueryDto {
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }

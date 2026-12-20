@@ -1,25 +1,71 @@
-import React, { useState } from 'react';
-import { BookOpen, Search, Download, Bookmark, ExternalLink, ArrowRight, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, BookOpen, Search } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
+import { useToast } from '../../components/ui/toast';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { listLibraryResources, reserveLibraryResource } from '../../services/completeAcademicClient';
 
 interface StudentLibraryPageProps {
   locale: Locale;
 }
 
+interface LibraryResource {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  resourceType: string;
+  isbn: string | null;
+  status: 'available';
+}
+
 export const StudentLibraryPage: React.FC<StudentLibraryPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   const [searchTerm, setSearchTerm] = useState('');
+  const [resources, setResources] = useState<LibraryResource[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [reservingId, setReservingId] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
+    void listLibraryResources(searchTerm)
+      .then((result) => {
+        if (active) setResources(result);
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [searchTerm, retryKey]);
+
+  const reserve = async (resource: LibraryResource) => {
+    setReservingId(resource.id);
+    try {
+      await reserveLibraryResource(resource.id);
+      setResources((current) => current.filter(({ id }) => id !== resource.id));
+      toast.success(isAr ? 'تم حجز المورد.' : 'Resource reserved.');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر حجز المورد.' : 'Unable to reserve this resource.'));
+    } finally {
+      setReservingId(null);
+    }
+  };
 
   return (
     <PortalPage
       title={isAr ? 'المكتبة والمصادر الرقمية' : 'Digital Library & Academic Repository'}
-      subtitle={
-        isAr
-          ? 'المراجع العلمية، الكتب المقررة، وقواعد البيانات والبحوث الأكاديمية'
-          : 'Textbooks, course references, scholarly research papers, and digital catalogs'
-      }
+      subtitle={isAr ? 'ابحث في فهرس المصادر الأكاديمية المتاحة.' : 'Search and reserve available academic library resources.'}
       breadcrumbs={[
         { label: isAr ? 'بوابة الطالب' : 'Student Portal', path: `/${locale}/student/dashboard` },
         { label: isAr ? 'المكتبة' : 'Library' },
@@ -27,46 +73,77 @@ export const StudentLibraryPage: React.FC<StudentLibraryPageProps> = ({ locale }
       locale={locale}
     >
       <div className="space-y-6">
-        {/* Search Toolbar */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3.5 text-[#607086]" />
+        <div className="rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs">
+          <label className="relative block">
+            <span className="sr-only">{isAr ? 'البحث في فهرس المكتبة' : 'Search the library catalog'}</span>
+            <Search className="absolute top-1/2 start-3.5 h-4 w-4 -translate-y-1/2 text-[#607086]" />
             <input
-              type="text"
+              type="search"
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={isAr ? 'البحث في المراجع الدراسية، الكتب المقررة، والأبحاث...' : 'Search textbooks, references, and scholarly works...'}
-              className="w-full bg-[#F7F9FC] border border-[#DCE3EB] rounded-xl ps-10 pe-4 py-2.5 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50] transition-colors"
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder={isAr ? 'البحث بعنوان المصدر أو رقمه الدولي...' : 'Search by title or ISBN...'}
+              className="min-h-11 w-full rounded-xl border border-[#DCE3EB] bg-[#F7F9FC] py-2.5 ps-10 pe-4 text-sm text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#082B50]"
             />
-          </div>
+          </label>
         </div>
 
-        {/* Factual Academic Empty State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 md:p-16 text-center shadow-xs">
-          <div className="w-16 h-16 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-4 border border-[#DCE3EB]">
-            <BookOpen size={28} className="text-[#082B50]" />
-          </div>
-
-          <h3 className="text-base md:text-lg font-bold text-[#102033] mb-2">
-            {isAr ? 'المستودع الرقمي للمكتبة قيد التحديث' : 'Digital library catalog is currently being updated'}
-          </h3>
-
-          <p className="text-xs text-[#607086] max-w-lg mx-auto mb-6 leading-relaxed">
-            {isAr
-              ? 'تُدرج المراجع والمصادر الإثرائية لكل مقرر دراسي في صفحة تفاصيل المقرر عند إتاحتها من مدرس المادة.'
-              : 'Course references and textbooks are published directly under Course Details once assigned by instructors.'}
+        {loading && (
+          <p role="status" className="rounded-xl border border-[#DCE3EB] bg-white p-5 text-sm text-[#607086]">
+            {isAr ? 'جارٍ تحميل فهرس المكتبة...' : 'Loading library catalog...'}
           </p>
+        )}
 
-          <div className="flex justify-center">
-            <a
-              href={`/${locale}/student/courses`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#082B50] hover:bg-[#061E38] text-white text-xs font-bold transition-colors shadow-xs"
-            >
-              <span>{isAr ? 'استعراض مصادر المقررات الحالية' : 'View Current Course Resources'}</span>
+        {!loading && loadError && (
+          <div role="alert" className="rounded-xl border border-[#F2C6C6] bg-white p-5 text-sm text-[#9B1C1C]">
+            <p>{isAr ? 'تعذر تحميل فهرس المكتبة. تحقق من اتصالك وحاول مجدداً.' : 'Unable to load the library catalog. Check your connection and try again.'}</p>
+            <button type="button" onClick={() => setRetryKey((value) => value + 1)} className="mt-3 font-bold underline">
+              {isAr ? 'إعادة المحاولة' : 'Retry'}
+            </button>
+          </div>
+        )}
+
+        {!loading && !loadError && resources.length === 0 && (
+          <div className="rounded-3xl border border-[#DCE3EB] bg-white p-10 text-center shadow-xs md:p-14">
+            <BookOpen size={32} className="mx-auto mb-4 text-[#082B50]" />
+            <h2 className="text-lg font-bold text-[#102033]">
+              {isAr ? 'لا توجد مصادر متاحة' : 'No available resources'}
+            </h2>
+            <p className="mx-auto mt-2 max-w-lg text-sm text-[#607086]">
+              {isAr ? 'لا توجد نتائج مطابقة أو أن فهرس المكتبة فارغ حالياً.' : 'No matching results were found, or the library catalog is currently empty.'}
+            </p>
+            <a href={`/${locale}/student/courses`} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[#082B50] px-5 py-2.5 text-xs font-bold text-white">
+              <span>{isAr ? 'استعراض مصادر المقررات' : 'View course resources'}</span>
               <ArrowIcon size={14} />
             </a>
           </div>
-        </div>
+        )}
+
+        {!loading && !loadError && resources.length > 0 && (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {resources.map((resource) => {
+              const title = isAr ? resource.titleAr : resource.titleEn;
+              return (
+                <li key={resource.id} className="flex items-start justify-between gap-4 rounded-xl border border-[#DCE3EB] bg-white p-4">
+                  <div className="min-w-0">
+                    <h2 className="break-words text-sm font-bold text-[#102033]">{title}</h2>
+                    <p className="mt-1 text-xs text-[#607086]">{resource.resourceType}</p>
+                    {resource.isbn && <p className="mt-1 text-xs text-[#607086]" dir="ltr">ISBN: {resource.isbn}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={reservingId !== null}
+                    onClick={() => void reserve(resource)}
+                    className="shrink-0 rounded-lg bg-[#082B50] px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                  >
+                    {reservingId === resource.id
+                      ? (isAr ? 'جارٍ الحجز...' : 'Reserving...')
+                      : (isAr ? 'حجز' : 'Reserve')}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </PortalPage>
   );

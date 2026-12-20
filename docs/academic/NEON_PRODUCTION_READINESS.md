@@ -4,6 +4,8 @@
 
 **Decision:** **NO-GO for production migration or feature enablement.** The current migration is an isolated-development foundation. Do not connect to Neon, execute migrations, create academic records, or set `ACADEMIC_CATALOG_READS_ENABLED=true` as part of this review.
 
+For the current non-executing migration preparation checklist, see [`docs/NEON_MIGRATION_RUNBOOK.md`](../NEON_MIGRATION_RUNBOOK.md). This historical review remains a NO-GO; the runbook does not authorize Neon access or migration execution.
+
 ## Evidence and scope
 
 Reviewed:

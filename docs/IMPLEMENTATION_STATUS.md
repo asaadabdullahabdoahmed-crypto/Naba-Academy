@@ -216,4 +216,11 @@
 - **Automated verification:** Frontend 17 files/64 tests; backend 50 suites/353 tests; PostgreSQL integration 2 suites/5 tests; backend E2E 2 suites/44 tests; frontend/backend typechecks and production builds all passed.
 - **Prior-run limitations:** The earlier continuation used Node 26.13.0 and did not verify progress persistence. Final RC checks use Node 22.23.5 and verify the isolated learning lifecycle; private video/document delivery, WCAG expert review, complete role lifecycle UAT, institutional policy approvals, and production infrastructure/recovery authorization remain outstanding.
 
+## 9. 2026-12-20 Library and migration preparation
+
+- Added a default-disabled, authenticated student library catalog search for available resources. Search covers bilingual titles and ISBN; responses omit private object keys.
+- Library reservations now lock the resource and save the reservation, availability change, and audit event in one database transaction.
+- The student library route now uses the real API with loading, error/retry, empty, search, and reservation states. No sample catalog records were introduced.
+- Added `docs/NEON_MIGRATION_RUNBOOK.md` as a non-executing isolated-rehearsal procedure. Existing Neon was not accessed or changed; no production migration, deployment, or feature activation occurred. Broader institutional and repository/indexing gaps remain blocked.
+
 
