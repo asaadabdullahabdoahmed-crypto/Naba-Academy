@@ -1,161 +1,171 @@
-import React from 'react';
-import { CreditCard, Wallet, Download, AlertCircle, Receipt } from 'lucide-react';
+import React, { FormEvent, useCallback, useEffect, useState } from 'react';
+import { AlertCircle, CreditCard, Receipt } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
+import { useToast } from '../../components/ui/toast';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import {
+  listAdministrationFinanceEntries,
+  postFinanceEntry,
+} from '../../services/completeAcademicClient';
 
 interface AdminFinancePageProps {
   locale: Locale;
 }
 
+type FinanceEntry = Awaited<ReturnType<typeof listAdministrationFinanceEntries>>[number];
+type FinanceEntryType = 'charge' | 'payment' | 'adjustment' | 'waiver';
+
 export const AdminFinancePage: React.FC<AdminFinancePageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
+  const { t, formatDate } = useTranslation();
+  const { toast } = useToast();
+  const [entries, setEntries] = useState<FinanceEntry[]>([]);
+  const [studentUserId, setStudentUserId] = useState('');
+  const [entryType, setEntryType] = useState<FinanceEntryType>('charge');
+  const [amountMinor, setAmountMinor] = useState('');
+  const [currency, setCurrency] = useState('SAR');
+  const [description, setDescription] = useState('');
+  const [reference, setReference] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
-  // Factual overview metrics (without inventing fake revenue amounts or active channel counts)
-  const metrics = [
-    {
-      titleAr: 'إجمالي الإيرادات المسجلة',
-      titleEn: 'Total Recorded Revenue',
-      value: '—',
-      subtitleAr: 'بانتظار اكتمال تسوية الدورة المالية',
-      subtitleEn: 'Awaiting financial cycle reconciliation',
-    },
-    {
-      titleAr: 'المستحقات المعلقة',
-      titleEn: 'Pending Receivables',
-      value: '—',
-      subtitleAr: 'تُحدث آلياً بعد فترات الحذف والإضافة',
-      subtitleEn: 'Updated following add/drop closure',
-    },
-    {
-      titleAr: 'قنوات التحصيل المعتمدة',
-      titleEn: 'Payment Gateway Integration',
-      value: '—',
-      subtitleAr: 'بانتظار تهيئة مزود الدفع الإلكتروني',
-      subtitleEn: 'Pending payment provider configuration',
-    },
-  ];
+  const refreshEntries = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      setEntries(await listAdministrationFinanceEntries());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load finance ledger entries.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
-  const paymentGateways = [
-    {
-      nameAr: 'بوابة الدفع الإلكتروني (Cards / Web)',
-      nameEn: 'Payment Gateway (Cards / Web)',
-      providerAr: 'مزود خدمة الدفع',
-      providerEn: 'Payment Service Provider',
-      statusAr: 'غير مهيأ',
-      statusEn: 'Not Configured',
-    },
-    {
-      nameAr: 'نظام الفوترة والتسوية المالية',
-      nameEn: 'Invoicing & Settlement Service',
-      providerAr: 'المنظومة المالية',
-      providerEn: 'Financial Ledger Service',
-      statusAr: 'غير مهيأ',
-      statusEn: 'Not Configured',
-    },
-  ];
+  useEffect(() => {
+    void refreshEntries();
+  }, [refreshEntries, retryKey]);
+
+  const submitEntry = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const parsedAmount = Number(amountMinor);
+    if (!Number.isSafeInteger(parsedAmount) || parsedAmount === 0) {
+      toast.error(t('views.admin.adminFinance.invalidAmount'));
+      return;
+    }
+    setIsSaving(true);
+    try {
+      await postFinanceEntry({
+        studentUserId: studentUserId.trim(),
+        entryType,
+        amountMinor: parsedAmount,
+        currency: currency.trim().toUpperCase(),
+        description: description.trim(),
+        reference: reference.trim() || undefined,
+      });
+      setStudentUserId('');
+      setAmountMinor('');
+      setDescription('');
+      setReference('');
+      toast.success(t('views.admin.adminFinance.entryPosted'));
+      setRetryKey((value) => value + 1);
+    } catch (cause) {
+      toast.error(t('views.admin.adminFinance.entryPostFailed'), {
+        description: cause instanceof Error ? cause.message : undefined,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const inputClassName = 'w-full rounded-lg border border-[#DCE3EB] bg-white px-3 py-2 text-sm text-[#102033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#174F89]';
 
   return (
     <PortalPage
-      title={isAr ? 'الشؤون المالية والرسوم' : 'Financial Operations & Billing'}
-      subtitle={
-        isAr
-          ? 'متابعة الرسوم الدراسية، بوابات الدفع الإلكتروني، وسجلات الفوترة'
-          : 'Tuition fees, payment gateway integration status, and billing records'
-      }
+      title={t('views.admin.adminFinance.title')}
+      subtitle={t('views.admin.adminFinance.subtitle')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الإدارة' : 'Admin Portal', path: `/${locale}/admin/dashboard` },
-        { label: isAr ? 'الشؤون المالية' : 'Financial Ops' },
+        { label: t('views.admin.adminFinance.adminPortal'), path: `/${locale}/admin/dashboard` },
+        { label: t('views.admin.adminFinance.finance') },
       ]}
       locale={locale}
-      actions={
-        <div className="flex items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
-            <AlertCircle size={14} className="text-[#607086]" />
-            <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-          </div>
-          <button
-            type="button"
-            disabled
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#DCE3EB] text-[#607086] cursor-not-allowed rounded-lg text-xs font-bold transition-colors"
-            title={isAr ? 'يتطلب ربط الواجهة الخلفية لتفعيل التصدير' : 'Requires backend connection to export'}
-          >
-            <Download size={14} />
-            <span>{isAr ? 'تصدير التقرير المالي' : 'Export Financials'}</span>
-          </button>
-        </div>
-      }
     >
       <div className="space-y-6">
-        {/* Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          {metrics.map((m, idx) => (
-            <div key={idx} className="bg-white rounded-2xl border border-[#DCE3EB] p-5 shadow-xs space-y-1">
-              <span className="text-xs text-[#607086] font-medium block">
-                {isAr ? m.titleAr : m.titleEn}
-              </span>
-              <div className="text-2xl font-black text-[#082B50] font-mono py-1">
-                {m.value}
-              </div>
-              <span className="text-[11px] text-[#607086] block">
-                {isAr ? m.subtitleAr : m.subtitleEn}
-              </span>
-            </div>
-          ))}
-        </div>
+        <form onSubmit={submitEntry} className="grid gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-3">
+          <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            <span>{t('views.admin.adminFinance.studentUserId')}</span>
+            <input required value={studentUserId} onChange={(event) => setStudentUserId(event.target.value)} className={inputClassName} />
+          </label>
+          <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            <span>{t('views.admin.adminFinance.entryType')}</span>
+            <select value={entryType} onChange={(event) => setEntryType(event.target.value as FinanceEntryType)} className={inputClassName}>
+              {(['charge', 'payment', 'adjustment', 'waiver'] as const).map((type) => <option key={type} value={type}>{t(`views.admin.adminFinance.${type}`)}</option>)}
+            </select>
+          </label>
+          <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            <span>{t('views.admin.adminFinance.amountMinor')}</span>
+            <input required type="number" step="1" value={amountMinor} onChange={(event) => setAmountMinor(event.target.value)} className={inputClassName} />
+          </label>
+          <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            <span>{t('views.admin.adminFinance.currency')}</span>
+            <input required maxLength={3} value={currency} onChange={(event) => setCurrency(event.target.value)} className={inputClassName} />
+          </label>
+          <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            <span>{t('views.admin.adminFinance.description')}</span>
+            <input required maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} className={inputClassName} />
+          </label>
+          <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            <span>{t('views.admin.adminFinance.reference')}</span>
+            <input maxLength={128} value={reference} onChange={(event) => setReference(event.target.value)} className={inputClassName} />
+          </label>
+          <button type="submit" disabled={isSaving} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#082B50] px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-2 lg:col-span-3 lg:justify-self-start">
+            <CreditCard size={15} aria-hidden="true" />
+            {isSaving ? t('views.admin.adminFinance.posting') : t('views.admin.adminFinance.postEntry')}
+          </button>
+        </form>
 
-        {/* Payment Gateways */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-[#DCE3EB]">
-            <div>
-              <h3 className="text-sm font-bold text-[#102033]">
-                {isAr ? 'بوابات السداد والربط المالي' : 'Payment Gateways & Financial Integration'}
-              </h3>
-              <p className="text-xs text-[#607086] mt-0.5">
-                {isAr ? 'حالة تهيئة خدمات الدفع الإلكتروني والتحصيل' : 'Configuration state of payment and settlement gateways'}
-              </p>
+        <section className="overflow-hidden rounded-2xl border border-[#DCE3EB] bg-white shadow-xs">
+          <div className="flex items-start gap-3 border-b border-[#DCE3EB] bg-[#EFF3F8] p-4 text-xs leading-5 text-[#607086]">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <p>{t('views.admin.adminFinance.gatewayNotice')}</p>
+          </div>
+          {error ? <div role="alert" className="p-5 text-sm text-rose-800">
+            <p>{error}</p>
+            <button type="button" onClick={() => setRetryKey((value) => value + 1)} className="mt-2 font-bold underline">{t('views.admin.adminFinance.retry')}</button>
+          </div> : isLoading ? <p role="status" className="p-5 text-sm text-[#607086]">{t('common.loading')}</p> : entries.length === 0 ? (
+            <div className="p-8 text-center">
+              <Receipt size={26} className="mx-auto text-[#082B50]" />
+              <p className="mt-3 text-sm text-[#607086]">{t('views.admin.adminFinance.noEntries')}</p>
             </div>
-            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#EFF3F8] text-[#607086] text-[11px] font-bold border border-[#DCE3EB]">
-              <AlertCircle size={13} />
-              <span>{isAr ? 'غير مهيأ' : 'Not Configured'}</span>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[800px] text-start text-xs">
+                <thead className="border-b border-[#DCE3EB] text-[#607086]">
+                  <tr>
+                    <th className="p-3">{t('views.admin.adminFinance.student')}</th>
+                    <th className="p-3">{t('views.admin.adminFinance.entryType')}</th>
+                    <th className="p-3">{t('views.admin.adminFinance.amount')}</th>
+                    <th className="p-3">{t('views.admin.adminFinance.description')}</th>
+                    <th className="p-3">{t('views.admin.adminFinance.reference')}</th>
+                    <th className="p-3">{t('views.admin.adminFinance.postedAt')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDF1F5]">
+                  {entries.map((entry) => (
+                    <tr key={entry.id}>
+                      <td className="p-3">{entry.studentEmail || entry.studentUserId}</td>
+                      <td className="p-3">{t(`views.admin.adminFinance.${entry.entryType}`)}</td>
+                      <td className="p-3 font-mono">{entry.amountMinor} {entry.currency}</td>
+                      <td className="p-3">{entry.description}</td>
+                      <td className="p-3">{entry.reference || '—'}</td>
+                      <td className="p-3">{formatDate(entry.postedAt)}{entry.voidedAt ? ` · ${t('views.admin.adminFinance.voided')}` : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {paymentGateways.map((gw, idx) => (
-              <div key={idx} className="p-4 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] space-y-2">
-                <span className="font-bold text-xs text-[#102033] block">
-                  {isAr ? gw.nameAr : gw.nameEn}
-                </span>
-                <span className="text-[11px] text-[#607086] block">
-                  {isAr ? gw.providerAr : gw.providerEn}
-                </span>
-                <div className="pt-2 border-t border-[#DCE3EB] flex items-center gap-1.5 text-[11px] text-[#607086] font-semibold">
-                  <span className="w-2 h-2 rounded-full bg-[#607086]" />
-                  <span>{isAr ? gw.statusAr : gw.statusEn}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Invoicing Ledger Empty State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-8 text-center shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-            <Receipt size={26} />
-          </div>
-          <h4 className="text-sm font-bold text-[#102033] mb-1">
-            {isAr ? 'لا توجد فواتير مسجلة حالياً' : 'No Invoices Recorded'}
-          </h4>
-          <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
-            {isAr
-              ? 'ستظهر فواتير الرسوم الدراسية وحالات السداد هنا عند تسجيل الطلاب وربط قاعدة البيانات.'
-              : 'Tuition invoices and payment records will populate here once student registrations are recorded.'}
-          </p>
-          <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-[11px] font-semibold border border-[#DCE3EB]">
-            <AlertCircle size={14} className="text-[#607086]" />
-            <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-          </div>
-        </div>
+          )}
+        </section>
       </div>
     </PortalPage>
   );

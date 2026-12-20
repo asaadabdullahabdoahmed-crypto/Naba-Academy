@@ -3,7 +3,11 @@ import { ArrowLeft, ArrowRight, BookOpen, Search } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { useToast } from '../../components/ui/toast';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
-import { listLibraryResources, reserveLibraryResource } from '../../services/completeAcademicClient';
+import {
+  listLibraryResources,
+  listMyLibraryReservations,
+  reserveLibraryResource,
+} from '../../services/completeAcademicClient';
 
 interface StudentLibraryPageProps {
   locale: Locale;
@@ -18,14 +22,26 @@ interface LibraryResource {
   status: 'available';
 }
 
+interface LibraryReservation {
+  id: string;
+  status: 'reserved' | 'fulfilled' | 'cancelled' | 'expired';
+  reservedAt: string;
+  titleAr: string;
+  titleEn: string;
+  resourceType: string;
+}
+
 export const StudentLibraryPage: React.FC<StudentLibraryPageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
+  const { isAr, t } = useTranslation();
   const { toast } = useToast();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
   const [searchTerm, setSearchTerm] = useState('');
   const [resources, setResources] = useState<LibraryResource[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [reservations, setReservations] = useState<LibraryReservation[]>([]);
+  const [reservationLoading, setReservationLoading] = useState(true);
+  const [reservationLoadError, setReservationLoadError] = useState(false);
   const [reservingId, setReservingId] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
@@ -49,12 +65,38 @@ export const StudentLibraryPage: React.FC<StudentLibraryPageProps> = ({ locale }
     };
   }, [searchTerm, retryKey]);
 
+  useEffect(() => {
+    let active = true;
+    setReservationLoading(true);
+    setReservationLoadError(false);
+    void listMyLibraryReservations()
+      .then((result) => {
+        if (active) setReservations(result);
+      })
+      .catch(() => {
+        if (active) setReservationLoadError(true);
+      })
+      .finally(() => {
+        if (active) setReservationLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [retryKey]);
+
   const reserve = async (resource: LibraryResource) => {
     setReservingId(resource.id);
     try {
       await reserveLibraryResource(resource.id);
       setResources((current) => current.filter(({ id }) => id !== resource.id));
       toast.success(isAr ? 'تم حجز المورد.' : 'Resource reserved.');
+      try {
+        setReservations(await listMyLibraryReservations());
+        setReservationLoadError(false);
+      } catch {
+        setReservationLoadError(true);
+        toast.error(isAr ? 'تعذر تحديث قائمة حجوزاتك.' : 'Unable to refresh your reservations.');
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر حجز المورد.' : 'Unable to reserve this resource.'));
     } finally {
@@ -144,6 +186,47 @@ export const StudentLibraryPage: React.FC<StudentLibraryPageProps> = ({ locale }
             })}
           </ul>
         )}
+
+        <section className="space-y-3" aria-labelledby="student-library-reservations">
+          <h2 id="student-library-reservations" className="text-base font-bold text-[#102033]">
+            {t('views.student.studentLibrary.myReservations')}
+          </h2>
+          {reservationLoading ? (
+            <p role="status" className="rounded-xl border border-[#DCE3EB] bg-white p-4 text-sm text-[#607086]">
+              {t('common.loading')}
+            </p>
+          ) : reservationLoadError ? (
+            <div role="alert" className="rounded-xl border border-[#F2C6C6] bg-white p-4 text-sm text-[#9B1C1C]">
+              <p>{t('views.student.studentLibrary.reservationsLoadError')}</p>
+              <button
+                type="button"
+                onClick={() => setRetryKey((value) => value + 1)}
+                className="mt-2 font-bold underline"
+              >
+                {isAr ? 'إعادة المحاولة' : 'Retry'}
+              </button>
+            </div>
+          ) : reservations.length === 0 ? (
+            <p className="rounded-xl border border-[#DCE3EB] bg-white p-4 text-sm text-[#607086]">
+              {t('views.student.studentLibrary.noReservations')}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {reservations.map((reservation) => (
+                <li key={reservation.id} className="rounded-xl border border-[#DCE3EB] bg-white p-4">
+                  <h3 className="text-sm font-bold text-[#102033]">
+                    {isAr ? reservation.titleAr : reservation.titleEn}
+                  </h3>
+                  <p className="mt-1 text-xs text-[#607086]">
+                    {t('views.student.studentLibrary.reservationStatus')}: {reservation.status}
+                    {' · '}
+                    {new Date(reservation.reservedAt).toLocaleDateString(locale)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </PortalPage>
   );

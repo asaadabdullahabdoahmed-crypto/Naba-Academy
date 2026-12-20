@@ -68,6 +68,172 @@ describe('CompleteAcademicService', () => {
     expect(query.mock.calls[0][0]).not.toContain('private_object_key');
   });
 
+  it('lists reservation details only for the authenticated student and omits storage keys', async () => {
+    const query = jest.fn().mockResolvedValue([{ id: 'reservation-1', titleEn: 'Math book' }]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.listMyLibraryReservations(activeStudent)).resolves.toEqual([
+      { id: 'reservation-1', titleEn: 'Math book' },
+    ]);
+
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('WHERE reservation.student_user_id = $1'),
+      [activeStudentId],
+    );
+    expect(query.mock.calls[0][0]).not.toContain('private_object_key');
+  });
+
+  it('creates an available library catalog record and writes an audit event', async () => {
+    const resources = repo();
+    resources.create.mockImplementation((input) => input);
+    resources.save.mockImplementation(async (resource) => ({ id: 'resource-1', ...resource }));
+    const query = jest.fn().mockResolvedValue([]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, resources as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(
+      service.createLibraryResourceForAdministration(
+        ' كتاب ',
+        ' Book ',
+        ' book ',
+        ' 9780000000000 ',
+        activeStudent,
+      ),
+    ).resolves.toEqual({
+      id: 'resource-1',
+      titleAr: 'كتاب',
+      titleEn: 'Book',
+      resourceType: 'book',
+      isbn: '9780000000000',
+      status: 'available',
+    });
+
+    expect(resources.create).toHaveBeenCalledWith({
+      titleAr: 'كتاب',
+      titleEn: 'Book',
+      resourceType: 'book',
+      isbn: '9780000000000',
+      privateObjectKey: null,
+      status: 'available',
+    });
+    expect(query).toHaveBeenCalledWith(
+      expect.stringContaining('complete_academic_audit_events'),
+      [activeStudentId, 'LIBRARY_RESOURCE_CREATED', 'library_resource', 'resource-1', '{"resourceType":"book"}'],
+    );
+  });
+
+  it('returns an administrative account with active roles and reports missing accounts', async () => {
+    const account = {
+      id: 'account-1',
+      email: 'person@example.edu',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+      roles: [{ code: 'student', nameEn: 'Student', nameAr: 'طالب', scopeType: 'global', scopeId: null }],
+    };
+    const query = jest.fn().mockResolvedValueOnce([account]).mockResolvedValueOnce([]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.getUserForAdministration(account.id, activeStudent)).resolves.toEqual(account);
+    expect(query).toHaveBeenNthCalledWith(1, expect.stringContaining('WHERE u.id=$1'), [account.id]);
+    expect(query.mock.calls[0][0]).not.toContain('national_id');
+    await expect(service.getUserForAdministration('missing-account', activeStudent)).rejects.toThrow('User account not found.');
+  });
+
+  it('updates account status transactionally and records the administrative audit event', async () => {
+    const manager = { query: jest.fn().mockResolvedValueOnce([{ id: 'account-1' }]).mockResolvedValueOnce([]) };
+    const transaction = jest.fn((callback: (entityManager: typeof manager) => unknown) => callback(manager));
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { transaction } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.setUserAccountStatus('account-1', 'disabled', activeStudent)).resolves.toEqual({
+      id: 'account-1',
+      accountStatus: 'disabled',
+    });
+    expect(transaction).toHaveBeenCalledTimes(1);
+    expect(manager.query.mock.calls[1][0]).toContain('USER_ACCOUNT_STATUS_UPDATED');
+  });
+
+  it('assigns and revokes existing role scopes with audit records', async () => {
+    const manager = {
+      query: jest.fn()
+        .mockResolvedValueOnce([{ id: 'role-1' }])
+        .mockResolvedValueOnce([{ id: 'account-1' }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 'assignment-1' }])
+        .mockResolvedValueOnce([]),
+    };
+    const transaction = jest.fn((callback: (entityManager: typeof manager) => unknown) => callback(manager));
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { transaction } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.assignUserRole('account-1', 'instructor', 'department', 'department-1', activeStudent))
+      .resolves.toEqual({ id: 'account-1', roleCode: 'instructor', scopeType: 'department', scopeId: 'department-1' });
+    await expect(service.revokeUserRole('account-1', 'instructor', 'department', 'department-1', activeStudent))
+      .resolves.toEqual({ id: 'account-1', roleCode: 'instructor', scopeType: 'department', scopeId: 'department-1', revoked: true });
+    expect(manager.query.mock.calls[3][0]).toContain('USER_ROLE_ASSIGNED');
+    expect(manager.query.mock.calls[5][0]).toContain('USER_ROLE_REVOKED');
+  });
+
+  it('returns persisted role permissions for the administrative matrix', async () => {
+    const permissions = [{ roleCode: 'instructor', permissions: [{ code: 'academic.lessons.manage' }] }];
+    const query = jest.fn().mockResolvedValue(permissions);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.listRolePermissions()).resolves.toEqual(permissions);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('FROM roles r'));
+  });
+
+  it('lists admission decisions without selecting national identifiers', async () => {
+    const query = jest.fn().mockResolvedValue([{ id: 'application-1', email: 'applicant@example.edu', status: 'submitted' }]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.listAdmissions()).resolves.toEqual([
+      { id: 'application-1', email: 'applicant@example.edu', status: 'submitted' },
+    ]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('FROM admission_applications'), [100]);
+    expect(query.mock.calls[0][0]).not.toContain('national_id');
+  });
+
+  it('lists finance ledger entries with a bounded query', async () => {
+    const query = jest.fn().mockResolvedValue([{ id: 'entry-1', entryType: 'charge', amountMinor: '500' }]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+
+    await expect(service.listFinance()).resolves.toEqual([
+      { id: 'entry-1', entryType: 'charge', amountMinor: '500' },
+    ]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('FROM finance_ledger_entries'), [100]);
+  });
+
   it('serializes library reservations and records the audit event in the same transaction', async () => {
     const resource = { id: 'resource-1', status: 'available' };
     const resourceRepository = {

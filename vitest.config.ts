@@ -12,6 +12,7 @@ export default defineConfig({
       'src/contracts/**/*.test.ts',
       'src/services/**/*.test.ts',
       'src/views/admin/**/*.test.tsx',
+      'src/views/alumni/**/*.test.tsx',
       'src/views/auth/**/*.test.tsx',
       'src/views/instructor/**/*.test.tsx',
       'src/views/student/**/*.test.tsx',

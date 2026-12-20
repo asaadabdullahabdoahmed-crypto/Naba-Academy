@@ -16,8 +16,36 @@ export async function decideAdmission(applicationId: string, status: 'accepted'|
   return apiRequest<{ id: string }>(`/academic/admissions/${applicationId}/decision`, { method: 'POST', body: JSON.stringify({ status, notes }) });
 }
 
+export async function listAdministrationAdmissions() {
+  return apiRequest<Array<{
+    id: string;
+    email: string;
+    programId: string | null;
+    status: 'draft' | 'submitted' | 'accepted' | 'rejected' | 'waitlisted';
+    submittedAt: string | null;
+    decidedAt: string | null;
+    decisionNotes: string | null;
+    updatedAt: string;
+  }>>('/admin/admissions');
+}
+
 export async function postFinanceEntry(input: { studentUserId: string; entryType: 'charge'|'payment'|'adjustment'|'waiver'; amountMinor: number; currency: string; description: string; reference?: string }) {
   return apiRequest<{ id: string }>('/academic/finance/entries', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function listAdministrationFinanceEntries() {
+  return apiRequest<Array<{
+    id: string;
+    studentUserId: string;
+    studentEmail: string | null;
+    entryType: 'charge' | 'payment' | 'adjustment' | 'waiver';
+    amountMinor: string;
+    currency: string;
+    description: string;
+    reference: string | null;
+    postedAt: string;
+    voidedAt: string | null;
+  }>>('/admin/finance/entries');
 }
 
 export async function getFinanceBalance() {
@@ -64,6 +92,46 @@ export async function listLibraryResources(search = '') {
   }>>(`/students/me/library/resources${query}`);
 }
 
+export async function listMyLibraryReservations() {
+  return apiRequest<Array<{
+    id: string;
+    status: 'reserved' | 'fulfilled' | 'cancelled' | 'expired';
+    reservedAt: string;
+    fulfilledAt: string | null;
+    cancelledAt: string | null;
+    resourceId: string;
+    titleAr: string;
+    titleEn: string;
+    resourceType: string;
+    isbn: string | null;
+  }>>('/students/me/library/reservations');
+}
+
+export async function listAdminLibraryResources(search = '') {
+  const query = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+  return apiRequest<Array<{
+    id: string;
+    titleAr: string;
+    titleEn: string;
+    resourceType: string;
+    isbn: string | null;
+    status: string;
+    createdAt: string;
+  }>>(`/admin/library/resources${query}`);
+}
+
+export async function createAdminLibraryResource(input: {
+  titleAr: string;
+  titleEn: string;
+  resourceType: string;
+  isbn?: string;
+}) {
+  return apiRequest<{ id: string; status: string }>('/admin/library/resources', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function submitGraduationClearance(requirements: Record<string, unknown>) {
   return apiRequest<{ id: string }>('/students/me/graduation-clearance', { method: 'POST', body: JSON.stringify({ requirements }) });
 }
@@ -74,6 +142,47 @@ export async function getInstitutionalReport() {
 
 export async function listAdministrationUsers() {
   return apiRequest<Array<{ id:string; email:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>>('/admin/users');
+}
+
+export async function getAdministrationUser(userId: string) {
+  return apiRequest<{ id:string; email:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>(`/admin/users/${encodeURIComponent(userId)}`);
+}
+
+export async function updateAdministrationUserStatus(userId: string, status: 'active' | 'disabled') {
+  return apiRequest<{ id: string; accountStatus: 'active' | 'disabled' }>(`/admin/users/${encodeURIComponent(userId)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export type AdministrationRoleCode = 'system_admin' | 'department_head' | 'instructor' | 'student';
+export type AdministrationScopeType = 'global' | 'department' | 'program' | 'course_offering';
+
+export interface AdministrationRoleAssignmentInput {
+  roleCode: AdministrationRoleCode;
+  scopeType: AdministrationScopeType;
+  scopeId: string | null;
+}
+
+export async function assignAdministrationUserRole(userId: string, input: AdministrationRoleAssignmentInput) {
+  return apiRequest<{ id: string; roleCode: AdministrationRoleCode; scopeType: AdministrationScopeType; scopeId: string | null }>(`/admin/users/${encodeURIComponent(userId)}/roles`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function revokeAdministrationUserRole(userId: string, input: AdministrationRoleAssignmentInput) {
+  return apiRequest<{ id: string; roleCode: AdministrationRoleCode; scopeType: AdministrationScopeType; scopeId: string | null; revoked: true }>(`/admin/users/${encodeURIComponent(userId)}/roles`, {
+    method: 'DELETE',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function listAdministrationRolePermissions() {
+  return apiRequest<Array<{
+    roleCode: string;
+    permissions: Array<{ code: string; nameEn: string; nameAr: string }>;
+  }>>('/admin/roles/permissions');
 }
 
 export async function listAdministrationAuditEvents() {

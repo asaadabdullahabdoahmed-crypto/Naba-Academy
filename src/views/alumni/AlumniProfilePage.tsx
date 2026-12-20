@@ -1,115 +1,192 @@
-import React from 'react';
-import { User, Mail, Award, Briefcase, AlertCircle, Building, Calendar } from 'lucide-react';
+import React, { FormEvent, useEffect, useState } from 'react';
+import { Briefcase, User } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useToast } from '../../components/ui/toast';
+import { getAlumniProfile, updateAlumniProfile } from '../../services/remainingAcademicClient';
 
 interface AlumniProfilePageProps {
   locale: Locale;
 }
 
+interface ProfileForm {
+  nameAr: string;
+  nameEn: string;
+  email: string;
+  directoryVisible: boolean;
+  employmentStatus: string;
+  employer: string;
+  jobTitle: string;
+  linkedinUrl: string;
+}
+
+const EMPTY_PROFILE: ProfileForm = {
+  nameAr: '',
+  nameEn: '',
+  email: '',
+  directoryVisible: false,
+  employmentStatus: '',
+  employer: '',
+  jobTitle: '',
+  linkedinUrl: '',
+};
+
 export const AlumniProfilePage: React.FC<AlumniProfilePageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
-  const na = isAr ? 'غير متوفر حالياً' : 'Currently unavailable';
+  const { isAr, t } = useTranslation();
+  const { toast } = useToast();
+  const [profile, setProfile] = useState<ProfileForm>(EMPTY_PROFILE);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getAlumniProfile()
+      .then((result) => {
+        if (active) {
+          setProfile({
+            nameAr: result.nameAr,
+            nameEn: result.nameEn,
+            email: result.email,
+            directoryVisible: result.directoryVisible,
+            employmentStatus: result.employmentStatus ?? '',
+            employer: result.employer ?? '',
+            jobTitle: result.jobTitle ?? '',
+            linkedinUrl: result.linkedinUrl ?? '',
+          });
+        }
+      })
+      .catch(() => {
+        if (active) setLoadError(t('views.alumni.alumniProfile.profileLoadFailed'));
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [t]);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSaving(true);
+    try {
+      await updateAlumniProfile({
+        directoryVisible: profile.directoryVisible,
+        employmentStatus: profile.employmentStatus.trim(),
+        employer: profile.employer.trim(),
+        jobTitle: profile.jobTitle.trim(),
+        linkedinUrl: profile.linkedinUrl.trim(),
+      });
+      toast.success(t('views.alumni.alumniProfile.profileSaved'));
+    } catch {
+      toast.error(t('views.alumni.alumniProfile.profileSaveFailed'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const updateField = (field: keyof ProfileForm, value: string | boolean) => {
+    setProfile((current) => ({ ...current, [field]: value }));
+  };
+
+  const fieldClassName =
+    'w-full rounded-lg border border-[#DCE3EB] bg-white px-3 py-2 text-sm text-[#102033] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#174F89]';
 
   return (
     <PortalPage
-      title={isAr ? 'الملف الشخصي للخريج' : 'Graduate Profile'}
-      subtitle={
-        isAr
-          ? 'البيانات الشخصية، السجل المهني، والبيانات التعريفية المعتمدة'
-          : 'Personal identity credentials, professional records, and institutional profile'
-      }
+      title={t('views.alumni.alumniProfile.title')}
+      subtitle={t('views.alumni.alumniProfile.subtitle')}
       breadcrumbs={[
         { label: isAr ? 'بوابة الخريجين' : 'Alumni Portal', path: `/${locale}/alumni/dashboard` },
-        { label: isAr ? 'الملف الشخصي' : 'Profile' },
+        { label: t('views.alumni.alumniProfile.profile') },
       ]}
       locale={locale}
-      actions={
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
-          <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-        </div>
-      }
     >
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Profile Header Card */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs flex flex-col sm:flex-row items-center sm:items-start gap-6">
-          <div className="w-20 h-20 rounded-2xl bg-[#EFF3F8] border border-[#DCE3EB] flex items-center justify-center text-[#082B50] shrink-0">
-            <User size={36} />
-          </div>
+      {loadError ? (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+          {loadError}
+        </p>
+      ) : isLoading ? (
+        <p className="p-4 text-sm text-[#607086]" role="status">{t('common.loading')}</p>
+      ) : (
+        <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6">
+          <section className="rounded-2xl border border-[#DCE3EB] bg-white p-6 shadow-xs">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-[#102033]">
+              <User size={17} aria-hidden="true" />
+              {t('views.alumni.alumniProfile.identity')}
+            </h2>
+            <p className="text-sm font-semibold text-[#102033]">
+              {(isAr ? profile.nameAr : profile.nameEn) || profile.nameEn || profile.nameAr}
+            </p>
+            <p className="mt-1 text-xs text-[#607086]">
+              {t('views.alumni.alumniProfile.email')}: {profile.email}
+            </p>
+          </section>
 
-          <div className="flex-1 text-center sm:text-start space-y-2">
-            <div>
-              <h2 className="text-lg font-bold text-[#102033]">
-                {na}
-              </h2>
-              <p className="text-xs text-[#607086] mt-0.5">
-                {isAr ? 'الحالة الأكاديمية: خريج معتمد' : 'Academic Status: Verified Alumni'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 pt-1 text-xs text-[#607086]">
-              <span className="flex items-center gap-1.5">
-                <Award size={14} className="text-[#082B50]" />
-                <span>{isAr ? 'الدرجة العلمية: —' : 'Degree: —'}</span>
-              </span>
-              <span className="flex items-center gap-1.5">
-                <Mail size={14} className="text-[#082B50]" />
-                <span className="font-mono">—</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Detailed Information Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Academic Information */}
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-[#102033] flex items-center gap-2">
-              <Award size={16} className="text-[#082B50]" />
-              <span>{isAr ? 'البيانات الأكاديمية والتخرج' : 'Academic & Graduation Records'}</span>
-            </h3>
-
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] flex items-center justify-between">
-                <span className="text-[#607086]">{isAr ? 'الرقم الجامعي / المعرف' : 'Student / Alumni ID'}</span>
-                <span className="font-bold text-[#082B50] font-mono">—</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] flex items-center justify-between">
-                <span className="text-[#607086]">{isAr ? 'البرنامج والتخصص' : 'Program / Major'}</span>
-                <span className="font-bold text-[#082B50]">{na}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] flex items-center justify-between">
-                <span className="text-[#607086]">{isAr ? 'سنة التخرج' : 'Graduation Year'}</span>
-                <span className="font-bold text-[#082B50]">—</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Professional Information */}
-          <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs space-y-4">
-            <h3 className="text-sm font-bold text-[#102033] flex items-center gap-2">
-              <Briefcase size={16} className="text-[#082B50]" />
-              <span>{isAr ? 'البيانات المهنية الحالية' : 'Professional Record'}</span>
-            </h3>
-
-            <div className="space-y-3 text-xs">
-              <div className="p-3 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] flex items-center justify-between">
-                <span className="text-[#607086]">{isAr ? 'المسمى الوظيفي' : 'Job Title'}</span>
-                <span className="font-bold text-[#082B50]">{na}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] flex items-center justify-between">
-                <span className="text-[#607086]">{isAr ? 'جهة العمل' : 'Employer / Organization'}</span>
-                <span className="font-bold text-[#082B50]">{na}</span>
-              </div>
-              <div className="p-3 rounded-xl bg-[#EFF3F8]/50 border border-[#DCE3EB] flex items-center justify-between">
-                <span className="text-[#607086]">{isAr ? 'حالة التوظيف' : 'Employment Status'}</span>
-                <span className="font-bold text-[#082B50]">{na}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+          <section className="space-y-4 rounded-2xl border border-[#DCE3EB] bg-white p-6 shadow-xs">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-[#102033]">
+              <Briefcase size={17} aria-hidden="true" />
+              {t('views.alumni.alumniProfile.alumniProfessionalProfile')}
+            </h2>
+            <label className="block space-y-1.5 text-xs font-semibold text-[#334155]">
+              <span>{t('views.alumni.alumniProfile.employmentStatus')}</span>
+              <input
+                value={profile.employmentStatus}
+                onChange={(event) => updateField('employmentStatus', event.target.value)}
+                maxLength={32}
+                className={fieldClassName}
+              />
+            </label>
+            <label className="block space-y-1.5 text-xs font-semibold text-[#334155]">
+              <span>{t('views.alumni.alumniProfile.employer')}</span>
+              <input
+                value={profile.employer}
+                onChange={(event) => updateField('employer', event.target.value)}
+                maxLength={255}
+                className={fieldClassName}
+              />
+            </label>
+            <label className="block space-y-1.5 text-xs font-semibold text-[#334155]">
+              <span>{t('views.alumni.alumniProfile.jobTitle')}</span>
+              <input
+                value={profile.jobTitle}
+                onChange={(event) => updateField('jobTitle', event.target.value)}
+                maxLength={255}
+                className={fieldClassName}
+              />
+            </label>
+            <label className="block space-y-1.5 text-xs font-semibold text-[#334155]">
+              <span>{t('views.alumni.alumniProfile.linkedinUrl')}</span>
+              <input
+                type="url"
+                value={profile.linkedinUrl}
+                onChange={(event) => updateField('linkedinUrl', event.target.value)}
+                maxLength={500}
+                className={fieldClassName}
+              />
+            </label>
+            <label className="flex items-start gap-2 text-sm text-[#334155]">
+              <input
+                type="checkbox"
+                checked={profile.directoryVisible}
+                onChange={(event) => updateField('directoryVisible', event.target.checked)}
+                className="mt-0.5"
+              />
+              <span>{t('views.alumni.alumniProfile.directoryVisibility')}</span>
+            </label>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="rounded-lg bg-[#082B50] px-4 py-2.5 text-sm font-bold text-white disabled:cursor-wait disabled:opacity-60"
+            >
+              {isSaving
+                ? t('views.alumni.alumniProfile.savingProfile')
+                : t('views.alumni.alumniProfile.saveProfile')}
+            </button>
+          </section>
+        </form>
+      )}
     </PortalPage>
   );
 };

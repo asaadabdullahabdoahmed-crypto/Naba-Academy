@@ -53,3 +53,26 @@ export class LibraryResourceQueryDto {
   @MaxLength(100)
   search?: string;
 }
+
+export class CreateLibraryResourceDto {
+  @IsString() @MaxLength(255) titleAr!: string;
+  @IsString() @MaxLength(255) titleEn!: string;
+  @IsString() @MaxLength(32) resourceType!: string;
+  @IsOptional() @IsString() @MaxLength(32) isbn?: string;
+}
+
+export class UpdateUserAccountStatusDto {
+  @IsEnum(['active', 'disabled']) status!: 'active' | 'disabled';
+}
+
+export class UserRoleAssignmentDto {
+  @IsEnum(['system_admin', 'department_head', 'instructor', 'student'])
+  roleCode!: 'system_admin' | 'department_head' | 'instructor' | 'student';
+
+  @IsEnum(['global', 'department', 'program', 'course_offering'])
+  scopeType!: 'global' | 'department' | 'program' | 'course_offering';
+
+  @IsOptional()
+  @IsUUID('4')
+  scopeId?: string | null;
+}

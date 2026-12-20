@@ -22,6 +22,8 @@ import type { Locale } from '../../i18n/dictionaries';
 import { ApiError, apiClient } from '../../services/apiClient';
 import { academicCatalogClient } from '../../services/academicCatalogClient';
 import { listAllMyEnrollments } from '../../services/academicOperationsClient';
+import { getNotifications, markNotificationRead } from '../../services/remainingAcademicClient';
+import { useToast } from '../../components/ui/toast';
 
 interface StudentDashboardPageProps {
   locale: Locale;
@@ -49,7 +51,8 @@ const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 const DAYS_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
+  const { isAr, formatDate } = useTranslation();
+  const { toast } = useToast();
   const { user, isLoading: isAuthLoading, refreshUser } = useAuth();
   const [profile, setProfile] = useState<StudentAcademicProfile | null>(null);
   const [profileState, setProfileState] = useState<AcademicDataState>('loading');
@@ -59,6 +62,8 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ loca
   );
   const [enrollments, setEnrollments] = useState<AcademicEnrollment[]>([]);
   const [enrollmentsState, setEnrollmentsState] = useState<AcademicDataState>('loading');
+  const [notifications, setNotifications] = useState<Array<{ id: string; type: string; title: string; body: string; status: string; readAt: string | null }>>([]);
+  const [notificationsState, setNotificationsState] = useState<AcademicDataState>('loading');
   const [retry, setRetry] = useState(0);
   const text = (en: string, ar: string) => isAr ? ar : en;
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
@@ -142,6 +147,47 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ loca
 
     return () => controller.abort();
   }, [isAuthLoading, refreshUser, retry, user]);
+
+  useEffect(() => {
+    if (isAuthLoading) return;
+    if (!user) {
+      setNotificationsState('unauthenticated');
+      return;
+    }
+
+    let active = true;
+    setNotificationsState('loading');
+    getNotifications()
+      .then((result) => {
+        if (!active) return;
+        setNotifications(result);
+        setNotificationsState('ready');
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setNotificationsState(getAcademicDataState(error));
+        if (error instanceof ApiError && (error.status === 401 || error.code === 'SESSION_REVOKED')) {
+          void refreshUser();
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthLoading, refreshUser, retry, user]);
+
+  const markRead = async (notificationId: string) => {
+    try {
+      const updated = await markNotificationRead(notificationId);
+      setNotifications((current) => current.map((notification) => notification.id === notificationId
+        ? { ...notification, readAt: updated.readAt || new Date().toISOString() }
+        : notification));
+    } catch (error) {
+      toast.error(text('Unable to mark the notification as read.', 'تعذر تحديد الإشعار كمقروء.'), {
+        description: error instanceof Error ? error.message : undefined,
+      });
+    }
+  };
 
   const activeEnrollments = useMemo(
     () => enrollments.filter((enrollment) => enrollment.status === 'active'),
@@ -387,9 +433,29 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ loca
                   <Bell size={17} className="text-[#0284C7]" aria-hidden="true" />
                   {text('Notifications', 'الإشعارات')}
                 </div>
-                <p className="mt-2 text-sm leading-6 text-[#64748B]">
-                  {text('Academic notifications are not connected in this environment.', 'خدمة الإشعارات الأكاديمية غير متصلة في هذه البيئة.')}
-                </p>
+                {notificationsState === 'ready' ? notifications.length === 0 ? (
+                  <p role="status" className="mt-2 text-sm leading-6 text-[#64748B]">{text('No notifications are available.', 'لا توجد إشعارات متاحة.')}</p>
+                ) : <ul className="mt-3 space-y-3">
+                  {notifications.slice(0, 3).map((notification) => (
+                    <li key={notification.id} className="rounded-lg border border-[#CBD5E1] bg-white p-3">
+                      <p className="font-semibold text-[#1E293B]">{notification.title}</p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-[#64748B]">{notification.body}</p>
+                      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-[#64748B]">
+                        <span>{notification.readAt ? text(`Read ${formatDate(notification.readAt)}`, `مقروء ${formatDate(notification.readAt)}`) : text('Unread', 'غير مقروء')}</span>
+                        {!notification.readAt && <button type="button" onClick={() => void markRead(notification.id)} className="font-bold text-[#0284C7] underline underline-offset-2">{text('Mark as read', 'تحديد كمقروء')}</button>}
+                      </div>
+                    </li>
+                  ))}
+                </ul> : (
+                  <div className="mt-2">
+                    <AcademicDataStateMessage
+                      state={notificationsState}
+                      locale={locale}
+                      resource={text('notifications', 'الإشعارات')}
+                      onRetry={() => setRetry((value) => value + 1)}
+                    />
+                  </div>
+                )}
               </div>
             </div>
             <Link to={`/${locale}/student/courses`} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-bold text-[#09294D] hover:bg-[#F1F5F9]">

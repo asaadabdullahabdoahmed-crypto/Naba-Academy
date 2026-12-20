@@ -1,121 +1,178 @@
-import React, { useState } from 'react';
-import { UserCheck, Search, Filter, FileCheck, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, FileCheck, Filter, Search } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
+import { ConfirmationDialog } from '../../components/ui/dialog/ConfirmationDialog';
+import { useToast } from '../../components/ui/toast';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
-import type { AdminAdmissionApplication } from '../../types';
+import { decideAdmission, listAdministrationAdmissions } from '../../services/completeAcademicClient';
 
 interface AdminAdmissionsPageProps {
   locale: Locale;
 }
 
+type Admission = Awaited<ReturnType<typeof listAdministrationAdmissions>>[number];
+type DecisionStatus = 'accepted' | 'rejected' | 'waitlisted';
+
 export const AdminAdmissionsPage: React.FC<AdminAdmissionsPageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
+  const { t, formatDate } = useTranslation();
+  const { toast } = useToast();
+  const [applications, setApplications] = useState<Admission[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [decisionById, setDecisionById] = useState<Record<string, DecisionStatus>>({});
+  const [notesById, setNotesById] = useState<Record<string, string>>({});
+  const [pendingDecision, setPendingDecision] = useState<{ id: string; status: DecisionStatus } | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
-  // Domain applications from backend (empty state when not connected)
-  const applications: AdminAdmissionApplication[] = [];
+  useEffect(() => {
+    let active = true;
+    setIsLoading(true);
+    setError(null);
+    listAdministrationAdmissions()
+      .then((result) => {
+        if (active) setApplications(result);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Unable to load admission applications.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [retryKey]);
 
-  const filtered = applications.filter((a) => {
-    const matchSearch =
-      a.id?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      a.name?.includes(searchTerm) ||
-      a.program?.includes(searchTerm);
-    const matchStatus = statusFilter === 'ALL' || a.status === statusFilter;
+  const filtered = useMemo(() => applications.filter((application) => {
+    const search = searchTerm.trim().toLowerCase();
+    const matchSearch = !search || [
+      application.id,
+      application.email,
+      application.programId || '',
+    ].some((value) => value.toLowerCase().includes(search));
+    const matchStatus = statusFilter === 'all' || application.status === statusFilter;
     return matchSearch && matchStatus;
-  });
+  }), [applications, searchTerm, statusFilter]);
+
+  const statusLabel = (status: Admission['status']) => {
+    const labels: Record<Admission['status'], string> = {
+      draft: t('views.admin.adminAdmissions.draft'),
+      submitted: t('views.admin.adminAdmissions.submitted'),
+      accepted: t('views.admin.adminAdmissions.accepted'),
+      rejected: t('views.admin.adminAdmissions.rejected'),
+      waitlisted: t('views.admin.adminAdmissions.waitlisted'),
+    };
+    return labels[status];
+  };
+
+  const recordDecision = async () => {
+    if (!pendingDecision) return;
+    setIsSaving(true);
+    try {
+      await decideAdmission(
+        pendingDecision.id,
+        pendingDecision.status,
+        notesById[pendingDecision.id]?.trim() || undefined,
+      );
+      toast.success(t('views.admin.adminAdmissions.decisionSaved'));
+      setPendingDecision(null);
+      setRetryKey((value) => value + 1);
+    } catch (cause) {
+      toast.error(t('views.admin.adminAdmissions.decisionFailed'), {
+        description: cause instanceof Error ? cause.message : undefined,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <PortalPage
-      title={isAr ? 'القبول والتسجيل' : 'Admissions'}
-      subtitle={
-        isAr
-          ? 'متابعة وفرز طلبات الالتحاق الأكاديمي والتحقق من ملفات المتقدمين'
-          : 'Review applicant admission files and manage academic intake'
-      }
+      title={t('views.admin.adminAdmissions.admissions')}
+      subtitle={t('views.admin.adminAdmissions.subtitle')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الإدارة' : 'Admin Portal', path: `/${locale}/admin/dashboard` },
-        { label: isAr ? 'القبول والتسجيل' : 'Admissions' },
+        { label: t('views.admin.adminAdmissions.adminPortal'), path: `/${locale}/admin/dashboard` },
+        { label: t('views.admin.adminAdmissions.admissions') },
       ]}
       locale={locale}
-      actions={
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
-          <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-        </div>
-      }
     >
-      <div className="space-y-6">
-        {/* Search & Filters */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
-          <div className="relative flex-1 w-full">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={isAr ? 'البحث برقم الطلب أو اسم المتقدم أو البرنامج...' : 'Search by application ID, applicant name, or program...'}
-              className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-xl ps-9 pe-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#174F89]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Filter size={14} className="text-[#607086]" />
-            <select
-              aria-label={isAr ? 'حالة الطلب' : 'Application Status'}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-[#EFF3F8] border border-[#DCE3EB] rounded-xl px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden"
-            >
-              <option value="ALL">{isAr ? 'كافة الحالات' : 'All Statuses'}</option>
-              <option value="PENDING">{isAr ? 'قيد المراجعة' : 'Pending Review'}</option>
-              <option value="ACCEPTED">{isAr ? 'مقبول مبدئياً' : 'Provisionally Accepted'}</option>
-              <option value="REJECTED">{isAr ? 'مرفوض' : 'Rejected'}</option>
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs sm:flex-row">
+          <label className="relative flex-1">
+            <span className="sr-only">{t('views.admin.adminAdmissions.search')}</span>
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#607086]" aria-hidden="true" />
+            <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={t('views.admin.adminAdmissions.search')} className="w-full rounded-xl border border-[#DCE3EB] bg-[#EFF3F8] py-2 ps-9 pe-3 text-xs focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#174F89]" />
+          </label>
+          <label className="flex items-center gap-2">
+            <Filter size={14} className="text-[#607086]" aria-hidden="true" />
+            <span className="sr-only">{t('views.admin.adminAdmissions.filterStatus')}</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="rounded-xl border border-[#DCE3EB] bg-[#EFF3F8] px-3 py-2 text-xs">
+              <option value="all">{t('views.admin.adminAdmissions.allStatuses')}</option>
+              {(['draft', 'submitted', 'accepted', 'rejected', 'waitlisted'] as const).map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
             </select>
-          </div>
+          </label>
         </div>
 
-        {/* Content / Empty State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
-          {filtered.length === 0 ? (
-            <div className="py-20 px-4 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-                <FileCheck size={26} />
-              </div>
-              <h4 className="text-sm font-bold text-[#102033] mb-1">
-                {isAr ? 'لا توجد طلبات قبول معلقة حالياً' : 'No Pending Admission Applications'}
-              </h4>
-              <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
-                {isAr
-                  ? 'تستقبل بوابة القبول طلبات الالتحاق الإلكترونية خلال الفترات المحددة في التقويم الأكاديمي المعتمد.'
-                  : 'Candidate applications populate here once submitted during scheduled admissions windows.'}
-              </p>
-              <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-[11px] font-semibold border border-[#DCE3EB]">
-                <AlertCircle size={14} className="text-[#607086]" />
-                <span>{isAr ? 'بانتظار توفر البيانات' : 'Awaiting Operational Data'}</span>
-              </div>
+        <section className="overflow-hidden rounded-2xl border border-[#DCE3EB] bg-white shadow-xs">
+          {error ? <div role="alert" className="p-5 text-sm text-rose-800">
+            <p>{error}</p>
+            <button type="button" onClick={() => setRetryKey((value) => value + 1)} className="mt-3 font-bold underline">{t('views.admin.adminAdmissions.retry')}</button>
+          </div> : isLoading ? <p role="status" className="p-5 text-sm text-[#607086]">{t('common.loading')}</p> : filtered.length === 0 ? (
+            <div className="p-10 text-center">
+              <FileCheck size={26} className="mx-auto text-[#082B50]" />
+              <h2 className="mt-3 text-sm font-bold text-[#102033]">{t('views.admin.adminAdmissions.noApplications')}</h2>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-start text-xs">
-                <thead className="bg-[#EFF3F8] border-b border-[#DCE3EB] text-[#607086] font-semibold text-[11px]">
+              <table className="w-full min-w-[860px] text-start text-xs">
+                <thead className="border-b border-[#DCE3EB] bg-[#EFF3F8] text-[#607086]">
                   <tr>
-                    <th className="py-3 px-4 text-start">{isAr ? 'رقم الطلب' : 'App ID'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'المتقدم' : 'Applicant'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'البرنامج المستهدف' : 'Target Program'}</th>
-                    <th className="py-3 px-4 text-center">{isAr ? 'الحالة' : 'Status'}</th>
+                    <th className="p-3">{t('views.admin.adminAdmissions.appId')}</th>
+                    <th className="p-3">{t('views.admin.adminAdmissions.applicant')}</th>
+                    <th className="p-3">{t('views.admin.adminAdmissions.programId')}</th>
+                    <th className="p-3">{t('views.admin.adminAdmissions.status')}</th>
+                    <th className="p-3">{t('views.admin.adminAdmissions.submittedAt')}</th>
+                    <th className="p-3">{t('views.admin.adminAdmissions.decision')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DCE3EB]">
-                  {filtered.map((app) => (
-                    <tr key={app.id} className="hover:bg-[#EFF3F8]/50 transition-colors">
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#082B50]">{app.id}</td>
-                      <td className="py-3.5 px-4 font-semibold text-[#102033]">{app.name}</td>
-                      <td className="py-3.5 px-4 text-[#607086]">{app.program}</td>
-                      <td className="py-3.5 px-4 text-center">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EFF3F8] text-[#607086]">
-                          {app.status}
-                        </span>
+                <tbody className="divide-y divide-[#EDF1F5]">
+                  {filtered.map((application) => (
+                    <tr key={application.id}>
+                      <td className="max-w-40 break-all p-3 font-mono">{application.id}</td>
+                      <td className="p-3">{application.email}</td>
+                      <td className="max-w-40 break-all p-3 font-mono">{application.programId || '—'}</td>
+                      <td className="p-3">{statusLabel(application.status)}</td>
+                      <td className="p-3">{application.submittedAt ? formatDate(application.submittedAt) : '—'}</td>
+                      <td className="min-w-64 p-3">
+                        <div className="space-y-2">
+                          <select
+                            aria-label={t('views.admin.adminAdmissions.decision')}
+                            value={decisionById[application.id] || 'accepted'}
+                            onChange={(event) => setDecisionById((current) => ({ ...current, [application.id]: event.target.value as DecisionStatus }))}
+                            className="w-full rounded-lg border border-[#DCE3EB] px-2 py-1.5"
+                          >
+                            {(['accepted', 'rejected', 'waitlisted'] as const).map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
+                          </select>
+                          <input
+                            aria-label={t('views.admin.adminAdmissions.decisionNotes')}
+                            maxLength={5000}
+                            value={notesById[application.id] || ''}
+                            onChange={(event) => setNotesById((current) => ({ ...current, [application.id]: event.target.value }))}
+                            placeholder={t('views.admin.adminAdmissions.decisionNotes')}
+                            className="w-full rounded-lg border border-[#DCE3EB] px-2 py-1.5"
+                          />
+                          <button
+                            type="button"
+                            disabled={isSaving || !application.programId}
+                            title={!application.programId ? t('views.admin.adminAdmissions.programRequired') : undefined}
+                            onClick={() => setPendingDecision({ id: application.id, status: decisionById[application.id] || 'accepted' })}
+                            className="w-full rounded-lg bg-[#082B50] px-3 py-2 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                          >{t('views.admin.adminAdmissions.recordDecision')}</button>
+                          {!application.programId && <p className="flex items-center gap-1 text-[10px] text-amber-800"><AlertCircle size={12} />{t('views.admin.adminAdmissions.programRequired')}</p>}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -123,8 +180,18 @@ export const AdminAdmissionsPage: React.FC<AdminAdmissionsPageProps> = ({ locale
               </table>
             </div>
           )}
-        </div>
+        </section>
       </div>
+      <ConfirmationDialog
+        isOpen={pendingDecision !== null}
+        title={t('views.admin.adminAdmissions.confirmDecision')}
+        description={t('views.admin.adminAdmissions.confirmDecisionDescription')}
+        confirmLabel={t('views.admin.adminAdmissions.recordDecision')}
+        variant="warning"
+        isLoading={isSaving}
+        onConfirm={recordDecision}
+        onCancel={() => setPendingDecision(null)}
+      />
     </PortalPage>
   );
 };

@@ -17,11 +17,11 @@
 ### Frontend UI & Portals
 - **Public Portal:** `IMPLEMENTED` (Landing, About, Programs, Admissions, Library, News, Calendar, Contact, FAQ, Accreditation)
 - **Authentication UI:** `IMPLEMENTED` (Login, Register, Forgot Password, Reset Password, Verify OTP, Application Status)
-- **Student Portal:** `MIXED — API-BACKED AND LEGACY UI` (active enrollment course lists, published learning modules/lessons, and server-recorded progress are API-backed; other portal pages include historical UI shells)
-- **Instructor Portal:** `MIXED — API-BACKED CONTENT AUTHORING / LEGACY UI SHELLS` (assigned-section bilingual text-lesson authoring and publication are API-backed; other workflows remain gated, unavailable, or historical UI)
+- **Student Portal:** `MIXED — API-BACKED AND LEGACY UI` (enrollment, published learning progress, attendance, assessments, GPA, library reservations, and account notifications use backend APIs; policy-dependent and historical UI areas remain gated)
+- **Instructor Portal:** `MIXED — API-BACKED ACADEMIC WORKFLOWS / LEGACY UI SHELLS` (assigned-section learning content, attendance, assignments, assessments, announcements, office hours, and scoped student views use backend APIs; remaining unsupported workflows remain gated)
 - **Department Head Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Curriculum, Faculty, Schedules, Approvals, Advising, Appeals, Reports, Settings)
-- **Admin Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Users, Admissions, Course Management, Finance, System Health, Audit Logs, Settings)
-- **Alumni Portal:** `IMPLEMENTED AS UI / MOCK DATA` (Dashboard, Directory, Career Center, Events, Documents, Surveys, Mentorship)
+- **Admin Portal:** `MIXED — API-BACKED OPERATIONS / GATED OR LEGACY UI` (protected account and role administration, admissions review, finance ledger, library catalog, support tickets, audit events, reporting counts, academic structure and operations, and live health use backend APIs; CMS, external integrations, and policy-dependent areas remain unavailable)
+- **Alumni Portal:** `MIXED — API-BACKED PROFILE AND DIRECTORY / OTHER LEGACY UI` (Profile and visibility-controlled directory use persisted APIs; mentoring matches, jobs, events, documents, and surveys remain unavailable or gated)
 - **System & Error Views:** `IMPLEMENTED` (`SystemStatusPage` handling 403, 404, 500, maintenance, session expired, disabled, unavailable)
 
 ### Shared UX Foundations & Infrastructure
@@ -105,6 +105,17 @@
 - Added instructor department-scoped office-hours calendar-event creation using existing calendar persistence.
 - Added focused frontend and backend tests plus a 15-route isolated Chromium audit.
 - Remaining Stage 08, 10, 13, 17, 19–23, 28, 30, and 31 items are distinguished in the roadmap matrix between software gaps and institutional/external blockers.
+
+### Continued functional workflow audit
+
+- Added protected system-administrator account detail, status changes, role assignment/revocation, and persisted role-permission viewing using the existing `academic.users.manage` and `academic.roles.manage` permissions.
+- Connected administrative admissions review/decisions and finance ledger review/posting to existing APIs and permissions. Admissions responses omit national identifiers; payment-provider integration and institutional decision policy remain external.
+- Enabled administrative library catalog metadata management and student reservation history while leaving digital delivery and circulation policies out of scope.
+- Connected system-admin helpdesk ticket status, priority, assignment, and resolution updates; department-scoped helpdesk behavior remains unchanged.
+- Replaced fabricated audit-log fields and static report placeholders with the actual academic audit events and policy-neutral persisted record counts.
+- Connected the student dashboard to account-scoped notifications and read acknowledgements.
+- All new academic operations remain behind the existing default-disabled complete-academic gate. No production service, Neon database, or Render deployment was used.
+- Final verification on Node 22.23.5: frontend 35 files / 90 tests; backend 62 suites / 448 tests (including all 5 isolated PostgreSQL integration tests); backend E2E 2 suites / 44 tests; frontend and backend typechecks and production builds passed.
 
 ---
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CompleteAcademicService } from '../../application/complete-academic.service';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
@@ -9,6 +9,7 @@ import { UserEntity } from '../../../identity/infrastructure/persistence/entitie
 import {
   SubmitAdmissionDto, DecideAdmissionDto, PostFinanceDto, RequestDocumentDto,
   SendMessageDto, OpenSurveyDto, SurveyResponseDto, SubmitClearanceDto, LibraryResourceQueryDto,
+  CreateLibraryResourceDto, UpdateUserAccountStatusDto, UserRoleAssignmentDto,
 } from '../dto/complete-academic.dto';
 
 @Controller()
@@ -29,11 +30,25 @@ export class CompleteAcademicController {
     return this.academic.decideAdmission(id, dto.status, dto.notes, user);
   }
 
+  @Get('admin/admissions')
+  @Roles('system_admin')
+  @Permissions('academic.admissions.manage')
+  listAdmissions() {
+    return this.academic.listAdmissions();
+  }
+
   @Post('academic/finance/entries')
   @Roles('system_admin')
   @Permissions('academic.finance.manage')
   postFinance(@Body() dto: PostFinanceDto, @CurrentUser() user: UserEntity) {
     return this.academic.postFinanceEntry(dto.studentUserId, dto.entryType, dto.amountMinor, dto.currency, dto.description, dto.reference, user);
+  }
+
+  @Get('admin/finance/entries')
+  @Roles('system_admin')
+  @Permissions('academic.finance.manage')
+  listFinanceEntries() {
+    return this.academic.listFinance();
   }
 
   @Get('students/me/finance-balance')
@@ -92,6 +107,38 @@ export class CompleteAcademicController {
     return this.academic.listAvailableLibraryResources(query.search, user);
   }
 
+  @Get('students/me/library/reservations')
+  @Roles('student')
+  listMyLibraryReservations(@CurrentUser() user: UserEntity) {
+    return this.academic.listMyLibraryReservations(user);
+  }
+
+  @Get('admin/library/resources')
+  @Roles('system_admin')
+  @Permissions('academic.library.manage')
+  listLibraryResourcesForAdministration(
+    @Query() query: LibraryResourceQueryDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.listLibraryResourcesForAdministration(query.search, user);
+  }
+
+  @Post('admin/library/resources')
+  @Roles('system_admin')
+  @Permissions('academic.library.manage')
+  createLibraryResourceForAdministration(
+    @Body() dto: CreateLibraryResourceDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.createLibraryResourceForAdministration(
+      dto.titleAr,
+      dto.titleEn,
+      dto.resourceType,
+      dto.isbn,
+      user,
+    );
+  }
+
   @Post('students/me/graduation-clearance')
   @Roles('student')
   submitClearance(@Body() dto: SubmitClearanceDto, @CurrentUser() user: UserEntity) {
@@ -110,6 +157,53 @@ export class CompleteAcademicController {
   @Permissions('academic.users.manage')
   listUsers(@CurrentUser() user: UserEntity) {
     return this.academic.listUsersForAdministration(user);
+  }
+
+  @Get('admin/users/:userId')
+  @Roles('system_admin')
+  @Permissions('academic.users.manage')
+  getUser(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: UserEntity) {
+    return this.academic.getUserForAdministration(userId, user);
+  }
+
+  @Patch('admin/users/:userId/status')
+  @Roles('system_admin')
+  @Permissions('academic.users.manage')
+  updateUserStatus(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: UpdateUserAccountStatusDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.setUserAccountStatus(userId, dto.status, user);
+  }
+
+  @Post('admin/users/:userId/roles')
+  @Roles('system_admin')
+  @Permissions('academic.users.manage')
+  assignUserRole(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: UserRoleAssignmentDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.assignUserRole(userId, dto.roleCode, dto.scopeType, dto.scopeId ?? null, user);
+  }
+
+  @Delete('admin/users/:userId/roles')
+  @Roles('system_admin')
+  @Permissions('academic.users.manage')
+  revokeUserRole(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() dto: UserRoleAssignmentDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.revokeUserRole(userId, dto.roleCode, dto.scopeType, dto.scopeId ?? null, user);
+  }
+
+  @Get('admin/roles/permissions')
+  @Roles('system_admin')
+  @Permissions('academic.roles.manage')
+  listRolePermissions() {
+    return this.academic.listRolePermissions();
   }
 
   @Get('admin/audit')

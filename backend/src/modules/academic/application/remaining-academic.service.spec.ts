@@ -29,6 +29,7 @@ describe('RemainingAcademicService', () => {
     const training = repo();
     const tickets = repo();
     const ticketComments = repo();
+    const alumni = repo();
     const authorization = {
       assertScopedPermission: jest.fn().mockResolvedValue(undefined),
     };
@@ -59,7 +60,7 @@ describe('RemainingAcademicService', () => {
       ticketComments as never,
       repo() as never,
       calendar as never,
-      repo() as never,
+      alumni as never,
       repo() as never,
       dataSource as never,
       { get: jest.fn().mockReturnValue(enabled) } as unknown as ConfigService,
@@ -73,6 +74,7 @@ describe('RemainingAcademicService', () => {
       roleAssignments,
       tickets,
       ticketComments,
+      alumni,
       dataSource,
       projects,
       training,
@@ -84,6 +86,92 @@ describe('RemainingAcademicService', () => {
     await expect(
       build(false).service.createTicket('general', 'Test', 'Description', 'normal', active),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('lists support tickets for the system-administration view without department filtering', async () => {
+    const { service, tickets } = build(true);
+    const records = [{ id: 'ticket-1', subject: 'Access issue' }];
+    tickets.find.mockResolvedValue(records);
+
+    await expect(service.listTicketsForAdministration(active)).resolves.toBe(records);
+    expect(tickets.find).toHaveBeenCalledWith({ order: { createdAt: 'DESC' }, take: 100 });
+  });
+
+  it('updates support tickets for system administrators and records an audit event', async () => {
+    const { service, tickets, dataSource } = build(true);
+    const ticket = {
+      id: 'ticket-1',
+      requesterUserId: 'requester-1',
+      status: 'open',
+      priority: 'normal',
+      assignedToUserId: null,
+      resolution: null,
+      resolvedAt: null,
+    };
+    tickets.findOneBy.mockResolvedValue(ticket);
+    tickets.save.mockImplementation(async (value) => value as never);
+
+    await expect(
+      service.updateTicketForAdministration('ticket-1', 'resolved', 'high', 'admin-1', 'Fixed', active),
+    ).resolves.toMatchObject({
+      id: 'ticket-1',
+      status: 'resolved',
+      priority: 'high',
+      assignedToUserId: 'admin-1',
+      resolution: 'Fixed',
+      resolvedAt: expect.any(Date),
+    });
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('complete_academic_audit_events'),
+      [activeId, 'HELPDESK_TICKET_UPDATED', 'helpdesk_ticket', 'ticket-1', '{"status":"resolved","priority":"high"}'],
+    );
+    expect(tickets.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns only the current user identity and their professional alumni profile', async () => {
+    const { service, alumni } = build(true);
+    alumni.findOne.mockResolvedValue({
+      directoryVisible: true,
+      employmentStatus: 'employed',
+      employer: 'Example',
+      jobTitle: 'Engineer',
+      linkedinUrl: 'https://www.linkedin.com/in/example',
+    });
+
+    await expect(
+      service.getAlumniProfile({
+        id: activeId,
+        accountStatus: 'active',
+        emailVerifiedAt: new Date(),
+        nameAr: 'خريج',
+        nameEn: 'Graduate',
+        email: 'graduate@example.test',
+      } as never),
+    ).resolves.toEqual({
+      nameAr: 'خريج',
+      nameEn: 'Graduate',
+      email: 'graduate@example.test',
+      directoryVisible: true,
+      employmentStatus: 'employed',
+      employer: 'Example',
+      jobTitle: 'Engineer',
+      linkedinUrl: 'https://www.linkedin.com/in/example',
+    });
+    expect(alumni.findOne).toHaveBeenCalledWith({ where: { userId: activeId } });
+  });
+
+  it('lists only active, opted-in alumni directory fields', async () => {
+    const { service, dataSource } = build(true);
+    const records = [{ nameAr: 'خريج', nameEn: 'Graduate', employer: 'Example' }];
+    dataSource.query.mockResolvedValue(records);
+
+    await expect(service.directory(active)).resolves.toBe(records);
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining('alumni.directory_visible = true'),
+    );
+    expect(dataSource.query).toHaveBeenCalledWith(
+      expect.stringContaining("users.account_status = 'active'"),
+    );
   });
 
   it('requires an exact department scope for department calendar events', async () => {

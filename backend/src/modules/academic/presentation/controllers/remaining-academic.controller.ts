@@ -59,6 +59,12 @@ export class RemainingAcademicController {
   ticketInbox(@CurrentUser() user:UserEntity) { return this.academic.ticketInbox(user); }
   @Get('support/tickets') @Roles('department_head') @Permissions('academic.support.manage')
   listTickets(@CurrentUser() user:UserEntity) { return this.academic.listTickets(user); }
+  @Get('admin/support/tickets') @Roles('system_admin') @Permissions('academic.support.manage')
+  listAdminTickets(@CurrentUser() user:UserEntity) { return this.academic.listTicketsForAdministration(user); }
+  @Put('admin/support/tickets/:ticketId') @Roles('system_admin') @Permissions('academic.support.manage')
+  updateAdminTicket(@Param('ticketId',new ParseUUIDPipe({version:'4'})) id:string,@Body() dto:HelpdeskUpdateDto,@CurrentUser() user:UserEntity) {
+    return this.academic.updateTicketForAdministration(id,dto.status,dto.priority,dto.assignedToUserId,dto.resolution,user);
+  }
   @Put('support/tickets/:ticketId') @Roles('department_head') @Permissions('academic.support.manage')
   updateTicket(@Param('ticketId',new ParseUUIDPipe({version:'4'})) id:string,@Body() dto:HelpdeskUpdateDto,@CurrentUser() user:UserEntity) { return this.academic.updateTicket(id,dto.status,dto.priority,dto.assignedToUserId,dto.resolution,user); }
   @Post('support/tickets/:ticketId/comments') @Roles('student','instructor','department_head','system_admin')
@@ -82,6 +88,8 @@ export class RemainingAcademicController {
 
   @Post('academic/alumni/profile') @Roles('student','system_admin')
   updateAlumni(@Body() dto:AlumniProfileDto,@CurrentUser() user:UserEntity) { return this.academic.updateAlumniProfile(dto.directoryVisible,dto.employmentStatus||null,dto.employer||null,dto.jobTitle||null,dto.linkedinUrl||null,user); }
+  @Get('academic/alumni/profile') @Roles('student','system_admin')
+  alumniProfile(@CurrentUser() user:UserEntity) { return this.academic.getAlumniProfile(user); }
   @Get('academic/alumni/directory') @Roles('student','instructor','department_head','system_admin')
   alumniDirectory(@CurrentUser() user:UserEntity) { return this.academic.directory(user); }
 

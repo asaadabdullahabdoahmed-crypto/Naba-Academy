@@ -1,159 +1,120 @@
-import React, { useEffect, useState } from 'react';
-import { Shield, Search, Filter, History, ShieldCheck, Download, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Filter, History, Search } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
-import type { AuditLogItem } from '../../types';
 import { listAdministrationAuditEvents } from '../../services/completeAcademicClient';
 
 interface AdminAuditLogsPageProps {
   locale: Locale;
 }
 
+type AuditEvent = Awaited<ReturnType<typeof listAdministrationAuditEvents>>[number];
+
 export const AdminAuditLogsPage: React.FC<AdminAuditLogsPageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
+  const { t, formatDate } = useTranslation();
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState('ALL');
-
-  // Domain audit log records from backend (empty state when not connected)
-  const [logs, setLogs] = useState<AuditLogItem[]>([]);
+  const [logs, setLogs] = useState<AuditEvent[]>([]);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    setIsLoading(true);
+    setLoadingError(null);
     listAdministrationAuditEvents()
-      .then((events) => setLogs(events.map((event) => ({
-        id: event.id,
-        timestamp: new Date(event.occurredAt).toLocaleString(),
-        actorAr: event.actorUserId,
-        actorEn: event.actorUserId,
-        action: event.action,
-        actionAr: event.action,
-        actionEn: event.action,
-        user: event.actorUserId,
-        role: event.entityType,
-        detailsAr: JSON.stringify(event.details),
-        detailsEn: JSON.stringify(event.details),
-        ip: '—',
-        status: 'success',
-      }))))
-      .catch((error: unknown) => setLoadingError(error instanceof Error ? error.message : 'Unable to load audit events'));
-  }, []);
+      .then((events) => {
+        if (active) setLogs(events);
+      })
+      .catch((error: unknown) => {
+        if (active) setLoadingError(error instanceof Error ? error.message : 'Unable to load audit events.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [retryKey]);
 
-  const filtered = logs.filter((l) => {
-    const matchSearch =
-      l.detailsAr?.includes(searchTerm) ||
-      l.detailsEn?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      l.actorAr?.includes(searchTerm) ||
-      l.ip?.includes(searchTerm);
-    const matchAction = actionFilter === 'ALL' || l.action === actionFilter;
-    return matchSearch && matchAction;
+  const actions = useMemo(() => [...new Set(logs.map((log) => log.action))].sort(), [logs]);
+  const filtered = logs.filter((log) => {
+    const search = searchTerm.trim().toLowerCase();
+    const searchable = [
+      log.actorUserId,
+      log.action,
+      log.entityType,
+      log.entityId || '',
+      JSON.stringify(log.details) || '',
+    ];
+    const matchSearch = !search || searchable.some((value) => value.toLowerCase().includes(search));
+    return matchSearch && (actionFilter === 'ALL' || log.action === actionFilter);
   });
 
   return (
     <PortalPage
-      title={isAr ? 'سجلات المراجعة والتدقيق الأمني' : 'Security Audit Trail'}
-      subtitle={
-        isAr
-          ? 'سجل الرقابة غير القابل للتعديل، توثيق عمليات الدخول، والتغييرات الحساسة في المنظومة'
-          : 'Immutable audit trail of authentication events, administrative actions, and configuration changes'
-      }
+      title={t('views.admin.adminAuditLogs.title')}
+      subtitle={t('views.admin.adminAuditLogs.subtitle')}
       breadcrumbs={[
-        { label: isAr ? 'بوابة الإدارة' : 'Admin Portal', path: `/${locale}/admin/dashboard` },
-        { label: isAr ? 'سجلات التدقيق' : 'Audit Logs' },
+        { label: t('views.admin.adminAuditLogs.adminPortal'), path: `/${locale}/admin/dashboard` },
+        { label: t('views.admin.adminAuditLogs.auditLogs') },
       ]}
       locale={locale}
-      actions={
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
-          <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'مربوط بسجل التدقيق المؤسسي' : 'Connected to Institutional Audit'}</span>
-        </div>
-      }
     >
-      <div className="space-y-6">
-        {/* Search & Filter Header */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
-          <div className="relative flex-1 w-full">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={isAr ? 'البحث في سجلات التدقيق أو عنوان IP أو المنفذ...' : 'Search audit records by actor, IP, or action details...'}
-              className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-xl ps-9 pe-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#174F89]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Filter size={14} className="text-[#607086]" />
-            <select
-              aria-label={isAr ? 'نوع الحدث الأمني' : 'Event Type'}
-              value={actionFilter}
-              onChange={(e) => setActionFilter(e.target.value)}
-              className="bg-[#EFF3F8] border border-[#DCE3EB] rounded-xl px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden"
-            >
-              <option value="ALL">{isAr ? 'كافة الأحداث الأمنية' : 'All Security Events'}</option>
-              <option value="LOGIN">{isAr ? 'تسجيلات الدخول' : 'Logins'}</option>
-              <option value="UPDATE">{isAr ? 'التعديلات' : 'Updates'}</option>
-              <option value="SECURITY">{isAr ? 'تنبيهات الحماية' : 'Security Alerts'}</option>
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs sm:flex-row">
+          <label className="relative flex-1">
+            <span className="sr-only">{t('views.admin.adminAuditLogs.search')}</span>
+            <Search size={16} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#607086]" aria-hidden="true" />
+            <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder={t('views.admin.adminAuditLogs.search')} className="w-full rounded-xl border border-[#DCE3EB] bg-[#EFF3F8] py-2 ps-9 pe-3 text-xs focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#174F89]" />
+          </label>
+          <label className="flex items-center gap-2">
+            <Filter size={14} className="text-[#607086]" aria-hidden="true" />
+            <span className="sr-only">{t('views.admin.adminAuditLogs.actionFilter')}</span>
+            <select value={actionFilter} onChange={(event) => setActionFilter(event.target.value)} className="rounded-xl border border-[#DCE3EB] bg-[#EFF3F8] px-3 py-2 text-xs">
+              <option value="ALL">{t('views.admin.adminAuditLogs.allActions')}</option>
+              {actions.map((action) => <option key={action} value={action}>{action}</option>)}
             </select>
-          </div>
+          </label>
         </div>
 
-        {/* Content / Empty State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
-          {loadingError && (
-            <div role="alert" className="p-4 text-xs text-rose-700">{loadingError}</div>
-          )}
-          {filtered.length === 0 ? (
-            <div className="py-20 px-4 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-                <History size={26} />
-              </div>
-              <h4 className="text-sm font-bold text-[#102033] mb-1">
-                {isAr ? 'لا توجد سجلات تدقيق أمني مطابقة' : 'No Matching Audit Logs Recorded'}
-              </h4>
-              <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
-                {isAr
-                  ? 'يتم توثيق كافة العمليات الإدارية وتغييرات الصلاحيات ومحاولات المصادقة آنياً في سجل مشفر غير قابل للتعديل.'
-                  : 'All administrative interventions, permission updates, and authentication attempts stream into an immutable security journal.'}
-              </p>
-              <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-[11px] font-semibold border border-[#DCE3EB]">
-                <AlertCircle size={14} className="text-[#607086]" />
-                <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-              </div>
+        <section className="overflow-hidden rounded-2xl border border-[#DCE3EB] bg-white shadow-xs">
+          {loadingError ? <div role="alert" className="p-5 text-sm text-rose-800">
+            <p>{loadingError}</p>
+            <button type="button" onClick={() => setRetryKey((value) => value + 1)} className="mt-3 font-bold underline">{t('views.admin.adminAuditLogs.retry')}</button>
+          </div> : isLoading ? <p role="status" className="p-5 text-sm text-[#607086]">{t('common.loading')}</p> : filtered.length === 0 ? (
+            <div className="p-10 text-center">
+              {logs.length ? <AlertCircle size={25} className="mx-auto text-[#607086]" /> : <History size={25} className="mx-auto text-[#082B50]" />}
+              <h2 className="mt-3 text-sm font-bold text-[#102033]">{logs.length ? t('views.admin.adminAuditLogs.noMatches') : t('views.admin.adminAuditLogs.noEvents')}</h2>
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-start text-xs">
-                <thead className="bg-[#EFF3F8] border-b border-[#DCE3EB] text-[#607086] font-semibold text-[11px]">
+              <table className="w-full min-w-[720px] text-start text-xs">
+                <thead className="border-b border-[#DCE3EB] bg-[#EFF3F8] text-[#607086]">
                   <tr>
-                    <th className="py-3 px-4 text-start">{isAr ? 'التاريخ والوقت' : 'Timestamp'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'المستخدم' : 'Actor'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'الإجراء' : 'Action'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'التفاصيل' : 'Details'}</th>
-                    <th className="py-3 px-4 text-start">{isAr ? 'عنوان IP' : 'IP Address'}</th>
-                    <th className="py-3 px-4 text-end">{isAr ? 'الحالة' : 'Status'}</th>
+                    <th className="p-3">{t('views.admin.adminAuditLogs.timestamp')}</th>
+                    <th className="p-3">{t('views.admin.adminAuditLogs.actor')}</th>
+                    <th className="p-3">{t('views.admin.adminAuditLogs.action')}</th>
+                    <th className="p-3">{t('views.admin.adminAuditLogs.entity')}</th>
+                    <th className="p-3">{t('views.admin.adminAuditLogs.details')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#DCE3EB]">
-                  {filtered.map((l) => (
-                    <tr key={l.id} className="hover:bg-[#EFF3F8]/50 transition-colors">
-                      <td className="py-3.5 px-4 font-mono text-[#607086]">{l.timestamp}</td>
-                      <td className="py-3.5 px-4 font-bold text-[#102033]">{isAr ? l.actorAr : l.actorEn}</td>
-                      <td className="py-3.5 px-4 font-mono font-bold text-[#082B50]">{l.action}</td>
-                      <td className="py-3.5 px-4 text-[#607086]">{isAr ? l.detailsAr : l.detailsEn}</td>
-                      <td className="py-3.5 px-4 font-mono text-[#607086]">{l.ip}</td>
-                      <td className="py-3.5 px-4 text-end">
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#e7f4f1] text-[#16835d]">
-                          {l.status}
-                        </span>
-                      </td>
+                <tbody className="divide-y divide-[#EDF1F5]">
+                  {filtered.map((log) => (
+                    <tr key={log.id}>
+                      <td className="p-3">{formatDate(log.occurredAt)}</td>
+                      <td className="max-w-40 break-all p-3 font-mono">{log.actorUserId}</td>
+                      <td className="p-3 font-mono font-bold text-[#082B50]">{log.action}</td>
+                      <td className="max-w-48 break-all p-3">{log.entityType}{log.entityId ? ` · ${log.entityId}` : ''}</td>
+                      <td className="max-w-80 break-all p-3 text-[#607086]">{JSON.stringify(log.details) || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </PortalPage>
   );

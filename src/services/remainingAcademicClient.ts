@@ -3,6 +3,12 @@ import { apiRequest } from './apiClient';
 export async function getNotifications() {
   return apiRequest<Array<{ id:string; type:string; title:string; body:string; status:string; readAt:string|null }>>('/academic/notifications/me');
 }
+export async function markNotificationRead(notificationId: string) {
+  return apiRequest<{ id: string; readAt: string | null }>(`/academic/notifications/${encodeURIComponent(notificationId)}/read`, {
+    method: 'POST',
+    body: '{}',
+  });
+}
 export async function getCalendarFeed() {
   return apiRequest<Array<{ id:string; title:string; description:string|null; startsAt:string; endsAt:string }>>('/academic/calendar/feed');
 }
@@ -16,7 +22,19 @@ export async function createSupportTicket(category:string,subject:string,descrip
   return apiRequest<{ id:string }>('/support/tickets',{method:'POST',body:JSON.stringify({category,subject,description,priority})});
 }
 export async function getAlumniDirectory() {
-  return apiRequest<Array<{ id:string; employmentStatus:string|null; employer:string|null; jobTitle:string|null }>>('/academic/alumni/directory');
+  return apiRequest<Array<{ nameAr:string; nameEn:string; employmentStatus:string|null; employer:string|null; jobTitle:string|null }>>('/academic/alumni/directory');
+}
+export async function getAlumniProfile() {
+  return apiRequest<{
+    nameAr:string;
+    nameEn:string;
+    email:string;
+    directoryVisible:boolean;
+    employmentStatus:string|null;
+    employer:string|null;
+    jobTitle:string|null;
+    linkedinUrl:string|null;
+  }>('/academic/alumni/profile');
 }
 export async function updateAlumniProfile(input:{directoryVisible:boolean;employmentStatus?:string;employer?:string;jobTitle?:string;linkedinUrl?:string}) {
   return apiRequest<{ id:string }>('/academic/alumni/profile',{method:'POST',body:JSON.stringify(input)});
@@ -26,7 +44,18 @@ export async function getGpa() {
 }
 
 export async function getTicketList() {
-  return apiRequest<Array<{ id:string; requesterUserId:string; subject:string; description:string; status:string; priority:string; createdAt:string }>>('/support/tickets');
+  return apiRequest<Array<{ id:string; requesterUserId:string; subject:string; description:string; status:string; priority:string; assignedToUserId:string|null; resolution:string|null; createdAt:string }>>('/admin/support/tickets');
+}
+export async function updateAdminSupportTicket(ticketId: string, input: {
+  status: string;
+  priority: string;
+  assignedToUserId?: string;
+  resolution?: string;
+}) {
+  return apiRequest<{ id: string; status: string; priority: string }>(`/admin/support/tickets/${encodeURIComponent(ticketId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
 }
 
 export async function broadcastAnnouncement(sectionId:string,title:string,body:string) {

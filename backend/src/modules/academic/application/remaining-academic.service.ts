@@ -299,9 +299,21 @@ export class RemainingAcademicService {
     }
     return authorized;
   }
+  async listTicketsForAdministration(user:UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    return this.tickets.find({order:{createdAt:'DESC'},take:100});
+  }
   async updateTicket(id:string,status:string,priority:string,assignedToUserId:string|undefined,resolution:string|undefined,user:UserEntity) {
     this.assertEnabled(); this.assertActive(user); const ticket=await this.tickets.findOneBy({id}); if(!ticket) throw new NotFoundException('Ticket not found.');
     await this.assertSupportTicketScope(user, ticket.requesterUserId);
+    return this.persistTicketUpdate(ticket,id,status,priority,assignedToUserId,resolution,user);
+  }
+  async updateTicketForAdministration(id:string,status:string,priority:string,assignedToUserId:string|undefined,resolution:string|undefined,user:UserEntity) {
+    this.assertEnabled(); this.assertActive(user); const ticket=await this.tickets.findOneBy({id}); if(!ticket) throw new NotFoundException('Ticket not found.');
+    return this.persistTicketUpdate(ticket,id,status,priority,assignedToUserId,resolution,user);
+  }
+  private async persistTicketUpdate(ticket:HelpdeskTicketEntity,id:string,status:string,priority:string,assignedToUserId:string|undefined,resolution:string|undefined,user:UserEntity) {
     if(!['open','in_progress','waiting','resolved','closed','cancelled'].includes(status)||!['low','normal','high','urgent'].includes(priority)) throw new BadRequestException('Invalid ticket status or priority.');
     ticket.status=status; ticket.priority=priority; ticket.assignedToUserId=assignedToUserId||ticket.assignedToUserId; ticket.resolution=resolution||ticket.resolution; ticket.resolvedAt=['resolved','closed'].includes(status)?new Date():null;
     const saved=await this.tickets.save(ticket); await this.audit(user,'HELPDESK_TICKET_UPDATED','helpdesk_ticket',id,{status,priority}); return saved;
@@ -460,7 +472,38 @@ export class RemainingAcademicService {
     profile.directoryVisible=directoryVisible; profile.employmentStatus=employmentStatus; profile.employer=employer; profile.jobTitle=jobTitle; profile.linkedinUrl=linkedinUrl;
     const saved=await this.alumni.save(profile); await this.audit(user,'ALUMNI_PROFILE_UPDATED','alumni_profile',saved.id,{}); return saved;
   }
-  async directory(user:UserEntity) { this.assertEnabled(); this.assertActive(user); return this.alumni.find({where:{directoryVisible:true}}); }
+  async getAlumniProfile(user:UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    const profile = await this.alumni.findOne({ where: { userId: user.id } });
+    return {
+      nameAr: user.nameAr,
+      nameEn: user.nameEn,
+      email: user.email,
+      directoryVisible: profile?.directoryVisible ?? false,
+      employmentStatus: profile?.employmentStatus ?? null,
+      employer: profile?.employer ?? null,
+      jobTitle: profile?.jobTitle ?? null,
+      linkedinUrl: profile?.linkedinUrl ?? null,
+    };
+  }
+  async directory(user:UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    return this.dataSource.query(
+      `SELECT users.name_ar AS "nameAr",
+              users.name_en AS "nameEn",
+              alumni.employment_status AS "employmentStatus",
+              alumni.employer,
+              alumni.job_title AS "jobTitle"
+       FROM alumni_profiles alumni
+       INNER JOIN users ON users.id = alumni.user_id
+       WHERE alumni.directory_visible = true
+         AND users.account_status = 'active'
+       ORDER BY users.name_en ASC, users.id ASC
+       LIMIT 200`,
+    );
+  }
 
   async setPolicy(policyType:string,key:string,value:unknown,effectiveFrom:string,effectiveTo:string|undefined,user:UserEntity) {
     this.assertEnabled(); this.assertActive(user); const start=new Date(effectiveFrom), end=effectiveTo?new Date(effectiveTo):null;

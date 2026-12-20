@@ -1,100 +1,118 @@
-import React, { useState } from 'react';
-import { Users, Search, Filter, AlertCircle, Shield } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Briefcase, Search, Users } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import type { AlumniDirectoryRecord } from '../../types';
+import { getAlumniDirectory } from '../../services/remainingAcademicClient';
 
 interface AlumniDirectoryPageProps {
   locale: Locale;
 }
 
 export const AlumniDirectoryPage: React.FC<AlumniDirectoryPageProps> = ({ locale }) => {
-  const { isAr } = useTranslation();
+  const { isAr, t } = useTranslation();
   const [searchTerm, setSearchTerm] = useState('');
+  const [alumniList, setAlumniList] = useState<AlumniDirectoryRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Privacy-sensitive: no fabricated records (Rule 11)
-  const alumniList: AlumniDirectoryRecord[] = [];
+  useEffect(() => {
+    let active = true;
+    getAlumniDirectory()
+      .then((records) => {
+        if (active) setAlumniList(records);
+      })
+      .catch(() => {
+        if (active) setLoadError(t('views.alumni.alumniDirectory.directoryLoadFailed'));
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [t]);
 
-  const filtered = alumniList.filter(
-    (a) =>
-      a.nameAr?.includes(searchTerm) ||
-      a.nameEn?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filtered = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+    if (!query) return alumniList;
+    return alumniList.filter((alumnus) =>
+      [
+        alumnus.nameAr,
+        alumnus.nameEn,
+        alumnus.employer,
+        alumnus.jobTitle,
+        alumnus.employmentStatus,
+      ]
+        .filter((value): value is string => Boolean(value))
+        .some((value) => value.toLocaleLowerCase().includes(query)),
+    );
+  }, [alumniList, searchTerm]);
 
   return (
     <PortalPage
-      title={isAr ? 'دليل وشبكة الخريجين' : 'Alumni Directory & Network'}
-      subtitle={
-        isAr
-          ? 'التواصل المهني واستعراض بيانات الخريجين وفق ضوابط الخصوصية المعتمدة'
-          : 'Professional networking and directory access subject to institutional privacy policies'
-      }
+      title={t('views.alumni.alumniDirectory.globalAlumniDirectory')}
+      subtitle={t('views.alumni.alumniDirectory.connectAndNetworkWithFellowGraduates')}
       breadcrumbs={[
         { label: isAr ? 'بوابة الخريجين' : 'Alumni Portal', path: `/${locale}/alumni/dashboard` },
-        { label: isAr ? 'دليل الخريجين' : 'Directory' },
+        { label: t('views.alumni.alumniDirectory.directory') },
       ]}
       locale={locale}
-      actions={
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
-          <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-        </div>
-      }
     >
       <div className="space-y-6">
-        {/* Search Header */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-4 shadow-xs flex flex-col sm:flex-row items-center gap-3">
-          <div className="relative flex-1 w-full">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 start-3 text-[#607086]" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder={isAr ? 'البحث بالاسم أو التخصص أو سنة التخرج...' : 'Search by name, specialization, or graduation year...'}
-              className="w-full bg-[#EFF3F8] border border-[#DCE3EB] rounded-xl ps-9 pe-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#174F89]"
-            />
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Filter size={14} className="text-[#607086]" />
-            <select
-              aria-label={isAr ? 'التخصص الأكاديمي' : 'Specialization'}
-              className="bg-[#EFF3F8] border border-[#DCE3EB] rounded-xl px-3 py-2 text-xs text-[#102033] focus:bg-white focus:outline-hidden"
-              defaultValue="all"
-            >
-              <option value="all">{isAr ? 'كافة التخصصات' : 'All Programs'}</option>
-            </select>
-          </div>
+        <div className="relative w-full rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs">
+          <Search
+            className="absolute top-1/2 h-4 w-4 -translate-y-1/2 text-[#607086] start-7"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder={t('views.alumni.alumniDirectory.searchOptedInProfiles')}
+            aria-label={t('views.alumni.alumniDirectory.searchOptedInProfiles')}
+            className="w-full rounded-xl border border-[#DCE3EB] bg-[#EFF3F8] py-2 ps-9 pe-3 text-xs text-[#102033] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#174F89]"
+          />
         </div>
 
-        {/* Content / Neutral Privacy-Compliant State */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] shadow-xs overflow-hidden">
-          {filtered.length === 0 ? (
-            <div className="py-20 px-4 text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#EFF3F8] text-[#082B50] flex items-center justify-center mx-auto mb-3 border border-[#DCE3EB]">
-                <Users size={26} />
-              </div>
-              <h4 className="text-sm font-bold text-[#102033] mb-1">
-                {isAr ? 'دليل الخريجين غير متوفر حاليًا' : 'Alumni Directory Currently Unavailable'}
-              </h4>
-              <p className="text-xs text-[#607086] max-w-md mx-auto leading-relaxed">
-                {isAr
-                  ? 'يخضع دليل الخريجين لسياسات الخصوصية وإعدادات الموافقة الفردية لكل خريج، وسيتاح البحث والتواصل فور تفعيل الربط مع قاعدة البيانات.'
-                  : 'The alumni directory adheres to member privacy settings and directory visibility opt-ins, available once connected to the backend database.'}
+        <div className="overflow-hidden rounded-2xl border border-[#DCE3EB] bg-white shadow-xs">
+          {loadError ? (
+            <p className="p-5 text-sm text-rose-700" role="alert">{loadError}</p>
+          ) : isLoading ? (
+            <p className="p-5 text-sm text-[#607086]" role="status">{t('common.loading')}</p>
+          ) : filtered.length === 0 ? (
+            <div className="px-4 py-16 text-center">
+              <Users size={26} className="mx-auto mb-3 text-[#082B50]" aria-hidden="true" />
+              <p className="text-sm font-semibold text-[#102033]">
+                {t('views.alumni.alumniDirectory.noOptedInProfiles')}
               </p>
-              <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-[11px] font-semibold border border-[#DCE3EB]">
-                <Shield size={14} className="text-[#082B50]" />
-                <span>{isAr ? 'ضوابط الخصوصية وحماية البيانات مفعلة' : 'Data Privacy Enforced'}</span>
-              </div>
             </div>
           ) : (
-            <div className="divide-y divide-[#DCE3EB]">
-              {filtered.map((item, idx) => (
-                <div key={idx} className="p-5 flex items-center justify-between">
-                  <h4 className="text-sm font-bold text-[#102033]">{isAr ? item.nameAr : item.nameEn}</h4>
-                </div>
+            <ul className="divide-y divide-[#DCE3EB]">
+              {filtered.map((alumnus) => (
+                <li
+                  key={`${alumnus.nameEn}-${alumnus.employer ?? ''}`}
+                  className="flex items-start gap-3 p-5"
+                >
+                  <Briefcase className="mt-0.5 shrink-0 text-[#082B50]" size={18} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-[#102033]">
+                      {(isAr ? alumnus.nameAr : alumnus.nameEn) || alumnus.nameEn || alumnus.nameAr}
+                    </h2>
+                    {(alumnus.jobTitle || alumnus.employer) && (
+                      <p className="mt-1 text-xs text-[#607086]">
+                        {[alumnus.jobTitle, alumnus.employer].filter(Boolean).join(' · ')}
+                      </p>
+                    )}
+                    {alumnus.employmentStatus && (
+                      <p className="mt-1 text-xs text-[#607086]">
+                        {t('views.alumni.alumniDirectory.employmentStatus')}: {alumnus.employmentStatus}
+                      </p>
+                    )}
+                  </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
       </div>

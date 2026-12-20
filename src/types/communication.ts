@@ -86,15 +86,9 @@ export interface InstructorAnnouncementItem {
 export interface AlumniDirectoryRecord {
   nameAr: string;
   nameEn: string;
-  degreeAr: string;
-  degreeEn: string;
-  year: string;
-  jobAr: string;
-  jobEn: string;
-  companyAr: string;
-  companyEn: string;
-  locationAr: string;
-  locationEn: string;
+  employmentStatus: string | null;
+  employer: string | null;
+  jobTitle: string | null;
 }
 
 export interface AlumniEventItem {

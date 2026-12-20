@@ -5,17 +5,22 @@ import { describe, expect, it, vi } from 'vitest';
 import { StudentLibraryPage } from './StudentLibraryPage';
 
 vi.mock('../../i18n/dictionaries', () => ({
-  useTranslation: () => ({ isAr: false }),
+  useTranslation: () => ({ isAr: false, t: (key: string) => key }),
 }));
 vi.mock('../../components/ui/toast', () => ({
   useToast: () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }),
 }));
 vi.mock('../../services/completeAcademicClient', () => ({
   listLibraryResources: vi.fn(),
+  listMyLibraryReservations: vi.fn(),
   reserveLibraryResource: vi.fn(),
 }));
 
-import { listLibraryResources, reserveLibraryResource } from '../../services/completeAcademicClient';
+import {
+  listLibraryResources,
+  listMyLibraryReservations,
+  reserveLibraryResource,
+} from '../../services/completeAcademicClient';
 
 describe('StudentLibraryPage', () => {
   it('searches the real catalog and reserves an available resource', async () => {
@@ -28,6 +33,20 @@ describe('StudentLibraryPage', () => {
       status: 'available',
     }]);
     vi.mocked(reserveLibraryResource).mockResolvedValue({ id: 'reservation-1' });
+    vi.mocked(listMyLibraryReservations)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{
+        id: 'reservation-1',
+        status: 'reserved',
+        reservedAt: '2026-12-20T10:00:00Z',
+        fulfilledAt: null,
+        cancelledAt: null,
+        resourceId: 'resource-1',
+        titleAr: 'كتاب',
+        titleEn: 'Found book',
+        resourceType: 'book',
+        isbn: '9780000000000',
+      }]);
 
     render(
       <MemoryRouter>
@@ -44,12 +63,14 @@ describe('StudentLibraryPage', () => {
 
     await waitFor(() => expect(reserveLibraryResource).toHaveBeenCalledWith('resource-1'));
     await screen.findByRole('heading', { name: 'No available resources' });
+    expect(await screen.findByRole('heading', { name: 'Found book' })).toBeTruthy();
   });
 
   it('shows a real service failure and retries the catalog request', async () => {
     vi.mocked(listLibraryResources)
       .mockRejectedValueOnce(new Error('Catalog unavailable'))
       .mockResolvedValueOnce([]);
+    vi.mocked(listMyLibraryReservations).mockResolvedValue([]);
 
     render(
       <MemoryRouter>

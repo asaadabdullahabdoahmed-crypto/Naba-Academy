@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ApiError, apiClient } from '../../services/apiClient';
 import { academicCatalogClient } from '../../services/academicCatalogClient';
 import { listAllMyEnrollments } from '../../services/academicOperationsClient';
+import { getNotifications, markNotificationRead } from '../../services/remainingAcademicClient';
 import { StudentDashboardPage } from './StudentDashboardPage';
 
 vi.mock('../../components/scaffold/PortalPage', () => ({
@@ -14,7 +15,12 @@ vi.mock('../../components/scaffold/PortalPage', () => ({
 }));
 
 vi.mock('../../context/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('../../i18n/dictionaries', () => ({ useTranslation: () => ({ isAr: false }) }));
+vi.mock('../../i18n/dictionaries', () => ({
+  useTranslation: () => ({
+    isAr: false,
+    formatDate: (value: string) => value,
+  }),
+}));
 vi.mock('../../services/apiClient', () => ({
   ApiError: class ApiError extends Error {
     constructor(message: string, public code: string, public status: number) {
@@ -28,6 +34,13 @@ vi.mock('../../services/academicOperationsClient', () => ({
 }));
 vi.mock('../../services/academicCatalogClient', () => ({
   academicCatalogClient: { getMyPlacement: vi.fn() },
+}));
+vi.mock('../../services/remainingAcademicClient', () => ({
+  getNotifications: vi.fn(),
+  markNotificationRead: vi.fn(),
+}));
+vi.mock('../../components/ui/toast', () => ({
+  useToast: () => ({ toast: { error: vi.fn(), success: vi.fn() } }),
 }));
 
 const user: SafeUserProfile = {
@@ -112,6 +125,7 @@ describe('StudentDashboardPage', () => {
     });
     vi.mocked(apiClient.get).mockResolvedValue(profile);
     vi.mocked(listAllMyEnrollments).mockResolvedValue([enrollment]);
+    vi.mocked(getNotifications).mockResolvedValue([]);
   });
 
   afterEach(() => cleanup());
@@ -136,6 +150,27 @@ describe('StudentDashboardPage', () => {
     vi.mocked(apiClient.get).mockReturnValue(new Promise(() => {}));
     renderDashboard();
     expect(screen.getByText('Loading academic profile...')).toBeTruthy();
+  });
+
+  it('loads account notifications and marks an unread notification as read', async () => {
+    vi.mocked(getNotifications).mockResolvedValue([{
+      id: 'notification-1',
+      type: 'academic',
+      title: 'Registration reminder',
+      body: 'Review your course registration.',
+      status: 'delivered',
+      readAt: null,
+    }]);
+    vi.mocked(markNotificationRead).mockResolvedValue({
+      id: 'notification-1',
+      readAt: '2026-12-01T10:00:00Z',
+    });
+
+    renderDashboard();
+    expect(await screen.findByText('Registration reminder')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as read' }));
+    expect(await screen.findByText('Read 2026-12-01T10:00:00Z')).toBeTruthy();
+    expect(markNotificationRead).toHaveBeenCalledWith('notification-1');
   });
 
   it('shows an explicit disabled state when academic operations are disabled', async () => {

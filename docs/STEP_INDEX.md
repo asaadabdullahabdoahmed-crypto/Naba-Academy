@@ -40,7 +40,7 @@
 | **21** | Graduation | `IMPLEMENTED IN ISOLATION` | STEP 20 | Configurable clearance submission and conferral state; degree-audit rules remain policy-dependent. |
 | **22** | Documents | `IMPLEMENTED IN ISOLATION` | STEP 10, 21 | Document request/verification and private storage workflow; official templates/signing remain external. |
 | **23** | Communication | `IMPLEMENTED IN ISOLATION` | STEP 07 | Direct user messaging behind COMPLETE_ACADEMIC_ENABLED; announcements/discussion boards remain. |
-| **24** | Library | `PARTIAL / IMPLEMENTED IN ISOLATION` | STEP 08 | Resource persistence, bounded student title/ISBN search, and transactional single-resource reservation exist behind COMPLETE_ACADEMIC_ENABLED; repository coverage, advanced indexing, digital delivery, and broader circulation workflows remain incomplete. |
+| **24** | Library | `PARTIAL / IMPLEMENTED IN ISOLATION` | STEP 08 | Bounded student title/ISBN search, transactional reservation, reservation history, and system-admin catalog metadata management exist behind COMPLETE_ACADEMIC_ENABLED; digital delivery and broader circulation workflows remain incomplete. |
 | **25** | Notifications & Calendar | `IMPLEMENTED IN ISOLATION` | STEP 23 | Pending/delivered notifications and published calendar feed are implemented; production dispatch and external calendar integration are not configured. |
 | **25A** | Notifications & Calendar | `IMPLEMENTED IN ISOLATION` | STEP 25 | Pending/delivered notification dispatch and published calendar feed verified. |
 | **26** | Support, Complaints & Surveys | `IMPLEMENTED IN ISOLATION` | STEP 07 | Survey responses and helpdesk ticket/comment persistence exist; institutional reporting and escalation policy remain open. |
@@ -62,3 +62,10 @@ The current requirement-by-requirement Stage 01–31 PASS/BLOCKED matrix is auth
 - Instructor office-hours use department-scoped calendar-event persistence.
 - Previously dead-end route families now reuse purpose-built portal views.
 - Remaining policy and external-production gaps stay BLOCKED and are not represented as implemented.
+
+### 2026-12-20 functional workflow continuation
+
+- Connected protected administrative account/role, admissions, finance, library catalog, support, audit, and reporting workflows; connected student notifications and library reservation history; connected alumni profile and directory persistence.
+- Verification: frontend 35 files / 90 tests; backend 62 suites / 448 tests, including all 5 isolated PostgreSQL integration tests; backend E2E 2 suites / 44 tests; frontend/backend typechecks and production builds passed.
+- All new academic operations remain feature-gated. Policy-dependent features and external integrations remain blocked; no live database or deployment was accessed.
+- Continued audit connected protected user and role administration, administrative admissions decisions, finance ledger operations, support-ticket updates, operational reporting counts, accurate audit-event browsing, and student notification read acknowledgements. Existing default-off feature gates and domain permissions remain in force.

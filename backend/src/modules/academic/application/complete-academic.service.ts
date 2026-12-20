@@ -246,6 +246,85 @@ export class CompleteAcademicService {
     );
   }
 
+  async listMyLibraryReservations(user: UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    return this.dataSource.query(
+      `SELECT reservation.id,
+              reservation.status,
+              reservation.reserved_at AS "reservedAt",
+              reservation.fulfilled_at AS "fulfilledAt",
+              reservation.cancelled_at AS "cancelledAt",
+              resource.id AS "resourceId",
+              resource.title_ar AS "titleAr",
+              resource.title_en AS "titleEn",
+              resource.resource_type AS "resourceType",
+              resource.isbn
+       FROM library_reservations reservation
+       INNER JOIN library_resources resource ON resource.id = reservation.resource_id
+       WHERE reservation.student_user_id = $1
+       ORDER BY reservation.reserved_at DESC, reservation.id DESC
+       LIMIT 100`,
+      [user.id],
+    );
+  }
+
+  async listLibraryResourcesForAdministration(search: string | undefined, user: UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+    const normalizedSearch = search?.trim() || null;
+    const searchPattern = normalizedSearch?.replace(/[\\%_]/g, '\\$&');
+    return this.dataSource.query(
+      `SELECT id,
+              title_ar AS "titleAr",
+              title_en AS "titleEn",
+              resource_type AS "resourceType",
+              isbn,
+              status,
+              created_at AS "createdAt"
+       FROM library_resources
+       WHERE ($1::text IS NULL
+         OR title_ar ILIKE $2 ESCAPE E'\\\\'
+         OR title_en ILIKE $2 ESCAPE E'\\\\'
+         OR COALESCE(isbn, '') ILIKE $2 ESCAPE E'\\\\')
+       ORDER BY title_en ASC, id ASC
+       LIMIT 200`,
+      [normalizedSearch, searchPattern ? `%${searchPattern}%` : null],
+    );
+  }
+
+  async createLibraryResourceForAdministration(
+    titleAr: string,
+    titleEn: string,
+    resourceType: string,
+    isbn: string | undefined,
+    user: UserEntity,
+  ) {
+    this.assertEnabled();
+    this.assertActive(user);
+    const resource = await this.libraryResources.save(
+      this.libraryResources.create({
+        titleAr: titleAr.trim(),
+        titleEn: titleEn.trim(),
+        resourceType: resourceType.trim(),
+        isbn: isbn?.trim() || null,
+        privateObjectKey: null,
+        status: 'available',
+      }),
+    );
+    await this.audit(user, 'LIBRARY_RESOURCE_CREATED', 'library_resource', resource.id, {
+      resourceType: resource.resourceType,
+    });
+    return {
+      id: resource.id,
+      titleAr: resource.titleAr,
+      titleEn: resource.titleEn,
+      resourceType: resource.resourceType,
+      isbn: resource.isbn,
+      status: resource.status,
+    };
+  }
+
   async submitClearance(requirements: Record<string, unknown>, user: UserEntity) {
     this.assertEnabled();
     this.assertActive(user);
@@ -298,6 +377,32 @@ export class CompleteAcademicService {
       ORDER BY u.email
       LIMIT 100
     `);
+  }
+
+  async getUserForAdministration(userId: string, actor: UserEntity) {
+    this.assertEnabled();
+    this.assertActive(actor);
+    const users = await this.dataSource.query(`
+      SELECT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
+             COALESCE(json_agg(DISTINCT jsonb_build_object(
+               'code',r.code,'nameEn',r.name_en,'nameAr',r.name_ar,
+               'scopeType',ura.scope_type,'scopeId',ura.scope_id
+             )) FILTER (WHERE r.id IS NOT NULL),'[]'::json) AS roles
+      FROM users u
+      LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
+      LEFT JOIN roles r ON r.id=ura.role_id
+      WHERE u.id=$1
+      GROUP BY u.id,u.email,u.account_status,u.email_verified_at
+    `, [userId]) as Array<{
+      id: string;
+      email: string;
+      accountStatus: string;
+      emailVerifiedAt: Date | null;
+      roles: Array<{ code: string; nameEn: string; nameAr: string; scopeType: string; scopeId: string | null }>;
+    }>;
+    const user = users[0];
+    if (!user) throw new NotFoundException('User account not found.');
+    return user;
   }
 
   async listStudentsForAdministration(search?: string, limit = 100) {
@@ -402,7 +507,7 @@ export class CompleteAcademicService {
     this.assertEnabled();
     const boundedLimit = Math.min(Math.max(Number.isInteger(limit) ? limit : 100, 1), 100);
     return this.dataSource.query(`
-      SELECT id,email,national_id AS "nationalId",program_id AS "programId",status,
+      SELECT id,email,program_id AS "programId",status,
              submitted_at AS "submittedAt",decided_at AS "decidedAt",decision_notes AS "decisionNotes",updated_at AS "updatedAt"
       FROM admission_applications ORDER BY submitted_at DESC NULLS LAST LIMIT $1
     `, [boundedLimit]);
