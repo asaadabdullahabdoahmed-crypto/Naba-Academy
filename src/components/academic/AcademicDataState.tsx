@@ -14,6 +14,12 @@ export type AcademicDataState =
 export function getAcademicDataState(error: unknown): Exclude<AcademicDataState, 'loading' | 'ready'> {
   if (!(error instanceof ApiError)) return 'error';
   if (error.status === 401 || error.code === 'SESSION_REVOKED') return 'unauthenticated';
+  if ([
+    'ACADEMIC_OPERATIONS_DISABLED',
+    'ASSESSMENTS_DISABLED',
+    'ACADEMIC_WORKFLOWS_DISABLED',
+    'COMPLETE_ACADEMIC_DISABLED',
+  ].includes(error.code)) return 'disabled';
   if (error.status === 403) return 'forbidden';
   if (
     error.status === 503
@@ -46,8 +52,8 @@ export const AcademicDataStateMessage: React.FC<AcademicDataStateMessageProps> =
       ? 'ليست لديك صلاحية عرض هذه البيانات الأكاديمية.'
       : 'You are not authorized to view this academic information.',
     disabled: isAr
-      ? 'العمليات الأكاديمية غير مفعّلة في هذه البيئة.'
-      : 'Academic operations are disabled in this environment.',
+      ? 'هذه الميزة الأكاديمية غير مفعّلة في هذه البيئة.'
+      : 'This academic feature is disabled in this environment.',
   };
 
   if (state === 'loading') {

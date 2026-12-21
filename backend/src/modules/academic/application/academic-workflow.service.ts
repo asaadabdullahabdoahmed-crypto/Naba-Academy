@@ -413,6 +413,41 @@ export class AcademicWorkflowService {
     return authorizedAppeals;
   }
 
+  async listViolationsForReview(user: UserEntity) {
+    this.assertEnabled();
+    await this.assertActivePrincipal(user);
+    const violations = await this.violations.find({ order: { reportedAt: 'DESC' } });
+    const departmentScopes = new Map(
+      (await this.violationDepartmentScopes()).map(({ violationId, departmentId }) => [
+        violationId,
+        departmentId,
+      ]),
+    );
+    const authorizationByDepartment = new Map<string, Promise<void>>();
+    const authorizedViolations = [];
+    for (const violation of violations) {
+      const departmentId = departmentScopes.get(violation.id);
+      if (!departmentId) continue;
+      let authorization = authorizationByDepartment.get(departmentId);
+      if (!authorization) {
+        authorization = this.authorization.assertScopedPermission(user, {
+          permissionCode: 'academic.assessments.manage',
+          roleCodes: ['department_head', 'system_admin'],
+          scopeType: 'department',
+          scopeId: departmentId,
+        });
+        authorizationByDepartment.set(departmentId, authorization);
+      }
+      try {
+        await authorization;
+        authorizedViolations.push(violation);
+      } catch (error) {
+        if (!(error instanceof ForbiddenException)) throw error;
+      }
+    }
+    return authorizedViolations;
+  }
+
   async reviewAppeal(appealId: string, status: 'accepted'|'rejected'|'resolved', decisionNotes: string | undefined, user: UserEntity) {
     this.assertEnabled();
     await this.assertActivePrincipal(user);
@@ -446,6 +481,25 @@ export class AcademicWorkflowService {
          ON course."id" = offering."course_id"
        WHERE ($1::uuid IS NULL OR appeal."id" = $1)`,
       [appealId ?? null],
+    );
+  }
+
+  private async violationDepartmentScopes(): Promise<
+    Array<{ violationId: string; departmentId: string }>
+  > {
+    return this.dataSource.query(
+      `SELECT violation."id" AS "violationId", course."department_id" AS "departmentId"
+       FROM "academic_integrity_violations" violation
+       LEFT JOIN "examination_attempts" attempt
+         ON attempt."id" = violation."attempt_id"
+       LEFT JOIN "examinations" examination
+         ON examination."id" = attempt."examination_id"
+       INNER JOIN "academic_sections" section
+         ON section."id" = COALESCE(violation."section_id", examination."section_id")
+       INNER JOIN "course_offerings" offering
+         ON offering."id" = section."course_offering_id"
+       INNER JOIN "courses" course
+         ON course."id" = offering."course_id"`,
     );
   }
 

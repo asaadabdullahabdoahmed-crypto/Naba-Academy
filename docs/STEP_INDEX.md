@@ -33,7 +33,7 @@
 | **15** | Exam Monitoring | `IMPLEMENTED IN ISOLATION` | STEP 14 | Consent, events, signed signaling tickets, TURN and human review; public physical verification remains external. |
 | **16** | Assignments | `IMPLEMENTED IN ISOLATION` | STEP 12 | Private submissions, RustFS presigned transfer and instructor grading verified behind academic workflow gates. |
 | **17** | Gradebook | `PARTIAL` | STEP 14, 16 | Assessment/attempt grading and publication exist; configurable gradebook weights and distributions pending policy. |
-| **18** | Appeals & Violations | `IMPLEMENTED IN ISOLATION` | STEP 17 | Appeal/violation submission and review APIs behind ACADEMIC_WORKFLOWS_ENABLED. |
+| **18** | Appeals & Violations | `IMPLEMENTED IN ISOLATION` | STEP 17 | Appeal/violation submission, department-scoped case listing and human review APIs behind ACADEMIC_WORKFLOWS_ENABLED; no browser/AI signal is a misconduct finding. |
 | **19** | Finance | `IMPLEMENTED IN ISOLATION` | STEP 11 | Append-only ledger, balance and posting APIs behind COMPLETE_ACADEMIC_ENABLED; fee policy/provider remain external. |
 | **20** | Graduation Project & Field Training | `PARTIAL` | STEP 10 | Project submission, configurable milestones and field-training workflows exist; institutional evaluation policy remains unapproved. |
 | **20A** | Graduation Project & Field Training | `IMPLEMENTED IN ISOLATION` | STEP 20 | Project submission, milestones, field-training records and progress persistence implemented; institutional milestone policy remains configurable. |

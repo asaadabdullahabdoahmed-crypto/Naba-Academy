@@ -1,5 +1,9 @@
 # Neon Academic Production Readiness Review
 
+> **Current addendum — 2026-12-21:** The project was subsequently inspected via read-only Neon MCP. The migration/table inventory matches the current repository and a full local PostgreSQL 18 schema metadata fingerprint matches Neon. Production remains **NO-GO** due to missing branch protection, network restrictions, scheduled snapshots, RBAC grants, RLS, and other open policy/security requirements. See `docs/NEON_MIGRATION_RUNBOOK.md` and the dated implementation-status addendum. No production settings or data were changed.
+
+> **Continuation — 2026-12-21:** Node 22.24.0 quality gates and a separate isolated PostgreSQL 18 migration rehearsal passed. A read-only TypeORM connection verified Neon TLS 1.3 with certificate validation enabled. Current live catalog checks still show `neondb_owner`/BYPASSRLS, zero application role grants, no RLS, no IP allowlist, an unprotected branch, and no snapshot schedule or snapshots. The local ignored `.env` lacks the explicit TLS flags required by the hardened client. No production data/schema/configuration was changed; see the runbook for measured results and blockers.
+
 **Review baseline:** Commit `c7408c8996b24f56632e7a1226218fd1dd55de31` (`feat(academic): prepare provisional catalog foundation`), checked on `main` tracking `origin/main`.
 
 **Decision:** **NO-GO for production migration or feature enablement.** The current migration is an isolated-development foundation. Do not connect to Neon, execute migrations, create academic records, or set `ACADEMIC_CATALOG_READS_ENABLED=true` as part of this review.
@@ -19,7 +23,7 @@ Reviewed:
 - Academic TypeORM entities, catalog service/controller/DTO, tests, and existing session/role assignment code
 - `docs/ARCHITECTURE_DECISIONS.md`, `docs/MASTER_PLAN.md`, `docs/STEP_INDEX.md`, `docs/DATABASE_ARCHITECTURE.md`, and `docs/API_CONTRACTS.md`
 
-No live database or Neon was contacted. The checkout already contained unrelated local changes to `.env.example` and untracked `backend/dump.rdb`; both were preserved and not inspected as data.
+At the time of this original review, no live database or Neon was contacted. The checkout already contained unrelated local changes to `.env.example` and untracked `backend/dump.rdb`; both were preserved and not inspected as data.
 
 ## Classification summary
 

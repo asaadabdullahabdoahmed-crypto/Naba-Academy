@@ -217,6 +217,38 @@ export async function reviewAcademicAppeal(
   );
 }
 
+export interface AcademicIntegrityViolation {
+  id: string;
+  studentUserId: string;
+  sectionId: string | null;
+  attemptId: string | null;
+  violationType: string;
+  description: string;
+  status: 'reported' | 'under_review' | 'confirmed' | 'dismissed' | 'resolved';
+  reportedByUserId: string;
+  reviewedByUserId: string | null;
+  decisionNotes: string | null;
+  reportedAt: string;
+  resolvedAt: string | null;
+}
+
+export async function listViolationsForReview(signal?: AbortSignal) {
+  return apiRequest<AcademicIntegrityViolation[]>('/academic/violations', { signal });
+}
+
+export async function reviewAcademicViolation(
+  violationId: string,
+  status: 'under_review' | 'confirmed' | 'dismissed' | 'resolved',
+  decisionNotes?: string,
+) {
+  return apiRequest<
+    Pick<AcademicIntegrityViolation, 'id' | 'status' | 'decisionNotes' | 'resolvedAt'>
+  >(`/academic/violations/${encodeURIComponent(violationId)}/review`, {
+    method: 'POST',
+    body: JSON.stringify({ status, decisionNotes }),
+  });
+}
+
 export async function reportViolation(input: {
   studentUserId: string;
   sectionId?: string;

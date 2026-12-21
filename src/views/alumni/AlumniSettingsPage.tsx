@@ -1,7 +1,9 @@
-import React from 'react';
-import { Settings, Shield, Bell, AlertCircle, Save } from 'lucide-react';
+import React, { FormEvent, useEffect, useState } from 'react';
+import { Shield, Save } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { useToast } from '../../components/ui/toast';
+import { getAlumniProfile, updateAlumniProfile } from '../../services/remainingAcademicClient';
 
 interface AlumniSettingsPageProps {
   locale: Locale;
@@ -9,6 +11,45 @@ interface AlumniSettingsPageProps {
 
 export const AlumniSettingsPage: React.FC<AlumniSettingsPageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
+  const { toast } = useToast();
+  const [directoryVisible, setDirectoryVisible] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getAlumniProfile()
+      .then((profile) => {
+        if (active) setDirectoryVisible(profile.directoryVisible);
+      })
+      .catch(() => {
+        if (active) setLoadError(isAr
+          ? 'تعذر تحميل تفضيلات الخريج.'
+          : 'Unable to load alumni preferences.');
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAr]);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setIsSaving(true);
+    try {
+      await updateAlumniProfile({ directoryVisible });
+      toast.success(isAr ? 'تم حفظ التفضيلات.' : 'Preferences saved.');
+    } catch (error) {
+      toast.error(error instanceof Error
+        ? error.message
+        : (isAr ? 'تعذر حفظ التفضيلات.' : 'Unable to save preferences.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <PortalPage
@@ -23,26 +64,18 @@ export const AlumniSettingsPage: React.FC<AlumniSettingsPageProps> = ({ locale }
         { label: isAr ? 'الإعدادات' : 'Settings' },
       ]}
       locale={locale}
-      actions={
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EFF3F8] text-[#607086] text-xs font-semibold border border-[#DCE3EB]">
-          <AlertCircle size={14} className="text-[#607086]" />
-          <span>{isAr ? 'في انتظار ربط الواجهة الخلفية' : 'Pending Backend Integration'}</span>
-        </div>
-      }
     >
       <div className="max-w-3xl mx-auto space-y-6">
-        {/* Info Banner */}
-        <div className="p-4 bg-[#EFF3F8] border border-[#DCE3EB] text-[#082B50] text-xs rounded-2xl flex items-center gap-2">
-          <AlertCircle size={16} className="text-[#082B50] shrink-0" />
-          <span>
-            {isAr
-              ? 'نموذج الإعدادات مهيأ للعرض. حفظ التغييرات وتطبيقها سيتفعل فور اكتمال الربط مع الواجهة الخلفية.'
-              : 'Settings form prepared. Persisting preferences will activate once connected to the backend.'}
-          </span>
-        </div>
-
-        {/* Settings Form Container */}
-        <div className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs space-y-5">
+        {loadError ? (
+          <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+            {loadError}
+          </p>
+        ) : isLoading ? (
+          <p className="p-4 text-sm text-[#607086]" role="status">
+            {isAr ? 'جارٍ تحميل التفضيلات…' : 'Loading preferences…'}
+          </p>
+        ) : (
+        <form onSubmit={submit} className="bg-white rounded-2xl border border-[#DCE3EB] p-6 shadow-xs space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-[#DCE3EB]">
             <div>
               <h3 className="text-sm font-bold text-[#102033]">
@@ -65,46 +98,28 @@ export const AlumniSettingsPage: React.FC<AlumniSettingsPageProps> = ({ locale }
                   {isAr ? 'السماح للزملاء الخريجين بالاطلاع على المسمى والجهة' : 'Allow alumni peers to view professional title and employer'}
                 </span>
               </div>
-              <input type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
-            </div>
-
-            <div className="flex items-center justify-between py-2 border-b border-[#DCE3EB]">
-              <div>
-                <span className="font-bold text-[#102033] block">
-                  {isAr ? 'استقبال إشعارات الفرص الوظيفية' : 'Receive Career & Job Alerts'}
-                </span>
-                <span className="text-[#607086] text-[11px]">
-                  {isAr ? 'إرسال تنبيهات عند نشر شواغر تطابق التخصص' : 'Receive notifications when matching job postings are published'}
-                </span>
-              </div>
-              <input type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
-            </div>
-
-            <div className="flex items-center justify-between py-2">
-              <div>
-                <span className="font-bold text-[#102033] block">
-                  {isAr ? 'استقبال دعوات ملتقيات الخريجين' : 'Receive Event & Reunion Invitations'}
-                </span>
-                <span className="text-[#607086] text-[11px]">
-                  {isAr ? 'تلقي دعوات حضور المؤتمرات والفعاليات السنوية' : 'Get notified of annual summits and webinars'}
-                </span>
-              </div>
-              <input type="checkbox" defaultChecked disabled className="rounded text-[#082B50] w-4 h-4 cursor-not-allowed" />
+              <input
+                type="checkbox"
+                aria-label={isAr ? 'إتاحة الملف في دليل الخريجين' : 'Show profile in alumni directory'}
+                checked={directoryVisible}
+                onChange={(event) => setDirectoryVisible(event.target.checked)}
+                className="rounded text-[#082B50] w-4 h-4"
+              />
             </div>
           </div>
 
           <div className="pt-4 border-t border-[#DCE3EB] flex justify-end">
             <button
-              type="button"
-              disabled
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#DCE3EB] text-[#607086] cursor-not-allowed rounded-lg text-xs font-bold transition-colors"
-              title={isAr ? 'يتطلب ربط الواجهة الخلفية لحفظ الإعدادات' : 'Requires backend connection to save preferences'}
+              type="submit"
+              disabled={isSaving}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#082B50] text-white rounded-lg text-xs font-bold disabled:opacity-60"
             >
               <Save size={14} />
-              <span>{isAr ? 'حفظ التفضيلات' : 'Save Preferences'}</span>
+              <span>{isSaving ? (isAr ? 'جارٍ الحفظ…' : 'Saving…') : (isAr ? 'حفظ التفضيلات' : 'Save Preferences')}</span>
             </button>
           </div>
-        </div>
+        </form>
+        )}
       </div>
     </PortalPage>
   );

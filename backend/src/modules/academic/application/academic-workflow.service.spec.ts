@@ -160,6 +160,56 @@ describe('AcademicWorkflowService', () => {
     ]);
   });
 
+  it('lists violations only within the reviewer’s authorized departments', async () => {
+    const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
+    const violations = repo();
+    const now = new Date();
+    violations.find.mockResolvedValue([
+      { id: 'violation-1', reportedAt: now, status: 'reported' },
+      { id: 'violation-2', reportedAt: now, status: 'reported' },
+    ]);
+    dataSource.query.mockResolvedValueOnce([
+      { violationId: 'violation-1', departmentId: 'department-1' },
+      { violationId: 'violation-2', departmentId: 'department-2' },
+    ]);
+    authorization.assertScopedPermission.mockImplementation(
+      async (_user, requirement) => {
+        if (requirement.scopeId === 'department-2') throw new ForbiddenException();
+      },
+    );
+    const service = new AcademicWorkflowService(
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      repo() as never,
+      violations as never,
+      repo() as never,
+      dataSource as never,
+      config,
+      storage,
+      authorization as never,
+    );
+    const reviewer = {
+      id: 'reviewer-1',
+      accountStatus: 'active',
+      emailVerifiedAt: new Date(),
+    } as never;
+
+    await expect(service.listViolationsForReview(reviewer)).resolves.toEqual([
+      { id: 'violation-1', reportedAt: now, status: 'reported' },
+    ]);
+    expect(authorization.assertScopedPermission).toHaveBeenCalledWith(
+      reviewer,
+      expect.objectContaining({
+        permissionCode: 'academic.assessments.manage',
+        roleCodes: ['department_head', 'system_admin'],
+        scopeType: 'department',
+        scopeId: 'department-1',
+      }),
+    );
+  });
+
   it('requires enrolled section scope and permission before reporting a violation', async () => {
     const config = { get: jest.fn().mockReturnValue(true) } as unknown as ConfigService;
     const violations = repo();

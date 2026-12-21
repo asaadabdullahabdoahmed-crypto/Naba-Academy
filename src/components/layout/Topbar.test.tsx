@@ -8,6 +8,10 @@ import { Topbar } from './Topbar';
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ user: null, logout: vi.fn() }),
 }));
+vi.mock('../../services/remainingAcademicClient', () => ({
+  getNotifications: vi.fn().mockResolvedValue([]),
+  markNotificationRead: vi.fn(),
+}));
 
 function renderTopbar(locale: 'ar' | 'en') {
   return render(

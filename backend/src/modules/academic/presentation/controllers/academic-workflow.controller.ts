@@ -179,6 +179,14 @@ export class AcademicWorkflowController {
     return this.workflows.reportViolation(dto, user);
   }
 
+  @Get('academic/violations')
+  @Roles('department_head', 'system_admin')
+  @Permissions('academic.assessments.manage')
+  @Header('Cache-Control', 'no-store')
+  listViolationsForReview(@CurrentUser() user: UserEntity) {
+    return this.workflows.listViolationsForReview(user);
+  }
+
   @Post('academic/violations/:violationId/review')
   @Roles('department_head', 'system_admin')
   @Permissions('academic.assessments.manage')

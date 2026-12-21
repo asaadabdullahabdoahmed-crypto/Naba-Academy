@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { requiresVerifiedDatabaseTls } from '../config/env.validation';
+import { removeDatabaseUrlTlsOverrides } from './database.config';
 
 // Load environment variables for TypeORM CLI migration operations
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -10,10 +12,41 @@ const isProduction = process.env.NODE_ENV === 'production';
 const isStaging = process.env.NODE_ENV === 'staging';
 const isDevelopment = process.env.NODE_ENV === 'development';
 const databaseUrl = process.env.DATABASE_URL;
+const developmentDatabaseUrl =
+  'postgresql://naba_user:change_me@localhost:5432/naba_academy';
+const connectionUrl =
+  databaseUrl || (isDevelopment ? developmentDatabaseUrl : undefined);
+const useVerifiedTls =
+  process.env.DATABASE_SSL === 'true' &&
+  process.env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true';
 
 if (!databaseUrl && !isDevelopment) {
   throw new Error(
     '[DataSourceError] DATABASE_URL is required for TypeORM CLI operations in non-development environments',
+  );
+}
+
+const verifiedTlsRequired = requiresVerifiedDatabaseTls(
+  process.env.NODE_ENV,
+  connectionUrl,
+);
+const tlsRequirementContext =
+  isProduction || isStaging
+    ? `in ${process.env.NODE_ENV} environment`
+    : 'for non-loopback database connections';
+
+if (verifiedTlsRequired && process.env.DATABASE_SSL !== 'true') {
+  throw new Error(
+    `[DataSourceError] DATABASE_SSL=true is required ${tlsRequirementContext}`,
+  );
+}
+
+if (
+  verifiedTlsRequired &&
+  process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'true'
+) {
+  throw new Error(
+    `[DataSourceError] DATABASE_SSL_REJECT_UNAUTHORIZED=true is required ${tlsRequirementContext}`,
   );
 }
 
@@ -32,7 +65,9 @@ if (!databaseUrl && !isDevelopment) {
  */
 export const AppDataSource = new DataSource({
   type: 'postgres',
-  url: databaseUrl || (isDevelopment ? 'postgresql://naba_user:change_me@localhost:5432/naba_academy' : undefined),
+  url: useVerifiedTls
+    ? removeDatabaseUrlTlsOverrides(connectionUrl)
+    : connectionUrl,
   ssl:
     process.env.DATABASE_SSL === 'true'
       ? {

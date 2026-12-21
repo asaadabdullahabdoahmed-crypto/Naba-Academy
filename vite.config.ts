@@ -24,6 +24,26 @@ const createLocalApiProxy = (): ProxyOptions => ({
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(moduleId) {
+            if (moduleId.includes('/node_modules/react/') ||
+                moduleId.includes('/node_modules/react-dom/') ||
+                moduleId.includes('/node_modules/react-router-dom/')) {
+              return 'vendor-react';
+            }
+            if (moduleId.includes('/node_modules/lucide-react/')) {
+              return 'vendor-icons';
+            }
+            if (moduleId.includes('/node_modules/motion/')) {
+              return 'vendor-motion';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': import.meta.dirname,

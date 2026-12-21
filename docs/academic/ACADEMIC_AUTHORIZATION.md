@@ -41,7 +41,7 @@ Detailed endpoint and verification status is in `MVP_BATCH_3_REPORT.md`.
 
 ## RBAC provisioning and proposed matrix — owner approval required
 
-The identity foundation has four canonical roles and 22 permission definitions. `role_permissions` currently has **zero grants**; this change adds only the missing definition `academic.teacher_assignments.manage`. The forward migration does not insert grants, and neither CLI is run as part of this change. The proposal below is not approved, provisioned, or an instruction to activate production access.
+The identity catalog has four canonical roles and 23 permission definitions, including `academic.teacher_assignments.manage`. `role_permissions` currently has **zero grants**. The additive migration defining that permission inserts no grants; no role-permission provisioning or administrator bootstrap was run. The proposal below is not approved, provisioned, or an instruction to activate production access.
 
 ### Proposed least-privilege role-permission matrix
 
@@ -79,6 +79,23 @@ DATABASE_URL='<explicitly approved target>' npm run identity:provision-role-perm
 
 For non-loopback, production, or staging targets, the operator must separately provide `--allow-production` after the relevant change authorization. This task does not authorize or execute that option. No production URL or grant was used here.
 
+### Recovered staging grants and production approval boundary — 2026-12-21
+
+Read-only Neon inspection found four canonical roles, 23 permission definitions, and zero `role_permissions` grants. The matrix in `role-permission-matrix.proposal.json` remains an unapproved proposal with a null approval reference.
+
+A separate staging-only grant map exists in Git history at `origin/staging/render-preparation`, commit `6cf1d9e` (`backend/src/database/staging-approved-grants.ts`). That file marks a 28-grant matrix approved under reference `NABA-STAGING-OWNER-20261215-28`; it is associated with staging services and synthetic staging accounts, not the NABA2026 production database. The commit has no associated GitHub pull request, and no separate approval record was accessible from this workspace. Treat it as evidence of a staging-scoped decision only; it is not production authorization.
+
+| Staging role | Recorded grant set |
+|---|---|
+| `system_admin` (13) | `academic.catalog.read`, `academic.users.manage`, `academic.sections.read`, `academic.sections.manage`, `academic.teacher_assignments.manage`, `academic.enrollments.manage`, `academic.grades.manage`, `academic.assessments.manage`, `academic.documents.manage`, `academic.audit.read`, `academic.structure.manage`, `academic.reports.read`, `academic.support.manage` |
+| `department_head` (10) | `academic.catalog.read`, `academic.sections.read`, `academic.sections.manage`, `academic.teacher_assignments.manage`, `academic.enrollments.manage`, `academic.grades.manage`, `academic.assessments.manage`, `academic.documents.manage`, `academic.support.manage`, `academic.structure.manage` |
+| `instructor` (5) | `academic.catalog.read`, `academic.sections.read`, `academic.grades.manage`, `academic.assessments.manage`, `academic.sections.manage` |
+| `student` (0) | No role-permission grants; self-service remains owner/enrollment checked. |
+
+This exact staging matrix was applied through the repository provisioning CLI to the isolated local PostgreSQL 18.7 schema-parity database. The first run added 28 grants, the second added 0 and found 28 already present, and counts matched the per-role map above. The 28 test rows were then removed and the isolated table returned to zero rows. No Neon or Render database was modified.
+
+Production permission decisions still need explicit institutional approval: whether the staging map applies at all to production; whether instructors may receive the broad `academic.sections.manage` capability (and its precise assigned-section boundary); which department-head and system-administrator operations require grants for admissions, finance, library, graduation, roles, security, and settings; how global administration differs from department scope; and how permission checks are enforced on currently role-only endpoints. Do not copy the staging map or the broader proposal into production by inference. The authorization guard remains fail-closed when required permission metadata is empty/invalid or the persisted grant is absent.
+
 ### Administrator bootstrap CLI
 
 `backend/scripts/bootstrap-administrator.ts` selects exactly one account by UUID, requires the same UUID as a confirmation, and requires an owner approval reference. The account must already be active and email-verified; the command does not create credentials, change the account status, or bypass email verification. It adds only the canonical global `system_admin` assignment, stores the approval reference, and is idempotent. Non-student role assignments block bootstrap. Existing student assignments are never removed or changed; adding administrator access to a student additionally requires the explicit `--allow-existing-student` option and recorded owner approval. Do not select or promote any real account during this release task.
@@ -96,6 +113,6 @@ For production/staging, also require separate authorization and `--allow-product
 
 ### Forward migration and release checkpoint
 
-Migrations `1793790000000` and `1793800000000` are additive: the first defines the missing teacher-assignment permission without grants; the second adds nullable approval-reference provenance to role grants and role assignments. Previously applied migrations, user rows, and existing student assignments are untouched. Apply these only to the explicitly isolated verification database during this task; production remains untouched.
+Migrations `1793790000000` and `1793800000000` are additive: the first defines the teacher-assignment permission without grants; the second adds nullable approval-reference provenance to role grants and role assignments. They are included in the repository's 15-migration set and have been exercised only on the isolated local PostgreSQL 18.7 schema-parity database. The live Neon migration ledger was inspected read-only; no production grants, user rows, or settings were changed.
 
 Owner approval is still required for the proposed matrix, the scoped `system_admin` policy, the wider route-level permission-enforcement plan, feature activation, production migration, and any real administrator identity selection/bootstrap. Existing student accounts are preserved; no permission matrix or administrator was activated here.

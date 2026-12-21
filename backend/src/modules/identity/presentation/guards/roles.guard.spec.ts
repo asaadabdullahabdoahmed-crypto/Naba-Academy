@@ -121,6 +121,28 @@ describe('RolesGuard', () => {
     ).rejects.toThrow('Missing required permission');
   });
 
+  it('denies a role when permission metadata is configured but empty or invalid', async () => {
+    roleAssignmentRepository.find.mockResolvedValue([
+      { roleId: 'role-1', role: { code: 'department_head' } } as UserRoleAssignmentEntity,
+    ]);
+
+    for (const requiredPermissions of [[], ['']]) {
+      getAllAndOverride.mockImplementation((key: string) =>
+        key === ROLES_KEY
+          ? ['department_head']
+          : key === PERMISSIONS_KEY
+            ? requiredPermissions
+            : undefined,
+      );
+
+      await expect(
+        guard.canActivate(createContext({ id: 'department-head-1' })),
+      ).rejects.toThrow('Permission requirements are invalid');
+    }
+
+    expect(rolePermissionRepository.find).not.toHaveBeenCalled();
+  });
+
   it('allows an active role with a matching persisted permission grant', async () => {
     getAllAndOverride.mockImplementation((key: string) =>
       key === ROLES_KEY

@@ -57,6 +57,29 @@ describe('Configuration & Environment Validation', () => {
       ).toThrow(/ACADEMIC_OPERATIONS_ENABLED must be a boolean/);
     });
 
+    it('keeps explicitly false feature and infrastructure flags disabled', () => {
+      const result = validateEnvironment({
+        NODE_ENV: 'development',
+        ACADEMIC_CATALOG_READS_ENABLED: 'false',
+        ACADEMIC_OPERATIONS_ENABLED: 'false',
+        ASSESSMENTS_ENABLED: 'false',
+        ACADEMIC_WORKFLOWS_ENABLED: 'false',
+        COMPLETE_ACADEMIC_ENABLED: 'false',
+        DATABASE_SSL: 'false',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+        OBJECT_STORAGE_FORCE_PATH_STYLE: 'false',
+      });
+
+      expect(result.ACADEMIC_CATALOG_READS_ENABLED).toBe(false);
+      expect(result.ACADEMIC_OPERATIONS_ENABLED).toBe(false);
+      expect(result.ASSESSMENTS_ENABLED).toBe(false);
+      expect(result.ACADEMIC_WORKFLOWS_ENABLED).toBe(false);
+      expect(result.COMPLETE_ACADEMIC_ENABLED).toBe(false);
+      expect(result.DATABASE_SSL).toBe(false);
+      expect(result.DATABASE_SSL_REJECT_UNAUTHORIZED).toBe(false);
+      expect(result.OBJECT_STORAGE_FORCE_PATH_STYLE).toBe(false);
+    });
+
     it('should validate and pass a valid production configuration', () => {
       const config = {
         NODE_ENV: 'production',
@@ -64,12 +87,65 @@ describe('Configuration & Environment Validation', () => {
         API_PREFIX: 'api/v1',
         CORS_ORIGINS: 'https://naba.edu.sa',
         DATABASE_URL: 'postgresql://prod_user:secret@db.naba.internal:5432/naba_prod',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
       };
 
       const result = validateEnvironment(config);
       expect(result.NODE_ENV).toBe(Environment.Production);
       expect(result.PORT).toBe(8080);
       expect(result.DATABASE_URL).toBe('postgresql://prod_user:secret@db.naba.internal:5432/naba_prod');
+    });
+
+    it('requires verified TLS for production and staging database connections', () => {
+      const secureDatabaseConfig = {
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgresql://db.example.org:5432/naba',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
+      };
+
+      expect(validateEnvironment(secureDatabaseConfig).DATABASE_SSL).toBe(true);
+      const insecureDatabaseConfig = {
+        ...secureDatabaseConfig,
+        DATABASE_SSL: 'false',
+      };
+      expect(() =>
+        validateEnvironment(insecureDatabaseConfig),
+      ).toThrow(/DATABASE_SSL must be true in production environment/);
+      expect(() =>
+        validateEnvironment({
+          ...secureDatabaseConfig,
+          DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+        }),
+      ).toThrow(/DATABASE_SSL_REJECT_UNAUTHORIZED must be true in production environment/);
+      expect(() =>
+        validateEnvironment({
+          ...secureDatabaseConfig,
+          NODE_ENV: 'staging',
+          DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+        }),
+      ).toThrow(/DATABASE_SSL_REJECT_UNAUTHORIZED must be true in staging environment/);
+    });
+
+    it('requires verified TLS for non-loopback database URLs in development', () => {
+      const remoteDatabaseConfig = {
+        NODE_ENV: 'development',
+        DATABASE_URL: 'postgresql://db.example.org:5432/naba',
+        DATABASE_SSL: 'false',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+      };
+
+      expect(() => validateEnvironment(remoteDatabaseConfig)).toThrow(
+        /DATABASE_SSL must be true for non-loopback database URLs/,
+      );
+      expect(
+        validateEnvironment({
+          ...remoteDatabaseConfig,
+          DATABASE_SSL: 'true',
+          DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
+        }).DATABASE_SSL_REJECT_UNAUTHORIZED,
+      ).toBe(true);
     });
 
     it('should validate Redis and Object Storage environment variables', () => {
@@ -143,6 +219,8 @@ describe('Configuration & Environment Validation', () => {
         API_PREFIX: 'api/v1',
         CORS_ORIGINS: 'https://naba.edu.sa',
         DATABASE_URL: 'postgresql://prod_user:secret@db.naba.internal:5432/naba_prod',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
         RESEND_API_KEY: 're_dummy_key_for_testing',
       };
 
@@ -158,6 +236,8 @@ describe('Configuration & Environment Validation', () => {
         API_PREFIX: 'api/v1',
         CORS_ORIGINS: 'https://naba.edu.sa',
         DATABASE_URL: 'postgresql://prod_user:secret@db.naba.internal:5432/naba_prod',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
         RESEND_API_KEY: 're_dummy_key_for_testing',
         RESEND_FROM: 'Naba Academy <onboarding@resend.dev>',
       };
@@ -173,6 +253,8 @@ describe('Configuration & Environment Validation', () => {
         API_PREFIX: 'api/v1',
         CORS_ORIGINS: 'https://naba.edu.sa',
         DATABASE_URL: 'postgresql://prod_user:secret@db.naba.internal:5432/naba_prod',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
         SMTP_HOST: 'smtp.sendgrid.net',
         SMTP_USER: 'apikey',
         SMTP_PASS: 'smtp-secret-pass',
@@ -190,6 +272,8 @@ describe('Configuration & Environment Validation', () => {
         API_PREFIX: 'api/v1',
         CORS_ORIGINS: 'https://naba.edu.sa',
         DATABASE_URL: 'postgresql://prod_user:secret@db.naba.internal:5432/naba_prod',
+        DATABASE_SSL: 'true',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'true',
         SMTP_HOST: 'smtp.sendgrid.net',
         SMTP_USER: 'apikey',
         SMTP_PASS: 'smtp-secret-pass',

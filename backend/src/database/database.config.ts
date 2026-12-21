@@ -1,6 +1,24 @@
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModuleOptions } from '@nestjs/typeorm';
-import { Environment } from '../config/env.validation';
+import {
+  Environment,
+  requiresVerifiedDatabaseTls,
+} from '../config/env.validation';
+
+export function removeDatabaseUrlTlsOverrides(url?: string): string | undefined {
+  if (!url) return url;
+  const parsedUrl = new URL(url);
+  if (
+    !parsedUrl.searchParams.has('sslmode') &&
+    !parsedUrl.searchParams.has('ssl')
+  ) {
+    return url;
+  }
+
+  parsedUrl.searchParams.delete('sslmode');
+  parsedUrl.searchParams.delete('ssl');
+  return parsedUrl.toString();
+}
 
 /**
  * Builds TypeORM module options from validated application configuration.
@@ -21,6 +39,12 @@ export function getTypeOrmOptions(configService: ConfigService): TypeOrmModuleOp
     configService.get<boolean>('database.sslRejectUnauthorized') ?? false;
   const poolMax = configService.get<number>('database.poolMax') ?? 10;
   const connectTimeoutMs = configService.get<number>('database.connectTimeoutMs') ?? 10000;
+  const useVerifiedTls = sslEnabled && sslRejectUnauthorized;
+  const verifiedTlsRequired = requiresVerifiedDatabaseTls(nodeEnv, url);
+  const tlsRequirementContext =
+    isProduction || isStaging
+      ? `in ${nodeEnv} environment`
+      : 'for non-loopback database connections';
 
   // In production/staging, DATABASE_URL must be present
   if ((isProduction || isStaging) && !url) {
@@ -29,9 +53,21 @@ export function getTypeOrmOptions(configService: ConfigService): TypeOrmModuleOp
     );
   }
 
+  if (verifiedTlsRequired && !sslEnabled) {
+    throw new Error(
+      `[DatabaseConfigError] DATABASE_SSL=true is required ${tlsRequirementContext}`,
+    );
+  }
+
+  if (verifiedTlsRequired && !sslRejectUnauthorized) {
+    throw new Error(
+      `[DatabaseConfigError] DATABASE_SSL_REJECT_UNAUTHORIZED=true is required ${tlsRequirementContext}`,
+    );
+  }
+
   return {
     type: 'postgres',
-    url: url || undefined,
+    url: useVerifiedTls ? removeDatabaseUrlTlsOverrides(url) : url || undefined,
     ssl: sslEnabled
       ? {
           rejectUnauthorized: sslRejectUnauthorized,

@@ -128,7 +128,7 @@ describe('StudentRegistrationPage', () => {
     );
     render(<StudentRegistrationPage locale="en" />);
 
-    expect(await screen.findByText('Academic operations are disabled in this environment.')).toBeTruthy();
+    expect(await screen.findByText('This academic feature is disabled in this environment.')).toBeTruthy();
     expect(screen.queryByText('CS1 · Section SEC-1')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Enroll' })).toBeNull();
     expect(listAllMyEnrollments).not.toHaveBeenCalled();

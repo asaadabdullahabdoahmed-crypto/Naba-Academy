@@ -16,4 +16,16 @@ describe('getAcademicDataState', () => {
     expect(getAcademicDataState(new ApiError('Expired', 'HTTP_401', 401))).toBe('unauthenticated');
     expect(getAcademicDataState(new ApiError('Forbidden', 'HTTP_403', 403))).toBe('forbidden');
   });
+
+  it('distinguishes disabled academic feature flags from permission denials', () => {
+    for (const code of [
+      'ACADEMIC_OPERATIONS_DISABLED',
+      'ASSESSMENTS_DISABLED',
+      'ACADEMIC_WORKFLOWS_DISABLED',
+      'COMPLETE_ACADEMIC_DISABLED',
+    ]) {
+      expect(getAcademicDataState(new ApiError('Feature disabled', code, 403))).toBe('disabled');
+    }
+    expect(getAcademicDataState(new ApiError('Forbidden', 'HTTP_403', 403))).toBe('forbidden');
+  });
 });

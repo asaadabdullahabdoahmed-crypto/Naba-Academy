@@ -68,7 +68,7 @@ describe('StudentSchedulePage', () => {
       new ApiError('Academic operations are disabled in this environment.', 'HTTP_503', 503),
     );
     renderPage();
-    expect(await screen.findByText('Academic operations are disabled in this environment.')).toBeTruthy();
+    expect(await screen.findByText('This academic feature is disabled in this environment.')).toBeTruthy();
     expect(screen.queryByText('No active enrollments were returned.')).toBeNull();
   });
 

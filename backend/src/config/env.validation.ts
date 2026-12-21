@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { plainToInstance, Transform } from 'class-transformer';
+import { plainToInstance, Transform, type TransformFnParams } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
@@ -18,6 +18,39 @@ export enum Environment {
   Test = 'test',
   Staging = 'staging',
   Production = 'production',
+}
+
+export function requiresVerifiedDatabaseTls(
+  environment?: string,
+  databaseUrl?: string,
+): boolean {
+  if (
+    environment === Environment.Production ||
+    environment === Environment.Staging
+  ) {
+    return true;
+  }
+  if (!databaseUrl) return false;
+
+  const hostname = new URL(databaseUrl).hostname.toLowerCase();
+  return !['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
+}
+
+function parseBooleanEnvironmentValue({
+  value,
+  obj,
+  key,
+}: TransformFnParams): unknown {
+  const rawValue =
+    obj !== null &&
+    typeof obj === 'object' &&
+    Object.prototype.hasOwnProperty.call(obj, key)
+      ? (obj as Record<string, unknown>)[key]
+      : value;
+
+  if (rawValue === 'true' || rawValue === true) return true;
+  if (rawValue === 'false' || rawValue === false) return false;
+  return rawValue;
 }
 
 export class EnvironmentVariables {
@@ -46,65 +79,37 @@ export class EnvironmentVariables {
   })
   DATABASE_URL?: string;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'ACADEMIC_CATALOG_READS_ENABLED must be a boolean' })
   @IsOptional()
   ACADEMIC_CATALOG_READS_ENABLED = false;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'ACADEMIC_OPERATIONS_ENABLED must be a boolean' })
   @IsOptional()
   ACADEMIC_OPERATIONS_ENABLED = false;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'ASSESSMENTS_ENABLED must be a boolean' })
   @IsOptional()
   ASSESSMENTS_ENABLED = false;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'ACADEMIC_WORKFLOWS_ENABLED must be a boolean' })
   @IsOptional()
   ACADEMIC_WORKFLOWS_ENABLED = false;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'COMPLETE_ACADEMIC_ENABLED must be a boolean' })
   @IsOptional()
   COMPLETE_ACADEMIC_ENABLED = false;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'DATABASE_SSL must be a boolean' })
   @IsOptional()
   DATABASE_SSL?: boolean = false;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'DATABASE_SSL_REJECT_UNAUTHORIZED must be a boolean' })
   @IsOptional()
   DATABASE_SSL_REJECT_UNAUTHORIZED?: boolean = false;
@@ -160,11 +165,7 @@ export class EnvironmentVariables {
   @IsOptional()
   OBJECT_STORAGE_SECRET_KEY?: string;
 
-  @Transform(({ value }) => {
-    if (value === 'true' || value === true) return true;
-    if (value === 'false' || value === false) return false;
-    return value;
-  })
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'OBJECT_STORAGE_FORCE_PATH_STYLE must be a boolean' })
   @IsOptional()
   OBJECT_STORAGE_FORCE_PATH_STYLE?: boolean = false;
@@ -272,6 +273,31 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   ) {
     throw new Error(
       `[ConfigValidationError] Backend environment configuration validation failed:\n  - DATABASE_URL: DATABASE_URL is required in ${validatedConfig.NODE_ENV} environment`,
+    );
+  }
+
+  const requireVerifiedDatabaseTls = requiresVerifiedDatabaseTls(
+    validatedConfig.NODE_ENV,
+    validatedConfig.DATABASE_URL,
+  );
+  const tlsRequirementContext =
+    validatedConfig.NODE_ENV === Environment.Production ||
+    validatedConfig.NODE_ENV === Environment.Staging
+      ? `in ${validatedConfig.NODE_ENV} environment`
+      : 'for non-loopback database URLs';
+
+  if (requireVerifiedDatabaseTls && validatedConfig.DATABASE_SSL !== true) {
+    throw new Error(
+      `[ConfigValidationError] Backend environment configuration validation failed:\n  - DATABASE_SSL: DATABASE_SSL must be true ${tlsRequirementContext}`,
+    );
+  }
+
+  if (
+    requireVerifiedDatabaseTls &&
+    validatedConfig.DATABASE_SSL_REJECT_UNAUTHORIZED !== true
+  ) {
+    throw new Error(
+      `[ConfigValidationError] Backend environment configuration validation failed:\n  - DATABASE_SSL_REJECT_UNAUTHORIZED: DATABASE_SSL_REJECT_UNAUTHORIZED must be true ${tlsRequirementContext}`,
     );
   }
 

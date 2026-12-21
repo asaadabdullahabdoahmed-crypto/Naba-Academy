@@ -178,7 +178,7 @@ describe('StudentDashboardPage', () => {
       new ApiError('Academic operations are disabled in this environment.', 'HTTP_503', 503),
     );
     renderDashboard();
-    expect(await screen.findByText('Academic operations are disabled in this environment.')).toBeTruthy();
+    expect(await screen.findByText('This academic feature is disabled in this environment.')).toBeTruthy();
     expect(screen.queryByText('CS1 · SEC-1')).toBeNull();
   });
 

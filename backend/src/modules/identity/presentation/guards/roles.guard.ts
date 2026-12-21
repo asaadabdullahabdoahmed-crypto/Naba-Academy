@@ -71,7 +71,16 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Insufficient role');
     }
 
-    if (requiredPermissions && requiredPermissions.length > 0) {
+    if (requiredPermissions !== undefined) {
+      if (
+        !Array.isArray(requiredPermissions) ||
+        requiredPermissions.length === 0 ||
+        requiredPermissions.some(
+          (permission) => typeof permission !== 'string' || !permission.trim(),
+        )
+      ) {
+        throw new ForbiddenException('Permission requirements are invalid');
+      }
       if (!this.rolePermissionRepository) {
         throw new ForbiddenException('Permission policy is unavailable');
       }

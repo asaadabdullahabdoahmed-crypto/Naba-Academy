@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Menu,
@@ -20,6 +20,8 @@ import { NabaLogo } from '../common/NabaLogo';
 
 import { useAuth } from '../../context/AuthContext';
 import { canAccessPortal } from '../../security/portal-access';
+import { ApiError } from '../../services/apiClient';
+import { getNotifications, markNotificationRead } from '../../services/remainingAcademicClient';
 
 interface TopbarProps {
   locale: Locale;
@@ -42,6 +44,66 @@ export const Topbar: React.FC<TopbarProps> = ({
   const [isPortalDropdownOpen, setIsPortalDropdownOpen] = useState(false);
   const [isUserDropdownOpen, setIsUserDropdownOpen] = useState(false);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Array<{
+    id: string;
+    type: string;
+    title: string;
+    body: string;
+    status: string;
+    readAt: string | null;
+  }>>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setNotifications([]);
+      setNotificationsError(null);
+      return;
+    }
+    let active = true;
+    setNotificationsLoading(true);
+    setNotificationsError(null);
+    void getNotifications()
+      .then((items) => {
+        if (active) setNotifications(items);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 503) {
+          setNotificationsError(isAr
+            ? 'خدمة الإشعارات الأكاديمية غير مفعّلة في هذه البيئة.'
+            : 'Academic notifications are disabled in this environment.');
+        } else if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          setNotificationsError(isAr
+            ? 'لا يمكن الوصول إلى الإشعارات بهذه الجلسة.'
+            : 'Notifications are not available for this session.');
+        } else {
+          setNotificationsError(isAr
+            ? 'تعذر تحميل الإشعارات.'
+            : 'Unable to load notifications.');
+        }
+      })
+      .finally(() => {
+        if (active) setNotificationsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAr, user]);
+
+  const markRead = async (notificationId: string) => {
+    try {
+      await markNotificationRead(notificationId);
+      setNotifications((current) => current.map((item) => item.id === notificationId
+        ? { ...item, readAt: new Date().toISOString() }
+        : item));
+    } catch (error) {
+      setNotificationsError(error instanceof Error
+        ? error.message
+        : (isAr ? 'تعذر تحديث حالة الإشعار.' : 'Unable to update notification status.'));
+    }
+  };
 
   const handleLogout = async () => {
     setIsUserDropdownOpen(false);
@@ -183,9 +245,41 @@ export const Topbar: React.FC<TopbarProps> = ({
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#CBD5E1]">
                     <span className="text-xs font-bold text-[#1E293B]">{d.common.notifications}</span>
                   </div>
-                  <div className="p-4 text-center text-xs leading-6 text-[#64748B]" role="status">
-                    {isAr ? 'خدمة الإشعارات الأكاديمية غير متاحة حالياً.' : 'Academic notifications are not available in this environment.'}
-                  </div>
+                  {notificationsLoading ? (
+                    <div className="p-4 text-center text-xs leading-6 text-[#64748B]" role="status">
+                      {isAr ? 'جارٍ تحميل الإشعارات…' : 'Loading notifications…'}
+                    </div>
+                  ) : notificationsError ? (
+                    <div className="p-4 text-center text-xs leading-6 text-[#64748B]" role="status">
+                      {notificationsError}
+                    </div>
+                  ) : notifications.length === 0 ? (
+                    <div className="p-4 text-center text-xs leading-6 text-[#64748B]" role="status">
+                      {isAr ? 'لا توجد إشعارات جديدة.' : 'No notifications.'}
+                    </div>
+                  ) : (
+                    <div className="max-h-72 space-y-2 overflow-y-auto" role="list">
+                      {notifications.map((notification) => (
+                        <div key={notification.id} role="listitem" className="rounded-lg border border-[#E2E8F0] p-3">
+                          <p className="text-xs font-bold text-[#1E293B]">{notification.title}</p>
+                          <p className="mt-1 text-[11px] leading-5 text-[#64748B]">{notification.body}</p>
+                          {!notification.readAt ? (
+                            <button
+                              type="button"
+                              onClick={() => void markRead(notification.id)}
+                              className="mt-2 min-h-8 rounded-md border border-[#CBD5E1] px-2 text-[11px] font-semibold text-[#09294D]"
+                            >
+                              {isAr ? 'تعيين كمقروء' : 'Mark as read'}
+                            </button>
+                          ) : (
+                            <p className="mt-2 text-[10px] text-[#64748B]">
+                              {isAr ? 'تمت القراءة' : 'Read'}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </>
             )}
