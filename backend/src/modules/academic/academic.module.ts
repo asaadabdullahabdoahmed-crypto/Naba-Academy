@@ -3,6 +3,8 @@ import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IDENTITY_ENTITIES, IdentityModule } from '../identity/identity.module';
 import { AcademicCatalogService } from './application/academic-catalog.service';
+import { AcademicStructureWriteService } from './application/academic-structure-write.service';
+import { AcademicStructureWriteController } from './presentation/controllers/academic-structure-write.controller';
 import { AcademicAuthorizationService } from './application/academic-authorization.service';
 import { ACADEMIC_ENTITIES } from './infrastructure/persistence/academic-catalog.entity';
 import { AcademicCatalogController } from './presentation/controllers/academic-catalog.controller';
@@ -33,7 +35,7 @@ import { PublicCompleteAcademicController } from './presentation/controllers/pub
     IdentityModule,
     TypeOrmModule.forFeature([...ACADEMIC_ENTITIES, ...ACADEMIC_OPERATIONS_ENTITIES, ...ASSESSMENT_ENTITIES, ...ACADEMIC_WORKFLOW_ENTITIES, ...COMPLETE_ACADEMIC_ENTITIES, ...REMAINING_ACADEMIC_ENTITIES, ...IDENTITY_ENTITIES]),
   ],
-  controllers: [AcademicCatalogController, StudentAcademicProfileController, TeachingCatalogController, AcademicOperationsController, AssessmentController, AcademicWorkflowController, CompleteAcademicController, PublicCompleteAcademicController, RemainingAcademicController],
-  providers: [AcademicCatalogService, AcademicAuthorizationService, TeachingCatalogService, AcademicOperationsService, AssessmentService, AcademicWorkflowService, ProctoringGateway, CompleteAcademicService, RemainingAcademicService],
+  controllers: [AcademicCatalogController, AcademicStructureWriteController, StudentAcademicProfileController, TeachingCatalogController, AcademicOperationsController, AssessmentController, AcademicWorkflowController, CompleteAcademicController, PublicCompleteAcademicController, RemainingAcademicController],
+  providers: [AcademicCatalogService, AcademicStructureWriteService, AcademicAuthorizationService, TeachingCatalogService, AcademicOperationsService, AssessmentService, AcademicWorkflowService, ProctoringGateway, CompleteAcademicService, RemainingAcademicService],
 })
 export class AcademicModule {}

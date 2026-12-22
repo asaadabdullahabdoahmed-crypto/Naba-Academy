@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, Building2, ChevronLeft, ChevronRight, LoaderCircle, Search } from 'lucide-react';
 import { AcademicCatalogSelectors, type AcademicCatalogSelection } from '../../components/academic/AcademicCatalogSelectors';
 import { PortalPage } from '../../components/scaffold/PortalPage';
+import { AcademicStructureEditor, type StructureEditorTarget } from '../../components/academic/AcademicStructureEditor';
 import type {
   AcademicCatalogPage,
   CollegeCatalogDetail,
@@ -31,11 +32,14 @@ interface AdminAcademicStructurePageProps {
 }
 
 const catalogReadsEnabled = import.meta.env.VITE_ACADEMIC_CATALOG_READS_ENABLED === 'true';
+const catalogWritesEnabled = catalogReadsEnabled && import.meta.env.VITE_ACADEMIC_STRUCTURE_WRITES_ENABLED === 'true';
 const PAGE_SIZE = 20;
 
 export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
   const [kind, setKind] = useState<CatalogKind>('universities');
+  const [editor, setEditor] = useState<StructureEditorTarget | null>(null);
+  const [saveNotice, setSaveNotice] = useState(false);
   const [universityId, setUniversityId] = useState('');
   const [collegeId, setCollegeId] = useState('');
   const [departmentId, setDepartmentId] = useState('');
@@ -228,6 +232,8 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
   }, [selectedId, kind, isAr, rows, detailRetryCount]);
 
   const chooseKind = (next: CatalogKind) => {
+    setEditor(null);
+    setSaveNotice(false);
     setKind(next);
     setSelectedId('');
     setPage(1);
@@ -251,12 +257,16 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
     }
   };
 
+  const parentId = kind === 'colleges' ? universityId : kind === 'departments' ? collegeId : kind === 'programs' ? departmentId : undefined;
+  const needsParent = ['colleges', 'departments', 'programs'].includes(kind);
+  const selectedRow = rows.find(row => row.id === selectedId);
+
   return (
     <PortalPage
       title={pageTitle}
-      subtitle={isAr
-        ? 'استعراض بيانات الهيكل الأكاديمي الموثقة. عمليات الإنشاء والتعديل متوقفة حتى اعتماد السياسات.'
-        : 'Browse verified academic hierarchy records. Create and edit actions remain disabled pending policy approval.'}
+      subtitle={catalogWritesEnabled
+        ? (isAr ? 'إدارة السجلات الأكاديمية الموثقة.' : 'Manage verified academic hierarchy records.')
+        : (isAr ? 'استعراض بيانات الهيكل الأكاديمي الموثقة. عمليات الإنشاء والتعديل متوقفة حتى اعتماد السياسات.' : 'Browse verified academic hierarchy records. Create and edit actions remain disabled pending policy approval.')}
       breadcrumbs={[
         { label: isAr ? 'بوابة الإدارة' : 'Admin Portal', path: `/${locale}/admin/dashboard` },
         { label: pageTitle },
@@ -268,9 +278,9 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
           <div className="flex items-start gap-2">
             <AlertCircle size={18} className="mt-0.5 shrink-0" />
             <p>
-              {isAr
-                ? 'وضع القراءة فقط. لا توجد واجهات كتابة معتمدة، ولن تُنشأ بيانات تلقائيًا. مستوى التخصص غير متاح في النموذج الحالي.'
-                : 'Read-only mode. No approved write APIs are available and no records are created automatically. Specialization is not modeled yet.'}
+              {catalogWritesEnabled
+                ? (isAr ? 'يمكن إنشاء السجلات وتعديل الأسماء فقط. لا يمكن حذف السجلات أو تغيير الرموز والعلاقات.' : 'Create records and rename them. Deletion, code changes and reparenting are unavailable.')
+                : (isAr ? 'وضع القراءة فقط. لا توجد واجهات كتابة معتمدة، ولن تُنشأ بيانات تلقائيًا. مستوى التخصص غير متاح في النموذج الحالي.' : 'Read-only mode. No approved write APIs are available and no records are created automatically. Specialization is not modeled yet.')}
             </p>
           </div>
         </div>
@@ -278,6 +288,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
         <section className="rounded-2xl border border-[#DCE3EB] bg-white p-4 md:p-5 space-y-4">
           <h2 className="font-bold text-[#102033]">{isAr ? 'مستكشف التسلسل الأكاديمي' : 'Academic hierarchy navigator'}</h2>
           <AcademicCatalogSelectors
+            key={catalogRetryCount}
             value={selectorValue}
             onChange={selectorChanged}
             enabled={catalogReadsEnabled}
@@ -389,12 +400,31 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
                 <button type="submit" className="rounded-lg bg-[#082B50] px-4 py-2.5 text-sm font-bold text-white">
                   {isAr ? 'بحث' : 'Search'}
                 </button>
-                <button type="button" disabled className="cursor-not-allowed rounded-lg bg-[#DCE3EB] px-4 py-2.5 text-sm font-bold text-[#607086]" title={isAr ? 'الكتابة غير معتمدة' : 'Writes are not approved'}>
-                  {isAr ? 'إضافة (متوقفة)' : 'Add (disabled)'}
+                <button type="button" disabled={!catalogWritesEnabled || !!editor || (needsParent && !parentId)} onClick={() => { setSaveNotice(false); setEditor({ kind, parentId }); }} className="rounded-lg bg-[#082B50] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-40">
+                  {catalogWritesEnabled ? (isAr ? 'إضافة' : 'Add') : (isAr ? 'إضافة (متوقفة)' : 'Add (disabled)')}
                 </button>
+                {catalogWritesEnabled && <button type="button" disabled={!selectedRow || !!editor} onClick={() => { if (selectedRow) { setSaveNotice(false); setEditor({ kind, row: selectedRow }); } }} className="rounded-lg border border-[#DCE3EB] px-4 py-2.5 text-sm font-bold disabled:opacity-40">
+                  {isAr ? 'تعديل الاسم' : 'Rename selected'}
+                </button>}
               </form>
             </section>
 
+            {catalogWritesEnabled && editor && (
+              <AcademicStructureEditor
+                {...editor}
+                isAr={isAr}
+                onCancel={() => setEditor(null)}
+                onSaved={() => {
+                  setEditor(null);
+                  setSaveNotice(true);
+                  setSelectedId('');
+                  setPage(1);
+                  setCatalogRetryCount(count => count + 1);
+                  setFilterRetryCount(count => count + 1);
+                }}
+              />
+            )}
+            {saveNotice && <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">{isAr ? 'تم الحفظ بنجاح.' : 'Saved successfully.'}</p>}
             {error && (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
                 <p>

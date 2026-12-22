@@ -73,6 +73,7 @@ export interface Configuration {
   assessment: AssessmentConfig;
   academicWorkflows: AcademicWorkflowsConfig;
   completeAcademic: CompleteAcademicConfig;
+  academicStructure: { writesEnabled: boolean };
 }
 
 export default (): Configuration => {
@@ -159,6 +160,9 @@ export default (): Configuration => {
     },
     academicWorkflows: {
       enabled: process.env.ACADEMIC_WORKFLOWS_ENABLED === 'true',
+    },
+    academicStructure: {
+      writesEnabled: process.env.ACADEMIC_STRUCTURE_WRITES_ENABLED === 'true',
     },
     completeAcademic: {
       enabled: process.env.COMPLETE_ACADEMIC_ENABLED === 'true',

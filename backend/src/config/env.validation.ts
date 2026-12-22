@@ -85,6 +85,11 @@ export class EnvironmentVariables {
   ACADEMIC_CATALOG_READS_ENABLED = false;
 
   @Transform(parseBooleanEnvironmentValue)
+  @IsBoolean({ message: 'ACADEMIC_STRUCTURE_WRITES_ENABLED must be a boolean' })
+  @IsOptional()
+  ACADEMIC_STRUCTURE_WRITES_ENABLED = false;
+
+  @Transform(parseBooleanEnvironmentValue)
   @IsBoolean({ message: 'ACADEMIC_OPERATIONS_ENABLED must be a boolean' })
   @IsOptional()
   ACADEMIC_OPERATIONS_ENABLED = false;

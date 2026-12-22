@@ -1,0 +1,42 @@
+import { Body, Controller, Param, ParseEnumPipe, ParseUUIDPipe, Post, UseGuards, UsePipes, ValidationPipe } from '@nestjs/common';
+import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
+import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
+import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
+import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
+import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
+import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
+import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
+import { AcademicStructureWriteService } from '../../application/academic-structure-write.service';
+import { CreateStructureDto, RenameStructureDto, StructureKind } from '../dto/academic-structure-write.dto';
+
+@Controller('admin/academic-structure')
+@UseGuards(SessionAuthGuard, RolesGuard)
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
+export class AcademicStructureWriteController {
+  constructor(private readonly structure: AcademicStructureWriteService) {}
+
+  @Post(':kind')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage')
+  create(
+    @Param('kind', new ParseEnumPipe(StructureKind)) kind: StructureKind,
+    @Body() input: CreateStructureDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.structure.create(kind, input, user.id);
+  }
+
+  @Post(':kind/:id/rename')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage')
+  rename(
+    @Param('kind', new ParseEnumPipe(StructureKind)) kind: StructureKind,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body() input: RenameStructureDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.structure.rename(kind, id, input, user.id);
+  }
+}
