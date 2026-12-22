@@ -1,3 +1,4 @@
+import { GLOBAL_ADMIN_KEY } from '../decorators/global-admin.decorator';
 import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Repository } from 'typeorm';
@@ -164,5 +165,69 @@ describe('RolesGuard', () => {
     await expect(
       guard.canActivate(createContext({ id: 'department-head-1' })),
     ).resolves.toBe(true);
+  });
+
+  describe('global administrator protection', () => {
+    beforeEach(() => {
+      getAllAndOverride.mockImplementation((key: string) =>
+        key === ROLES_KEY
+          ? ['system_admin']
+          : key === GLOBAL_ADMIN_KEY
+            ? true
+            : key === PERMISSIONS_KEY
+              ? ['academic.finance.manage']
+              : undefined,
+      );
+    });
+
+    it.each([
+      ['department', 'department-1'],
+      ['global', 'unexpected-scope'],
+    ])('rejects invalid global scope: %s', async (scopeType, scopeId) => {
+      roleAssignmentRepository.find.mockResolvedValue([
+        {
+          roleId: 'admin-role',
+          role: { code: 'system_admin' },
+          scopeType,
+          scopeId,
+        } as UserRoleAssignmentEntity,
+      ]);
+
+      await expect(
+        guard.canActivate(createContext({ id: 'admin-1' })),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(rolePermissionRepository.find).not.toHaveBeenCalled();
+    });
+
+    it.each([false, true])(
+      'requires persisted permission for global admin: %s',
+      async (hasPermission) => {
+        roleAssignmentRepository.find.mockResolvedValue([
+          {
+            roleId: 'admin-role',
+            role: { code: 'system_admin' },
+            scopeType: 'global',
+            scopeId: null,
+          } as UserRoleAssignmentEntity,
+        ]);
+
+        rolePermissionRepository.find.mockResolvedValue(
+          hasPermission
+            ? [{ permission: { code: 'academic.finance.manage' } } as never]
+            : [],
+        );
+
+        const result = guard.canActivate(
+          createContext({ id: 'admin-1' }),
+        );
+
+        if (hasPermission) {
+          await expect(result).resolves.toBe(true);
+        } else {
+          await expect(result).rejects.toThrow(ForbiddenException);
+        }
+      },
+    );
   });
 });

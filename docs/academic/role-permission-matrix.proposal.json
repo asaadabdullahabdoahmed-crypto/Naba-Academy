@@ -16,7 +16,9 @@
         "academic.structure.manage",
         "academic.finance.manage",
         "academic.reports.read",
-        "academic.support.manage"
+        "academic.support.manage",
+        "academic.admissions.manage",
+        "academic.library.manage"
       ]
     },
     "department_head": {

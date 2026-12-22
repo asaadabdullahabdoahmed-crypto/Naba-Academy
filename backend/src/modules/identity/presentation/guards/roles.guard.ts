@@ -1,3 +1,4 @@
+import { GLOBAL_ADMIN_KEY } from '../decorators/global-admin.decorator';
 import {
   CanActivate,
   ExecutionContext,
@@ -67,7 +68,23 @@ export class RolesGuard implements CanActivate {
     });
     const allowedRoles = new Set<string>(requiredRoles);
 
-    if (!assignments.some((assignment) => assignment.role && allowedRoles.has(assignment.role.code))) {
+    const requiresGlobalAdmin =
+      this.reflector.getAllAndOverride<boolean>(
+        GLOBAL_ADMIN_KEY,
+        [context.getHandler(), context.getClass()],
+      ) === true;
+
+    const eligibleAssignments = assignments.filter(
+      (assignment) =>
+        assignment.role &&
+        allowedRoles.has(assignment.role.code) &&
+        (!requiresGlobalAdmin ||
+          (assignment.role.code === 'system_admin' &&
+            assignment.scopeType === 'global' &&
+            assignment.scopeId === null)),
+    );
+
+    if (eligibleAssignments.length === 0) {
       throw new ForbiddenException('Insufficient role');
     }
 
@@ -84,7 +101,7 @@ export class RolesGuard implements CanActivate {
       if (!this.rolePermissionRepository) {
         throw new ForbiddenException('Permission policy is unavailable');
       }
-      const roleIds = assignments
+      const roleIds = eligibleAssignments
         .filter((assignment) => assignment.role && allowedRoles.has(assignment.role.code))
         .map((assignment) => assignment.roleId);
       if (roleIds.length === 0) {

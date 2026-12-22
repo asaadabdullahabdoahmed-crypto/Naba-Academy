@@ -1,3 +1,4 @@
+import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
 import { Body, Controller, ForbiddenException, Get, Header, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { AssessmentService } from '../../application/assessment.service';
@@ -251,6 +252,7 @@ export class AssessmentController {
 
   @Post('assessments/privacy/purge-expired')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.security.manage')
   purgeExpired(@CurrentUser() user: UserEntity) {
     return this.assessments.purgeExpiredProctorEvents(user);

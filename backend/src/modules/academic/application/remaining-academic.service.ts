@@ -273,7 +273,7 @@ export class RemainingAcademicService {
     }
     await this.authorization.assertScopedPermission(user, {
       permissionCode: 'academic.graduation.manage',
-      roleCodes: ['instructor', 'department_head', 'system_admin'],
+      roleCodes: ['department_head', 'system_admin'],
       scopeType: 'department',
       scopeId: departmentId,
     });
@@ -423,7 +423,7 @@ export class RemainingAcademicService {
       }
       await this.authorization.assertScopedPermission(user, {
         permissionCode: 'academic.sections.manage',
-        roleCodes: ['department_head', 'instructor'],
+        roleCodes: ['department_head'],
         scopeType: 'department',
         scopeId: scopeId!,
       });

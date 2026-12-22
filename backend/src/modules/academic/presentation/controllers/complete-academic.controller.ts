@@ -1,3 +1,4 @@
+import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { CompleteAcademicService } from '../../application/complete-academic.service';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
@@ -32,6 +33,7 @@ export class CompleteAcademicController {
 
   @Get('admin/admissions')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.admissions.manage')
   listAdmissions() {
     return this.academic.listAdmissions();
@@ -39,6 +41,7 @@ export class CompleteAcademicController {
 
   @Post('academic/finance/entries')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.finance.manage')
   postFinance(@Body() dto: PostFinanceDto, @CurrentUser() user: UserEntity) {
     return this.academic.postFinanceEntry(dto.studentUserId, dto.entryType, dto.amountMinor, dto.currency, dto.description, dto.reference, user);
@@ -46,6 +49,7 @@ export class CompleteAcademicController {
 
   @Get('admin/finance/entries')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.finance.manage')
   listFinanceEntries() {
     return this.academic.listFinance();
@@ -115,6 +119,7 @@ export class CompleteAcademicController {
 
   @Get('admin/library/resources')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.library.manage')
   listLibraryResourcesForAdministration(
     @Query() query: LibraryResourceQueryDto,
@@ -125,6 +130,7 @@ export class CompleteAcademicController {
 
   @Post('admin/library/resources')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.library.manage')
   createLibraryResourceForAdministration(
     @Body() dto: CreateLibraryResourceDto,
@@ -147,6 +153,7 @@ export class CompleteAcademicController {
 
   @Get('academic/reports/summary')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.reports.read')
   reportSummary(@CurrentUser() user: UserEntity) {
     return this.academic.reportSummary(user);
@@ -154,6 +161,7 @@ export class CompleteAcademicController {
 
   @Get('admin/users')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.users.manage')
   listUsers(@CurrentUser() user: UserEntity) {
     return this.academic.listUsersForAdministration(user);
@@ -161,6 +169,7 @@ export class CompleteAcademicController {
 
   @Get('admin/users/:userId')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.users.manage')
   getUser(@Param('userId', ParseUUIDPipe) userId: string, @CurrentUser() user: UserEntity) {
     return this.academic.getUserForAdministration(userId, user);
@@ -168,6 +177,7 @@ export class CompleteAcademicController {
 
   @Patch('admin/users/:userId/status')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.users.manage')
   updateUserStatus(
     @Param('userId', ParseUUIDPipe) userId: string,
@@ -179,6 +189,7 @@ export class CompleteAcademicController {
 
   @Post('admin/users/:userId/roles')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.users.manage')
   assignUserRole(
     @Param('userId', ParseUUIDPipe) userId: string,
@@ -190,6 +201,7 @@ export class CompleteAcademicController {
 
   @Delete('admin/users/:userId/roles')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.users.manage')
   revokeUserRole(
     @Param('userId', ParseUUIDPipe) userId: string,
@@ -201,6 +213,7 @@ export class CompleteAcademicController {
 
   @Get('admin/roles/permissions')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.roles.manage')
   listRolePermissions() {
     return this.academic.listRolePermissions();
@@ -208,6 +221,7 @@ export class CompleteAcademicController {
 
   @Get('admin/audit')
   @Roles('system_admin')
+  @RequireGlobalAdmin()
   @Permissions('academic.audit.read')
   listAuditEvents(@CurrentUser() user: UserEntity) {
     return this.academic.listAuditEvents(user);

@@ -1,3 +1,4 @@
+import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { RemainingAcademicService } from '../../application/remaining-academic.service';
 import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
@@ -59,9 +60,11 @@ export class RemainingAcademicController {
   ticketInbox(@CurrentUser() user:UserEntity) { return this.academic.ticketInbox(user); }
   @Get('support/tickets') @Roles('department_head') @Permissions('academic.support.manage')
   listTickets(@CurrentUser() user:UserEntity) { return this.academic.listTickets(user); }
-  @Get('admin/support/tickets') @Roles('system_admin') @Permissions('academic.support.manage')
+  @Get('admin/support/tickets') @Roles('system_admin')
+  @RequireGlobalAdmin() @Permissions('academic.support.manage')
   listAdminTickets(@CurrentUser() user:UserEntity) { return this.academic.listTicketsForAdministration(user); }
-  @Put('admin/support/tickets/:ticketId') @Roles('system_admin') @Permissions('academic.support.manage')
+  @Put('admin/support/tickets/:ticketId') @Roles('system_admin')
+  @RequireGlobalAdmin() @Permissions('academic.support.manage')
   updateAdminTicket(@Param('ticketId',new ParseUUIDPipe({version:'4'})) id:string,@Body() dto:HelpdeskUpdateDto,@CurrentUser() user:UserEntity) {
     return this.academic.updateTicketForAdministration(id,dto.status,dto.priority,dto.assignedToUserId,dto.resolution,user);
   }
@@ -76,7 +79,8 @@ export class RemainingAcademicController {
   notifications(@CurrentUser() user:UserEntity) { return this.academic.notificationsForUser(user); }
   @Post('academic/notifications/:notificationId/read') @Roles('student','instructor','department_head','system_admin')
   readNotification(@Param('notificationId',new ParseUUIDPipe({version:'4'})) id:string,@CurrentUser() user:UserEntity) { return this.academic.markNotificationRead(id,user); }
-  @Post('academic/notifications/dispatch') @Roles('system_admin') @Permissions('academic.support.manage')
+  @Post('academic/notifications/dispatch') @Roles('system_admin')
+  @RequireGlobalAdmin() @Permissions('academic.support.manage')
   dispatchNotifications(@CurrentUser() _user:UserEntity) { return this.academic.dispatchPendingNotifications(); }
   @Post('academic/calendar/events') @Roles('instructor','department_head') @Permissions('academic.sections.manage')
   createCalendarEvent(@Body() dto:CalendarEventDto,@CurrentUser() user:UserEntity) { return this.academic.createCalendarEvent(dto.title,dto.description,dto.startsAt,dto.endsAt,dto.scopeType,dto.scopeId,user); }
@@ -93,7 +97,8 @@ export class RemainingAcademicController {
   @Get('academic/alumni/directory') @Roles('student','instructor','department_head','system_admin')
   alumniDirectory(@CurrentUser() user:UserEntity) { return this.academic.directory(user); }
 
-  @Post('academic/policies') @Roles('system_admin') @Permissions('academic.structure.manage')
+  @Post('academic/policies') @Roles('system_admin')
+  @RequireGlobalAdmin() @Permissions('academic.structure.manage')
   setPolicy(@Body() dto:AcademicPolicyDto,@CurrentUser() user:UserEntity) { return this.academic.setPolicy(dto.policyType,dto.key,dto.value,dto.effectiveFrom,dto.effectiveTo,user); }
   @Post('academic/prerequisites') @Roles('department_head','system_admin') @Permissions('academic.structure.manage')
   addPrerequisite(@Body() dto:PrerequisiteDto,@CurrentUser() user:UserEntity) { return this.academic.addPrerequisite({courseId:dto.courseId,prerequisiteCourseId:dto.prerequisiteCourseId,ruleGroup:dto.ruleGroup,minimumOutcome:dto.minimumOutcome,effectiveFrom:dto.effectiveFrom},user); }

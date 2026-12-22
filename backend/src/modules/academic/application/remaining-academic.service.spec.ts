@@ -175,7 +175,7 @@ describe('RemainingAcademicService', () => {
   });
 
   it('requires an exact department scope for department calendar events', async () => {
-    const { service, repositories } = build(true);
+    const { service, repositories, authorization } = build(true);
     repositories.calendar.save.mockImplementation(async (value) => value);
     const instructor = {
       id: '10000000-0000-4000-8000-000000000003',
@@ -203,6 +203,16 @@ describe('RemainingAcademicService', () => {
       '20000000-0000-4000-8000-000000000003',
       instructor,
     )).resolves.toBeTruthy();
+    expect(authorization.assertScopedPermission)
+      .toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          permissionCode: 'academic.sections.manage',
+          roleCodes: ['department_head'],
+          scopeType: 'department',
+        })
+      );
+
   });
 
   it('does not expose module creator or lesson storage keys to students', async () => {
@@ -667,6 +677,16 @@ describe('RemainingAcademicService', () => {
     }),
     );
     expect(training.save).toHaveBeenCalledTimes(1);
+    expect(authorization.assertScopedPermission)
+      .toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          permissionCode: 'academic.graduation.manage',
+          roleCodes: ['department_head', 'system_admin'],
+          scopeType: 'department',
+        })
+      );
+
   });
 
   it('does not allow out-of-scope staff to update another department field training', async () => {
