@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
+import { AcademicTermEditor, CalendarStatusAction, useCanManageAcademicCatalog } from './AcademicCalendarEditor';
 import { AcademicCatalogSelectors, type AcademicCatalogSelection } from './AcademicCatalogSelectors';
 import { AcademicStructureEditor, type StructureEditorTarget } from './AcademicStructureEditor';
 import type { CourseReference, ReferenceName, ReferencePage, TermReference } from '../../contracts/teachingCatalog';
@@ -64,11 +64,11 @@ export function AcademicReferenceBrowser({ locale, portal, kind = 'courses' }: {
   locale: Locale; portal: Portal; kind?: 'courses' | 'terms';
 }) {
   const { isAr } = useTranslation();
-  const { user } = useAuth();
-  const canManage = portal === 'admin' && kind === 'courses'
-    && import.meta.env.VITE_ACADEMIC_CATALOG_READS_ENABLED === 'true'
-    && import.meta.env.VITE_ACADEMIC_STRUCTURE_WRITES_ENABLED === 'true'
-    && Boolean(user?.roles?.some(role => role.code === 'system_admin' && role.scopeType === 'global' && role.scopeId === null));
+  const canWrite = useCanManageAcademicCatalog(portal);
+  const canManage = canWrite && kind === 'courses';
+  const canManageTerms = canWrite && kind === 'terms';
+  const [termEditor, setTermEditor] = useState(false);
+  const [termSaved, setTermSaved] = useState(false);
   const [editor, setEditor] = useState<StructureEditorTarget | null>(null);
   const [saved, setSaved] = useState(false);
   const [selection, setSelection] = useState<AcademicCatalogSelection>({ universityId: null, collegeId: null, departmentId: null, programId: null });
@@ -83,7 +83,7 @@ export function AcademicReferenceBrowser({ locale, portal, kind = 'courses' }: {
   const { state, retry } = useAcademicReference(load);
   const title = kind === 'courses' ? isAr ? 'دليل المقررات' : 'Course catalog' : isAr ? 'الفصول الدراسية' : 'Academic terms';
 
-  return <PortalPage title={title} locale={locale} subtitle={canManage ? (isAr ? 'إدارة تعريفات المقررات الأكاديمية' : 'Manage academic course definitions') : (isAr ? 'بيانات مرجعية للقراءة فقط' : 'Read-only academic reference data')} breadcrumbs={[
+  return <PortalPage title={title} locale={locale} subtitle={canManage ? (isAr ? 'إدارة تعريفات المقررات الأكاديمية' : 'Manage academic course definitions') : canManageTerms ? (isAr ? 'إدارة الفصول الأكاديمية' : 'Manage academic terms') : (isAr ? 'بيانات مرجعية للقراءة فقط' : 'Read-only academic reference data')} breadcrumbs={[
     { label: isAr ? 'لوحة التحكم' : 'Dashboard', path: `/${locale}/${portal}/dashboard` }, { label: title },
   ]}>
     <div className="space-y-5">
@@ -114,6 +114,9 @@ export function AcademicReferenceBrowser({ locale, portal, kind = 'courses' }: {
       {canManage && editor && <AcademicStructureEditor key={editor.row?.id ?? editor.parentId} {...editor} isAr={isAr}
         onCancel={() => setEditor(null)} onSaved={() => { setEditor(null); setSaved(true); setPage(1); retry(); }} />}
       {canManage && saved && <p role="status" className="rounded-lg bg-green-50 p-3 text-green-800">{isAr ? 'تم حفظ المقرر.' : 'Course saved.'}</p>}
+      {canManageTerms && state.status === 'ready' && !termEditor && <button type="button" className={button} onClick={() => { setTermSaved(false); setTermEditor(true); }}>{isAr ? 'إنشاء فصل أكاديمي' : 'Create academic term'}</button>}
+      {canManageTerms && termEditor && <AcademicTermEditor onCancel={() => setTermEditor(false)} onSaved={() => { setTermEditor(false); setTermSaved(true); setPage(1); retry(); }} />}
+      {canManageTerms && termSaved && <p role="status" className="rounded-lg bg-green-50 p-3 text-green-800">{isAr ? 'تم حفظ الفصل.' : 'Term saved.'}</p>}
       <ReferenceMessage status={state.status} retry={retry} />
       {state.status === 'ready' && <section className={panel} aria-live="polite">
         {!state.data.data.length && <div className="py-5 text-center">
@@ -130,7 +133,9 @@ export function AcademicReferenceBrowser({ locale, portal, kind = 'courses' }: {
             {canManage && <button className={button} type="button" disabled={!!editor} onClick={() => {
               setSaved(false); setEditor({ kind: 'courses', row });
             }}>{isAr ? 'تعديل اسم المقرر' : 'Rename course'}</button>}
-          </div> : <p className="mt-2 text-sm"><time dateTime={row.startsOn}>{row.startsOn}</time> — <time dateTime={row.endsOn}>{row.endsOn}</time></p>}
+          </div> : <div className="mt-2 text-sm space-y-2"><p><time dateTime={row.startsOn}>{row.startsOn}</time> — <time dateTime={row.endsOn}>{row.endsOn}</time></p>
+            {canManageTerms && row.status === 'planned' && <CalendarStatusAction kind="term" id={row.id} onSaved={retry} />}
+          </div>}
         </article>)}
         <ReferencePagination meta={state.data.meta} setPage={setPage} />
       </section>}

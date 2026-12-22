@@ -165,3 +165,18 @@ describe('AdminAcademicOperationsPage', () => {
     expect(screen.queryByText('No pending petitions awaiting decision')).toBeNull();
   });
 });
+
+it('prefills the linked department and offering without creating a section', async () => {
+  const department = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const offering = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const previous = window.location.href;
+  try {
+    window.history.replaceState({}, '', '/ar/admin/sections?departmentId=' + department + '&offeringId=' + offering);
+    render(<AdminAcademicOperationsPage locale="en" />);
+    await waitFor(() => expect(operations.listSections).toHaveBeenCalledWith(expect.objectContaining({ departmentId: department }), expect.any(AbortSignal)));
+    expect((screen.getByLabelText('Course offering ID') as HTMLInputElement).value).toBe(offering);
+    expect(operations.createSection).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState({}, '', previous);
+  }
+});

@@ -7,7 +7,7 @@ import { ROLES_KEY } from '../../identity/presentation/decorators/roles.decorato
 import { PERMISSIONS_KEY } from '../../identity/presentation/decorators/permissions.decorator';
 
 describe('Academic structure writes', () => {
-  it.each(['create', 'rename'] as const)('requires global administrator and persisted structure permission on %s', method => {
+  it.each(['create', 'rename', 'createTerm', 'activateTerm', 'createOffering', 'openOffering'] as const)('requires global administrator and persisted structure permission on %s', method => {
     const handler = AcademicStructureWriteController.prototype[method];
     expect(Reflect.getMetadata(GLOBAL_ADMIN_KEY, handler)).toBe(true);
     expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual(['system_admin']);
@@ -80,4 +80,37 @@ describe('Academic structure writes', () => {
     expect(manager.query).toHaveBeenNthCalledWith(2, expect.stringContaining('SET name_ar=$1,name_en=$2,updated_at=NOW()'), ['نبأ', 'Naba', id]);
     expect(manager.query).toHaveBeenNthCalledWith(3, expect.stringContaining('complete_academic_audit_events'), [actor, 'ACADEMIC_STRUCTURE_RENAMED', 'universities', id, expect.stringContaining('"before"')]);
   });
+  it('validates dates before writing an academic term', async () => {
+    const { service, transaction } = fixture();
+    await expect(service.createTerm({ ...input, startsOn: '2027-02-30', endsOn: '2027-03-01' }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.createTerm({ ...input, startsOn: '2027-04-01', endsOn: '2027-03-01' }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+  it('creates a planned term and logs its creation', async () => {
+    const { service, manager } = fixture();
+    manager.query.mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([]);
+    await expect(service.createTerm({ ...input, startsOn: '2027-01-01', endsOn: '2027-04-01' }, actor)).resolves.toEqual({ id });
+    expect(manager.query).toHaveBeenNthCalledWith(1, expect.stringContaining("'planned'"), ['NABA', 'نبأ', 'Naba', '2027-01-01', '2027-04-01']);
+    expect(manager.query).toHaveBeenNthCalledWith(2, expect.stringContaining('complete_academic_audit_events'), [actor, 'ACADEMIC_TERM_CREATED', 'academic_terms', id, expect.any(String)]);
+  });
+  it('rejects offering creation when the term is completed', async () => {
+    const { service, manager } = fixture();
+    manager.query.mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([{ status: 'completed' }]);
+    await expect(service.createOffering(id, { code: 'OFFER', termId: id }, actor)).rejects.toBeInstanceOf(ConflictException);
+    expect(manager.query).toHaveBeenCalledTimes(2);
+  });
+  it('does not open an offering while its term is still planned', async () => {
+    const { service, manager } = fixture();
+    manager.query.mockResolvedValueOnce([{ course_id: id, academic_term_id: id, status: 'planned' }])
+      .mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([{ status: 'planned' }]);
+    await expect(service.openOffering(id, actor)).rejects.toBeInstanceOf(ConflictException);
+    expect(manager.query).toHaveBeenCalledTimes(3);
+  });
+  it('does not activate a completed or cancelled term', async () => {
+    const { service, manager } = fixture();
+    manager.query.mockResolvedValueOnce([{ status: 'completed' }]);
+    await expect(service.activateTerm(id, actor)).rejects.toBeInstanceOf(ConflictException);
+    expect(manager.query).toHaveBeenCalledTimes(1);
+  });
+
 });

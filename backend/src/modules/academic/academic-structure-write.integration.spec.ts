@@ -143,4 +143,33 @@ integration('Academic structure writes (disposable PostgreSQL)', () => {
       ]));
     }
   });
+  it('creates a term and offering, validates dates and transitions, and persists their audit events', async () => {
+    const names = { nameAr: 'اختبار التقويم', nameEn: 'Calendar test' };
+    const u = await service.create(StructureKind.Universities, { ...names, code: 'CAL-U' }, actorId);
+    const c = await service.create(StructureKind.Colleges, { ...names, code: 'CAL-C', parentId: u.id }, actorId);
+    const d = await service.create(StructureKind.Departments, { ...names, code: 'CAL-D', parentId: c.id }, actorId);
+    const course = await service.create(StructureKind.Courses, { ...names, code: 'CAL-CS', parentId: d.id }, actorId);
+    const termInput = { ...names, code: 'CAL-T', startsOn: '2027-01-01', endsOn: '2027-04-01' };
+    await expect(service.createTerm({ ...termInput, endsOn: '2026-01-01' }, actorId)).rejects.toBeInstanceOf(BadRequestException);
+    const term = await service.createTerm(termInput, actorId);
+    await expect(service.createTerm(termInput, actorId)).rejects.toBeInstanceOf(ConflictException);
+    const offeringInput = { termId: term.id, code: 'CAL-O' };
+    const offering = await service.createOffering(course.id, offeringInput, actorId);
+    await expect(service.createOffering(course.id, offeringInput, actorId)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.openOffering(offering.id, actorId)).rejects.toBeInstanceOf(ConflictException);
+    await service.activateTerm(term.id, actorId);
+    await service.openOffering(offering.id, actorId);
+    // Repeating an already completed transition does not duplicate its audit record.
+    await service.activateTerm(term.id, actorId);
+    await service.openOffering(offering.id, actorId);
+    const [linked] = await db.query(
+      'SELECT o.course_id,o.academic_term_id,o.status,t.status AS term_status FROM course_offerings o JOIN academic_terms t ON t.id=o.academic_term_id WHERE o.id=$1',
+      [offering.id],
+    );
+    expect(linked).toEqual({ course_id: course.id, academic_term_id: term.id, status: 'open', term_status: 'active' });
+    const events = await db.query('SELECT action,entity_id FROM complete_academic_audit_events WHERE entity_id IN ($1,$2)', [term.id, offering.id]);
+    expect(events).toHaveLength(4);
+    expect(events.map((row: { action: string }) => row.action).sort()).toEqual(['ACADEMIC_OFFERING_CREATED','ACADEMIC_OFFERING_OPENED','ACADEMIC_TERM_ACTIVATED','ACADEMIC_TERM_CREATED'].sort());
+  });
+
 });

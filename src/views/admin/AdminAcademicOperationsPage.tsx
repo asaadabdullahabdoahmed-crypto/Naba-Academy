@@ -59,13 +59,22 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
 }) => {
   const { user } = useAuth();
   const { isAr } = useTranslation();
-  const [departmentId, setDepartmentId] = useState('');
-  const [appliedDepartmentId, setAppliedDepartmentId] = useState('');
+  // A link from an offering preselects IDs only; the backend still validates all access.
+  const [prefill] = useState(() => {
+    if (portalKey !== 'admin' || mode !== 'sections' || typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const department = params.get('departmentId') ?? '';
+    const offering = params.get('offeringId') ?? '';
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    return uuid.test(department) && uuid.test(offering) ? { department, offering } : null;
+  });
+  const [departmentId, setDepartmentId] = useState(prefill?.department ?? '');
+  const [appliedDepartmentId, setAppliedDepartmentId] = useState(prefill?.department ?? '');
   const [scopedDepartmentId, setScopedDepartmentId] = useState('');
   const [search, setSearch] = useState('');
   const [sections, setSections] = useState<AcademicSection[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const [form, setForm] = useState<SectionFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<SectionFormState>({ ...EMPTY_FORM, courseOfferingId: prefill?.offering ?? '' });
   const [teacherId, setTeacherId] = useState('');
   const [studentId, setStudentId] = useState('');
   const [teachers, setTeachers] = useState<AcademicTeacherAssignment[]>([]);
@@ -139,11 +148,11 @@ export const AdminAcademicOperationsPage: React.FC<AdminAcademicOperationsPagePr
 
   useEffect(() => {
     setSelectedId('');
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, courseOfferingId: prefill && activeDepartmentId === prefill.department ? prefill.offering : '' });
     setTeachers([]);
     setStudents([]);
     setActionError('');
-  }, [activeDepartmentId]);
+  }, [activeDepartmentId, prefill]);
 
   useEffect(() => {
     if (!selectedId) {

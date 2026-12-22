@@ -7,7 +7,7 @@ import { SessionAuthGuard } from '../../../identity/presentation/guards/session-
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import { AcademicStructureWriteService } from '../../application/academic-structure-write.service';
-import { CreateStructureDto, RenameStructureDto, StructureKind } from '../dto/academic-structure-write.dto';
+import { CreateAcademicTermDto, CreateCourseOfferingDto, CreateStructureDto, RenameStructureDto, StructureKind } from '../dto/academic-structure-write.dto';
 
 @Controller('admin/academic-structure')
 @UseGuards(SessionAuthGuard, RolesGuard)
@@ -39,4 +39,37 @@ export class AcademicStructureWriteController {
   ) {
     return this.structure.rename(kind, id, input, user.id);
   }
+  @Post('terms/create')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage')
+  createTerm(@Body() input: CreateAcademicTermDto, @CurrentUser() user: UserEntity) {
+    return this.structure.createTerm(input, user.id);
+  }
+
+  @Post('terms/:id/activate')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage')
+  activateTerm(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @CurrentUser() user: UserEntity) {
+    return this.structure.activateTerm(id, user.id);
+  }
+
+  @Post('courses/:courseId/offerings')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage')
+  createOffering(@Param('courseId', new ParseUUIDPipe({ version: '4' })) courseId: string,
+    @Body() input: CreateCourseOfferingDto, @CurrentUser() user: UserEntity) {
+    return this.structure.createOffering(courseId, input, user.id);
+  }
+
+  @Post('offerings/:id/open')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage')
+  openOffering(@Param('id', new ParseUUIDPipe({ version: '4' })) id: string, @CurrentUser() user: UserEntity) {
+    return this.structure.openOffering(id, user.id);
+  }
+
 }

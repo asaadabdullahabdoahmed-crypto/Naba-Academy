@@ -1,4 +1,4 @@
-import { IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
+import { IsDateString, IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 
 export enum StructureKind {
   Universities = 'universities',
@@ -40,4 +40,29 @@ export class CreateStructureDto extends RenameStructureDto {
   @Min(0)
   @Max(100000)
   sortOrder?: number;
+}
+
+export class CreateAcademicTermDto extends RenameStructureDto {
+  @IsString()
+  @Length(1, 64)
+  @Matches(/\S/)
+  code!: string;
+
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  startsOn!: string;
+
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  endsOn!: string;
+}
+
+export class CreateCourseOfferingDto {
+  @IsUUID('4')
+  termId!: string;
+
+  @IsString()
+  @Length(1, 64)
+  @Matches(/\S/)
+  code!: string;
 }
