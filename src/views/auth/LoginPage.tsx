@@ -6,14 +6,11 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  GraduationCap,
   Loader2,
   Lock,
   LogIn,
   Mail,
-  Users,
 } from 'lucide-react';
-import type { PortalArea } from '../../types';
 import { Locale } from '../../i18n/dictionaries';
 import { useTranslation } from '../../i18n/useTranslation';
 import { useAuth } from '../../context/AuthContext';
@@ -30,7 +27,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
   const { login } = useAuth();
   const ArrowIcon = isAr ? ArrowLeft : ArrowRight;
 
-  const [role, setRole] = useState<PortalArea>('student');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -46,9 +42,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
     try {
       const user = await login({ email: identifier, password });
 
-      const primaryRole = user.primaryRole || role;
-      let targetPath = `/${locale}/student/dashboard`;
-      if (primaryRole === 'instructor') {
+      const primaryRole = user.primaryRole;
+      let targetPath: string;
+      if (primaryRole === 'student') {
+        targetPath = `/${locale}/student/dashboard`;
+      } else if (primaryRole === 'instructor') {
         targetPath = `/${locale}/instructor/dashboard`;
       } else if (primaryRole === 'department_head' || primaryRole === 'department') {
         targetPath = `/${locale}/department/dashboard`;
@@ -56,6 +54,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
         targetPath = `/${locale}/admin/dashboard`;
       } else if (primaryRole === 'alumni') {
         targetPath = `/${locale}/alumni/dashboard`;
+      } else {
+        throw new Error(isAr
+          ? 'لا توجد بوابة معتمدة لهذا الحساب.'
+          : 'No authorized portal is available for this account.');
       }
 
       navigate(targetPath, { replace: true });
@@ -105,12 +107,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
     }
   };
 
-  const roleOptions: { value: PortalArea; ar: string; en: string }[] = [
-    { value: 'department', ar: 'رئيس قسم', en: 'Department head' },
-    { value: 'admin', ar: 'مشرف النظام', en: 'Administrator' },
-    { value: 'alumni', ar: 'خريج', en: 'Alumni' },
-  ];
-
   return (
     <AuthCard
       title={isAr ? 'تسجيل الدخول' : 'Sign in'}
@@ -125,45 +121,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
         </p>
       }
     >
-      <div className="mb-6">
-        <div className="auth-role-tabs" role="group" aria-label={isAr ? 'نوع الحساب' : 'Account type'}>
-          <button
-            type="button"
-            aria-pressed={role === 'student'}
-            onClick={() => setRole('student')}
-            className="auth-role-tab"
-          >
-            <GraduationCap size={17} aria-hidden="true" />
-            {isAr ? 'الطالب' : 'Student'}
-          </button>
-          <button
-            type="button"
-            aria-pressed={role === 'instructor'}
-            onClick={() => setRole('instructor')}
-            className="auth-role-tab"
-          >
-            <Users size={17} aria-hidden="true" />
-            {isAr ? 'عضو هيئة التدريس' : 'Faculty'}
-          </button>
-        </div>
-        <div className="auth-role-links">
-          <span>{isAr ? 'بوابات أخرى:' : 'Other portals:'}</span>
-          {roleOptions.map((option, index) => (
-            <React.Fragment key={option.value}>
-              {index > 0 && <span aria-hidden="true">·</span>}
-              <button
-                type="button"
-                aria-pressed={role === option.value}
-                onClick={() => setRole(option.value)}
-                className="auth-role-link"
-              >
-                {isAr ? option.ar : option.en}
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
-      </div>
-
       {error && (
         <div id="login-error" className="auth-alert mb-5" role="alert" aria-live="assertive">
           <AlertCircle size={18} className="mt-0.5 shrink-0" aria-hidden="true" />

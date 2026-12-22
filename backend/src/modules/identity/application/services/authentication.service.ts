@@ -1,6 +1,6 @@
 import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
 import { UserRoleAssignmentEntity } from '../../infrastructure/persistence/entities/user-role-assignment.entity';
 import {
@@ -180,20 +180,36 @@ export class AuthenticationService {
         where: {
           userId,
           revokedAt: IsNull(),
+          assignedAt: LessThanOrEqual(new Date()),
         },
         relations: ['role'],
       });
 
-      roles = assignments.map((a) => ({
-        code: a.role?.code || 'student',
-        nameAr: a.role?.nameAr,
-        nameEn: a.role?.nameEn,
-        scopeType: a.scopeType,
-        scopeId: a.scopeId,
-      }));
+      roles = assignments.flatMap((a) => {
+        const role = a.role;
+
+        if (!role?.code) return [];
+
+        return [{
+          code: role.code,
+          nameAr: role.nameAr,
+          nameEn: role.nameEn,
+          scopeType: a.scopeType,
+          scopeId: a.scopeId,
+        }];
+      });
     }
 
-    const primaryRole = roles.length > 0 ? roles[0].code : 'student';
+    const rolePriority = [
+      'system_admin',
+      'department_head',
+      'instructor',
+      'student',
+    ];
+
+    const primaryRole = rolePriority.find(
+      (code) => roles.some((role) => role.code === code),
+    ) ?? '';
 
     return {
       id: user.id,

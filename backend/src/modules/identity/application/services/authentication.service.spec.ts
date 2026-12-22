@@ -311,7 +311,7 @@ describe('AuthenticationService', () => {
       expect(serialized).not.toContain('lockedUntil');
     });
 
-    it('defaults primaryRole to student if no active roles found', async () => {
+    it('does not assume a role if no active roles found', async () => {
       userRepository.findOne.mockResolvedValue({
         id: 'user-uuid-1234',
         email: 'student@naba.edu.sa',
@@ -321,7 +321,7 @@ describe('AuthenticationService', () => {
       roleAssignmentRepository.find.mockResolvedValue([]);
 
       const profile = await service.getUserProfile('user-uuid-1234');
-      expect(profile.primaryRole).toBe('student');
+      expect(profile.primaryRole).toBe('');
       expect(profile.roles).toEqual([]);
     });
 
