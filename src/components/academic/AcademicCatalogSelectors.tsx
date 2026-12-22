@@ -20,6 +20,7 @@ interface AcademicCatalogSelectorsProps {
   value: AcademicCatalogSelection;
   onChange: (selection: AcademicCatalogSelection) => void;
   enabled?: boolean;
+  includeProgram?: boolean;
 }
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error' | 'forbidden' | 'unavailable';
@@ -30,6 +31,7 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
   value,
   onChange,
   enabled = catalogReadsEnabled,
+  includeProgram = true,
 }) => {
   const { isAr } = useTranslation();
   const [colleges, setColleges] = useState<CollegeCatalogItem[]>([]);
@@ -116,8 +118,8 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
 
   useEffect(() => {
     setPrograms([]);
-    setProgramState(value.departmentId ? 'loading' : 'idle');
-    if (!enabled || !value.departmentId) return;
+    setProgramState(includeProgram && value.departmentId ? 'loading' : 'idle');
+    if (!includeProgram || !enabled || !value.departmentId) return;
 
     let active = true;
     const controller = new AbortController();
@@ -137,7 +139,7 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
       controller.abort();
       moreController.current?.abort();
     };
-  }, [enabled, retryCount, value.departmentId]);
+  }, [enabled, retryCount, value.departmentId, includeProgram]);
 
   const loadMore = async (catalog: 'college' | 'department' | 'program') => {
     setLoadingMore(catalog);
@@ -215,7 +217,7 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
 
   return (
     <fieldset
-      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${includeProgram ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}
       aria-busy={[collegeState, departmentState, programState].includes('loading')}
     >
       <legend className="sr-only">
@@ -323,7 +325,7 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
         )}
       </div>
 
-      <div className="space-y-2">
+      {includeProgram && <div className="space-y-2">
         <label className="space-y-1.5 text-sm font-medium text-[#102033]">
         <span>{isAr ? 'البرنامج الأكاديمي' : 'Academic program'}</span>
         <select
@@ -365,8 +367,8 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
             {loadingMore === 'program' ? loading : isAr ? 'تحميل المزيد' : 'Load more'}
           </button>
         )}
-      </div>
-      <p className="text-xs text-[#607086] sm:col-span-2 lg:col-span-4">
+      </div>}
+      <p className="text-xs text-[#607086] col-span-full">
         {isAr
           ? 'اختيارات العرض فقط؛ لا يتم حفظ أي تغيير.'
           : 'Selection only; no changes are saved.'}

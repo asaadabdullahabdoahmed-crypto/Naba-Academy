@@ -3,7 +3,7 @@ import { ApiError, apiClient } from '../../services/apiClient';
 import { academicCatalogClient } from '../../services/academicCatalogClient';
 import type { CredentialLevelCatalogItem } from '../../contracts/academicCatalog';
 
-export type StructureKind = 'universities' | 'colleges' | 'departments' | 'programs' | 'credentials';
+export type StructureKind = 'universities' | 'colleges' | 'departments' | 'programs' | 'credentials' | 'courses';
 type EditableRow = { id: string; code: string; nameAr: string; nameEn: string };
 export type StructureEditorTarget = { kind: StructureKind; parentId?: string; row?: EditableRow };
 
@@ -15,7 +15,7 @@ type Props = StructureEditorTarget & {
 
 export function AcademicStructureEditor({ kind, parentId, row, isAr, onSaved, onCancel }: Props) {
   const editing = Boolean(row);
-  const requiresParent = !editing && ['colleges', 'departments', 'programs'].includes(kind);
+  const requiresParent = !editing && ['colleges', 'departments', 'programs', 'courses'].includes(kind);
   const [code, setCode] = useState(row?.code ?? '');
   const [nameAr, setNameAr] = useState(row?.nameAr ?? '');
   const [nameEn, setNameEn] = useState(row?.nameEn ?? '');
@@ -90,7 +90,7 @@ export function AcademicStructureEditor({ kind, parentId, row, isAr, onSaved, on
   const nameLimit = kind === 'credentials' ? 120 : 255;
   return (
     <form onSubmit={save} className="rounded-2xl border border-[#DCE3EB] bg-white p-5 space-y-4" aria-label={t('إدارة سجل أكاديمي', 'Manage catalog record')}>
-      <h2 className="font-bold text-[#102033]">{editing ? t('تعديل الاسم', 'Rename record') : t('إضافة سجل أكاديمي', 'Add catalog record')}</h2>
+      <h2 className="font-bold text-[#102033]">{editing ? t('تعديل الاسم', 'Rename record') : kind === 'courses' ? t('إضافة مقرر', 'Add course') : t('إضافة سجل أكاديمي', 'Add catalog record')}</h2>
       {requiresParent && <p className="text-sm text-slate-600">{t('المستوى الأب:', 'Parent:')} {loading ? t('جار التحميل…', 'Loading…') : parentName || t('غير محدد', 'Not selected')}</p>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       <label className="block space-y-1 text-sm">

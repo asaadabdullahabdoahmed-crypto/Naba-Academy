@@ -63,16 +63,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Portal Role Badge Banner */}
-        <div className="portal-sidebar__role px-4 py-2.5 bg-white/5 border-b border-white/10 flex items-center justify-between text-xs">
-          <span className="font-semibold text-white/90 truncate">{t(config.nameKey)}</span>
+        <div className="portal-sidebar__role px-4 py-2.5 bg-white/5 border-b border-white/10 flex flex-col items-start gap-1.5 text-xs shrink-0">
+          <span className="font-semibold text-white/90 whitespace-normal break-words">{t(config.nameKey)}</span>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#E0F2FE]/15 text-[#E0F2FE] border border-[#E0F2FE]/30">
             {t(config.badgeKey)}
           </span>
         </div>
 
         {/* Navigation List */}
-        <nav aria-label={isAr ? 'التنقل الرئيسي' : 'Primary navigation'} className="portal-sidebar__nav flex-1 overflow-y-auto px-3 py-3 space-y-1 scrollbar-thin">
+        <nav aria-label={isAr ? 'التنقل الرئيسي' : 'Primary navigation'} className="portal-sidebar__nav flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-1 scrollbar-thin">
           {config.items.map((item: NavItem) => {
+            const translated = t(item.titleKey);
+            const label = translated === item.titleKey ? (isAr ? item.titleAr : item.titleEn) : translated;
             const targetUrl = `/${locale}${item.path}`;
             const isActive =
               currentPath === targetUrl ||
@@ -102,12 +104,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       isActive ? 'text-white' : 'text-white/70 group-hover:text-white'
                     }`}
                   />
-                  <span className="truncate">{t(item.titleKey)}</span>
+                  <span className="min-w-0 whitespace-normal break-words leading-5">{label}</span>
                 </div>
 
                 {(item.badge || item.availability === 'pending') && (
                   <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                    className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
                       isActive
                         ? 'bg-white/20 text-[#E0F2FE]'
                         : item.availability === 'pending'
@@ -124,7 +126,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* Bottom Helper / Settings Area */}
-        <div className="portal-sidebar__footer p-3 border-t border-white/10 bg-[#061E38]/70">
+        <div className="portal-sidebar__footer shrink-0 p-3 border-t border-white/10 bg-[#061E38]/70">
           <Link
             to={`/${locale}/${portalKey}/settings`}
             className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:bg-white/10 hover:text-white transition-colors"

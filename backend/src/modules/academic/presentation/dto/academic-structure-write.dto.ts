@@ -5,6 +5,7 @@ export enum StructureKind {
   Colleges = 'colleges',
   Departments = 'departments',
   Programs = 'programs',
+  Courses = 'courses',
   Credentials = 'credentials',
 }
 

@@ -37,6 +37,26 @@ describe('Academic structure writes', () => {
     expect(manager.query).toHaveBeenNthCalledWith(1, expect.stringContaining('INSERT INTO "universities"'), ['NABA', 'نبأ', 'Naba', 'active']);
     expect(manager.query).toHaveBeenNthCalledWith(2, expect.stringContaining('complete_academic_audit_events'), [actor, 'ACADEMIC_STRUCTURE_CREATED', 'universities', id, expect.any(String)]);
   });
+  it('creates a course under an active department and audits it atomically', async () => {
+    const { manager, service } = fixture();
+    manager.query.mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([{ id }]).mockResolvedValueOnce([]);
+    await expect(service.create(StructureKind.Courses, { ...input, parentId: id }, actor)).resolves.toEqual({ id });
+    expect(manager.query).toHaveBeenNthCalledWith(1, expect.stringContaining('FROM departments d JOIN colleges'), [id]);
+    expect(manager.query).toHaveBeenNthCalledWith(2, expect.stringContaining('INSERT INTO "courses"'), ['NABA', 'نبأ', 'Naba', 'active', id]);
+    expect(manager.query).toHaveBeenNthCalledWith(3, expect.stringContaining('complete_academic_audit_events'), [actor, 'ACADEMIC_STRUCTURE_CREATED', 'courses', id, expect.any(String)]);
+  });
+  it('rejects a course without a department or with a credential', async () => {
+    const { service, transaction } = fixture();
+    await expect(service.create(StructureKind.Courses, input, actor)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.create(StructureKind.Courses, { ...input, parentId: id, credentialLevelId: id }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+  it('rejects a course under an unavailable department', async () => {
+    const { manager, service } = fixture();
+    manager.query.mockResolvedValueOnce([]);
+    await expect(service.create(StructureKind.Courses, { ...input, parentId: id }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    expect(manager.query).toHaveBeenCalledTimes(1);
+  });
   it('rejects a missing parent before mutation', async () => {
     const { manager, service } = fixture();
     manager.query.mockResolvedValueOnce([]);

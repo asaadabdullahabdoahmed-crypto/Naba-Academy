@@ -74,12 +74,15 @@ integration('Academic structure writes (disposable PostgreSQL)', () => {
       parentId: d.id, credentialLevelId: l.id,
     });
 
+    const course = await create(StructureKind.Courses, 'IT-COURSE', { parentId: d.id });
+
     const records = [
       { kind: universityKind, table: 'universities', id: u.id, code: 'IT-UNI' },
       { kind: StructureKind.Colleges, table: 'colleges', id: c.id, code: 'IT-COL' },
       { kind: StructureKind.Departments, table: 'departments', id: d.id, code: 'IT-DEP' },
       { kind: StructureKind.Credentials, table: 'credential_levels', id: l.id, code: 'IT-LEVEL' },
       { kind: StructureKind.Programs, table: 'academic_programs', id: p.id, code: 'IT-PROG' },
+      { kind: StructureKind.Courses, table: 'courses', id: course.id, code: 'IT-COURSE' },
     ];
     const renamed = { nameAr: 'اسم معدل', nameEn: 'Renamed test' };
     for (const record of records) {
@@ -105,6 +108,10 @@ integration('Academic structure writes (disposable PostgreSQL)', () => {
       department_id: d.id, credential_level_id: l.id,
     });
 
+    const [courseLink] = await db.query('SELECT department_id FROM courses WHERE id=$1', [course.id]);
+    expect(courseLink).toEqual({ department_id: d.id });
+    await expect(create(StructureKind.Courses, 'IT-COURSE', { parentId: d.id })).rejects.toBeInstanceOf(ConflictException);
+    await expect(create(StructureKind.Courses, 'IT-BAD-COURSE', { parentId: missingId })).rejects.toBeInstanceOf(BadRequestException);
     await expect(create(universityKind, 'IT-UNI')).rejects.toBeInstanceOf(ConflictException);
     await expect(create(StructureKind.Colleges, 'IT-BAD', { parentId: missingId }))
       .rejects.toBeInstanceOf(BadRequestException);
@@ -128,7 +135,7 @@ integration('Academic structure writes (disposable PostgreSQL)', () => {
          ('ACADEMIC_STRUCTURE_CREATED','ACADEMIC_STRUCTURE_RENAMED')`,
       [actorId],
     );
-    expect(events).toHaveLength(10);
+    expect(events).toHaveLength(records.length * 2);
     for (const record of records) {
       expect(events).toEqual(expect.arrayContaining([
         expect.objectContaining({ entity_id: record.id, action: 'ACADEMIC_STRUCTURE_CREATED' }),

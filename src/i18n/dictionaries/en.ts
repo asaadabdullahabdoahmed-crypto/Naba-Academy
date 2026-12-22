@@ -250,6 +250,7 @@ export const en: Dictionary = {
       programs: 'Programs & Faculties',
       curricula: 'Study Curricula',
       courses: 'Master Course Catalog',
+      sections: 'Sections & Enrollment',
       departments: 'Academic Structure',
       admissions: 'Admissions Management',
       finance: 'Central Finance',

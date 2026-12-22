@@ -249,6 +249,7 @@ export const ar = {
       programs: 'البرامج والكليات',
       curricula: 'الخطط الدراسية',
       courses: 'دليل المقررات الشامل',
+      sections: 'الشعب والتسجيل',
       departments: 'الهيكل الأكاديمي',
       admissions: 'شؤون القبول والتسجيل',
       finance: 'الإدارة المالية المركزية',

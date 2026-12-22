@@ -6,6 +6,9 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AcademicStructureEditor } from './AcademicStructureEditor';
 import { apiClient } from '../../services/apiClient';
+import { academicCatalogClient } from '../../services/academicCatalogClient';
+
+vi.mock('../../services/academicCatalogClient', () => ({ academicCatalogClient: { getDepartment: vi.fn() } }));
 
 vi.mock('../../services/apiClient', () => ({
   ApiError: class extends Error {},
@@ -24,6 +27,18 @@ describe('AcademicStructureEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(apiClient.post).toHaveBeenCalledWith('/admin/academic-structure/universities', { code: 'NABA', nameAr: 'نبأ', nameEn: 'Naba' });
+  });
+  it('creates a course only under the selected department', async () => {
+    vi.mocked(academicCatalogClient.getDepartment).mockResolvedValue({ id: 'department', nameAr: 'الحاسوب', nameEn: 'Computing' } as never);
+    const onSaved = vi.fn();
+    render(<AcademicStructureEditor kind="courses" parentId="department" isAr={false} onSaved={onSaved} onCancel={vi.fn()} />);
+    await screen.findByText(/Parent:.*Computing/);
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'CS101' } });
+    fireEvent.change(screen.getByLabelText('Arabic name'), { target: { value: 'الحوسبة' } });
+    fireEvent.change(screen.getByLabelText('English name'), { target: { value: 'Computing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(apiClient.post).toHaveBeenCalledWith('/admin/academic-structure/courses', { code: 'CS101', nameAr: 'الحوسبة', nameEn: 'Computing', parentId: 'department' });
   });
   it('renames without allowing identifiers or relationships to change', async () => {
     const onSaved = vi.fn();

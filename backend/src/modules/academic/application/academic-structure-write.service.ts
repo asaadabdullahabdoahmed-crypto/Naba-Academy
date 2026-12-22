@@ -10,6 +10,7 @@ const tables: Record<StructureKind, string> = {
   colleges: 'colleges',
   departments: 'departments',
   programs: 'academic_programs',
+  courses: 'courses',
   credentials: 'credential_levels',
 };
 
@@ -50,6 +51,7 @@ export class AcademicStructureWriteService {
         query = "SELECT c.id FROM colleges c JOIN universities u ON u.id=c.university_id WHERE c.id=$1 AND c.status='active' AND c.deleted_at IS NULL AND u.status='active' AND u.deleted_at IS NULL FOR SHARE OF c,u";
         break;
       case StructureKind.Programs:
+      case StructureKind.Courses:
         query = "SELECT d.id FROM departments d JOIN colleges c ON c.id=d.college_id JOIN universities u ON u.id=c.university_id WHERE d.id=$1 AND d.status='active' AND d.deleted_at IS NULL AND c.status='active' AND c.deleted_at IS NULL AND u.status='active' AND u.deleted_at IS NULL FOR SHARE OF d,c,u";
         break;
       default: throw new BadRequestException('Unexpected parent');
@@ -74,7 +76,7 @@ export class AcademicStructureWriteService {
     const maxCode = kind === StructureKind.Credentials ? 32 : 64;
     if (!code || code.length > maxCode) throw new BadRequestException('Invalid catalog code');
 
-    const hasParent = [StructureKind.Colleges, StructureKind.Departments, StructureKind.Programs].includes(kind);
+    const hasParent = [StructureKind.Colleges, StructureKind.Departments, StructureKind.Programs, StructureKind.Courses].includes(kind);
     if (Boolean(input.parentId) !== hasParent ||
         Boolean(input.credentialLevelId) !== (kind === StructureKind.Programs) ||
         (input.sortOrder != null && kind !== StructureKind.Credentials)) {
