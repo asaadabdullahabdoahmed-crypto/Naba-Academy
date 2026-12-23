@@ -28,6 +28,14 @@ export class AcademicOperationsQueryDto extends AcademicCatalogQueryDto {
 
 export class AvailableSectionsQueryDto extends AcademicCatalogQueryDto {}
 
+export class EnsureDefaultSectionDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10000)
+  capacity!: number;
+}
+
 export class AcademicSectionMeetingDto {
   @IsInt()
   @Min(0)

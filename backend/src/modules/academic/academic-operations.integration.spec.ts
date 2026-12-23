@@ -322,16 +322,22 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
       enrollmentOpensAt: new Date(Date.now() - 60_000).toISOString(),
       enrollmentClosesAt: new Date(Date.now() + 3_600_000).toISOString(),
     };
-    const section = await service.createSection(
-      {
-        courseOfferingId: offeringId,
-        code: 'OPS-SEC-1',
-        capacity: 1,
-        schedule: [],
-        ...window,
-      },
-      admin,
-    );
+    // Concurrent simplified setup must reuse one internal row, never open enrollment.
+    const [section, repeated] = await Promise.all([
+      service.ensureDefaultSection(offeringId, 1, admin),
+      service.ensureDefaultSection(offeringId, 1, admin),
+    ]);
+    expect(repeated.id).toBe(section.id);
+    expect(section).toMatchObject({ status: 'planned', capacity: 1, enrollmentOpensAt: null });
+    expect(await service.ensureDefaultSection(offeringId, 30, admin))
+      .toMatchObject({ id: section.id, capacity: 1 });
+    await expect(service.ensureDefaultSection(secondOfferingId, 1, admin)).rejects.toThrow();
+    const teacherOptions = await service.listAssignmentCandidates(offeringId, 'teacher', new AcademicOperationsQueryDto(), admin);
+    expect(teacherOptions.data.map(row => row.id).sort()).toEqual([teacher.id, unassignedTeacher.id].sort());
+    const studentOptions = await service.listAssignmentCandidates(offeringId, 'student', new AcademicOperationsQueryDto(), admin);
+    expect(studentOptions.data.map(row => row.id).sort()).toEqual([studentA.id, studentB.id].sort());
+    await expect(service.listAssignmentCandidates(secondOfferingId, 'student', new AcademicOperationsQueryDto(), admin)).rejects.toThrow();
+    await service.updateSection(section.id, window, admin);
     await service.setSectionStatus(section.id, 'open', admin);
     await expect(
       service.updateSection(section.id, { enrollmentOpensAt: null }, admin),
@@ -424,6 +430,7 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
       },
       admin,
     );
+    await expect(service.ensureDefaultSection(offeringId, 30, admin)).rejects.toThrow('multiple sections');
     await service.setSectionStatus(secondSection.id, 'open', admin);
     await expect(service.enrollStudent(secondSection.id, winners[0].user)).rejects.toThrow(
       'another section of this offering',

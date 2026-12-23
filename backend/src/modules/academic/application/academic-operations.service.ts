@@ -215,6 +215,82 @@ export class AcademicOperationsService {
     );
   }
 
+  /**
+   * Resolve the single internal teaching group of an offering without exposing it
+   * to the administrator. Serialize with other offering-level writes.
+   */
+  async ensureDefaultSection(offeringId: string, capacity: number, principal: UserEntity) {
+    this.assertEnabled();
+    const offering = await this.requireOffering(offeringId);
+    const departmentId = offering.course.departmentId;
+    await this.assertManager(principal, departmentId, 'academic.sections.manage');
+    const id = await this.dataSource.transaction(async manager => {
+      const locked = await this.lockOffering(manager, offeringId);
+      if (!locked || locked.deletedAt || !['planned', 'open'].includes(locked.status) ||
+          !['planned', 'active'].includes(locked.term.status) || locked.term.deletedAt ||
+          locked.course.departmentId !== departmentId) {
+        throw new ConflictException('Offering is not available for academic assignment');
+      }
+      const repo = manager.getRepository(AcademicSectionEntity);
+      const existing = await repo.find({ where: { courseOfferingId: offeringId }, take: 2 });
+      if (existing.length > 1) {
+        throw new ConflictException('This offering has multiple sections; use advanced section management');
+      }
+      if (existing.length === 1) return existing[0].id;
+      const created = await repo.save({
+        courseOfferingId: offeringId, code: 'DEFAULT', capacity, status: 'planned',
+        schedule: [], enrollmentOpensAt: null, enrollmentClosesAt: null,
+        createdByUserId: principal.id, updatedByUserId: principal.id,
+      });
+      await this.audit(manager, {
+        sectionId: created.id, departmentId, actorUserId: principal.id,
+        eventType: 'section_created', details: { code: created.code, capacity },
+      });
+      return created.id;
+    });
+    return this.getSection(id, principal);
+  }
+
+  /** Only return eligible accounts within the exact authorized department. */
+  async listAssignmentCandidates(
+    offeringId: string, kind: 'teacher' | 'student', query: AcademicCatalogQueryDto,
+    principal: UserEntity,
+  ) {
+    this.assertEnabled();
+    const offering = await this.requireOffering(offeringId);
+    const departmentId = offering.course.departmentId;
+    await this.assertManager(principal, departmentId,
+      kind === 'teacher' ? 'academic.teacher_assignments.manage' : 'academic.enrollments.manage');
+    const search = query.search?.trim() || '';
+    const scope = kind === 'teacher'
+      ? `EXISTS (SELECT 1 FROM user_role_assignments a JOIN roles r ON r.id=a.role_id
+          WHERE a.user_id=u.id AND a.revoked_at IS NULL AND a.assigned_at<=now()
+            AND r.code='instructor' AND a.scope_type='department' AND a.scope_id=$1)`
+      : `EXISTS (SELECT 1 FROM student_academic_placements sp
+          JOIN academic_programs p ON p.id=sp.academic_program_id
+          JOIN credential_levels l ON l.id=p.credential_level_id
+          WHERE sp.user_id=u.id AND sp.effective_to IS NULL AND p.department_id=$1
+            AND p.status='active' AND p.deleted_at IS NULL
+            AND l.status='active' AND l.deleted_at IS NULL
+            AND EXISTS (SELECT 1 FROM user_role_assignments a JOIN roles r ON r.id=a.role_id
+              WHERE a.user_id=u.id AND a.revoked_at IS NULL AND a.assigned_at<=now() AND r.code='student'
+                AND ((a.scope_type='global' AND a.scope_id IS NULL)
+                  OR (a.scope_type='department' AND a.scope_id=$1)
+                  OR (a.scope_type='program' AND a.scope_id=p.id))))`;
+    // The only SQL fragment selected dynamically is one of the two fixed predicates above.
+    const where = `FROM users u WHERE u.account_status='active' AND u.email_verified_at IS NOT NULL
+      AND (${scope}) AND ($2::text='' OR strpos(lower(u.name_ar),lower($2))>0
+        OR strpos(lower(u.name_en),lower($2))>0 OR strpos(lower(u.email),lower($2))>0)`;
+    const [rows, counts] = await Promise.all([
+      this.dataSource.query(`SELECT u.id,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.email
+        ${where} ORDER BY u.name_en,u.id LIMIT $3 OFFSET $4`,
+        [departmentId, search, query.pageSize, (query.page-1)*query.pageSize]),
+      this.dataSource.query(`SELECT count(*)::int AS count ${where}`, [departmentId, search]),
+    ]);
+    return this.page(rows as Array<{ id: string; nameAr: string; nameEn: string; email: string }>,
+      query, Number(counts[0].count));
+  }
+
   async createSection(input: CreateAcademicSectionDto, principal: UserEntity) {
     this.assertEnabled();
     this.assertWindowPair(input.enrollmentOpensAt, input.enrollmentClosesAt);
@@ -231,6 +307,11 @@ export class AcademicOperationsService {
     let section: AcademicSectionEntity;
     try {
       section = await this.dataSource.transaction(async (manager) => {
+        const locked = await this.lockOffering(manager, offering.id);
+        if (!locked || locked.deletedAt || locked.status === 'cancelled' ||
+            locked.course.departmentId !== offering.course.departmentId) {
+          throw new ConflictException('A section cannot be created for a cancelled or unavailable offering');
+        }
         const created = await manager.getRepository(AcademicSectionEntity).save({
           courseOfferingId: offering.id,
           code: input.code,

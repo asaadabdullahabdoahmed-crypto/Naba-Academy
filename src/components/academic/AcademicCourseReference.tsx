@@ -6,6 +6,7 @@ import { teachingCatalogClient } from '../../services/teachingCatalogClient';
 import { useAcademicReference } from '../../hooks/useAcademicReference';
 import type { ReferenceName } from '../../contracts/teachingCatalog';
 import { AcademicOfferingEditor, CalendarStatusAction, useCanManageAcademicCatalog } from './AcademicCalendarEditor';
+import { AcademicCourseAssignments } from './AcademicCourseAssignments';
 import { ReferenceMessage, ReferencePagination, ReferenceSearch, referenceStatus } from './AcademicReferenceBrowser';
 
 export function AcademicCourseReference({ locale, portal, courseId }: {
@@ -28,16 +29,17 @@ export function AcademicCourseReference({ locale, portal, courseId }: {
             ? 'هذه بيانات مرجعية ولا تمثل إسنادًا للتدريس أو شعبة مسجلة'
             : 'These reference records do not represent a teaching assignment or an enrolled section'}</p>
         </section>
-        <CourseOfferings key={courseId} courseId={courseId} departmentId={state.data.department.id} portal={portal} locale={locale} />
+        <CourseOfferings key={courseId} courseId={courseId} portal={portal} />
       </>}
     </div>
   </PortalPage>;
 }
 
-function CourseOfferings({ courseId, departmentId, portal, locale }: { courseId: string; departmentId: string; portal: 'admin' | 'instructor'; locale: Locale }) {
+function CourseOfferings({ courseId, portal }: { courseId: string; portal: 'admin' | 'instructor' }) {
   const { isAr } = useTranslation();
   const canManage = useCanManageAcademicCatalog(portal);
   const [editor, setEditor] = useState(false);
+  const [assignmentOffering, setAssignmentOffering] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -60,7 +62,10 @@ function CourseOfferings({ courseId, departmentId, portal, locale }: { courseId:
           {offering.term.status !== 'active' && <p className="text-xs text-[#607086]">{isAr ? 'فعّل الفصل الأكاديمي أولاً لفتح الطرح.' : 'Activate the term before opening the offering.'}</p>}
           <CalendarStatusAction kind="offering" id={offering.id} disabled={offering.term.status !== 'active'} onSaved={retry} />
         </>}
-        {canManage && ['planned', 'open'].includes(offering.status) && <Link className="font-semibold underline" to={`/${locale}/admin/sections?offeringId=${encodeURIComponent(offering.id)}&departmentId=${encodeURIComponent(departmentId)}`}>{isAr ? 'إدارة شعب هذا الطرح' : 'Manage offering sections'}</Link>}
+        {canManage && ['planned', 'open'].includes(offering.status) && <>
+          <button type="button" className="rounded-lg bg-[#082B50] px-3 py-2 text-sm font-semibold text-white" onClick={() => setAssignmentOffering(current => current === offering.id ? null : offering.id)}>{assignmentOffering === offering.id ? (isAr ? 'إغلاق الإدارة' : 'Close management') : (isAr ? 'إسناد المدرسين وتسجيل الطلاب' : 'Assign teachers and enroll students')}</button>
+          {assignmentOffering === offering.id && <AcademicCourseAssignments key={offering.id} offeringId={offering.id} offeringStatus={offering.status}/>}
+        </>}
       </article>)}
       <ReferencePagination meta={state.data.meta} setPage={setPage} />
     </div>}

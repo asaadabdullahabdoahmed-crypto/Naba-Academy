@@ -25,6 +25,7 @@ import {
   AvailableSectionsQueryDto,
   CancelEnrollmentDto,
   CreateAcademicSectionDto,
+  EnsureDefaultSectionDto,
   StudentEnrollDto,
   UpdateAcademicSectionDto,
 } from '../dto/academic-operations.dto';
@@ -34,6 +35,39 @@ import { AcademicCatalogQueryDto } from '../dto/academic-catalog-query.dto';
 @UseGuards(SessionAuthGuard, RolesGuard)
 export class AcademicOperationsController {
   constructor(private readonly operations: AcademicOperationsService) {}
+
+  @Post('academic/course-offerings/:offeringId/default-section')
+  @Roles('system_admin', 'department_head')
+  @Permissions('academic.sections.manage')
+  ensureDefaultSection(
+    @Param('offeringId', new ParseUUIDPipe({ version: '4' })) offeringId: string,
+    @Body() input: EnsureDefaultSectionDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.operations.ensureDefaultSection(offeringId, input.capacity, user);
+  }
+
+  @Get('academic/course-offerings/:offeringId/eligible-teachers')
+  @Roles('system_admin', 'department_head')
+  @Permissions('academic.teacher_assignments.manage')
+  @Header('Cache-Control', 'no-store')
+  listEligibleTeachers(
+    @Param('offeringId', new ParseUUIDPipe({ version: '4' })) offeringId: string,
+    @Query() query: AcademicCatalogQueryDto, @CurrentUser() user: UserEntity,
+  ) {
+    return this.operations.listAssignmentCandidates(offeringId, 'teacher', query, user);
+  }
+
+  @Get('academic/course-offerings/:offeringId/eligible-students')
+  @Roles('system_admin', 'department_head')
+  @Permissions('academic.enrollments.manage')
+  @Header('Cache-Control', 'no-store')
+  listEligibleStudents(
+    @Param('offeringId', new ParseUUIDPipe({ version: '4' })) offeringId: string,
+    @Query() query: AcademicCatalogQueryDto, @CurrentUser() user: UserEntity,
+  ) {
+    return this.operations.listAssignmentCandidates(offeringId, 'student', query, user);
+  }
 
   @Get('academic/sections/my')
   @Roles('instructor')

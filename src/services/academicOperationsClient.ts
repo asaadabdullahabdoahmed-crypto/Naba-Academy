@@ -9,7 +9,10 @@ import type {
   AcademicTeacherAssignmentPage,
   EligibleAcademicSectionPage,
 } from '../contracts/academicOperations';
+import type { AcademicCatalogPage } from '../contracts/academicCatalog';
 import { apiClient } from './apiClient';
+
+export interface AcademicAssignmentCandidate { id: string; nameAr: string; nameEn: string; email: string }
 
 export interface AcademicOperationsQuery {
   page?: number;
@@ -40,6 +43,14 @@ function queryString(query: AcademicOperationsQuery = {}) {
 const noStore = { cache: 'no-store' as RequestCache };
 
 export const academicOperationsClient = {
+  ensureDefaultSection: (offeringId: string, capacity: number) =>
+    apiClient.post<AcademicSection>(`/academic/course-offerings/${encodeURIComponent(offeringId)}/default-section`, { capacity }),
+
+  listCandidates: (offeringId: string, kind: 'teacher' | 'student',
+      query: Pick<AcademicOperationsQuery, 'page' | 'pageSize' | 'search'>, signal?: AbortSignal) =>
+    apiClient.get<AcademicCatalogPage<AcademicAssignmentCandidate>>(
+      `/academic/course-offerings/${encodeURIComponent(offeringId)}/eligible-${kind}s${queryString(query)}`, { ...noStore, signal }),
+
   listSections: (query: AcademicOperationsQuery, signal?: AbortSignal) =>
     apiClient.get<AcademicSectionPage>(`/academic/sections${queryString(query)}`, { ...noStore, signal }),
 

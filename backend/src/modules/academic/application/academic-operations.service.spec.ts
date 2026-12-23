@@ -43,6 +43,8 @@ describe('AcademicOperationsService feature gate', () => {
         principal,
       ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(operations.ensureDefaultSection('offering', 30, principal)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(operations.listAssignmentCandidates('offering', 'teacher', query, principal)).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(authorization.assertScopedPermission).not.toHaveBeenCalled();
     expect(dataSource.getRepository).not.toHaveBeenCalled();
     expect(dataSource.transaction).not.toHaveBeenCalled();
