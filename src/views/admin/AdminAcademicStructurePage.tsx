@@ -38,7 +38,7 @@ const PAGE_SIZE = 20;
 
 export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProps> = ({ locale }) => {
   const { isAr } = useTranslation();
-  const [kind, setKind] = useState<CatalogKind>('universities');
+  const [kind, setKind] = useState<CatalogKind>('colleges');
   const [editor, setEditor] = useState<StructureEditorTarget | null>(null);
   const [saveNotice, setSaveNotice] = useState(false);
   const [universityId, setUniversityId] = useState('');
@@ -75,7 +75,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
     credentials: isAr ? 'مستويات المؤهل' : 'Credential levels',
   };
   const labelFor = (row: CatalogRow) => isAr ? row.nameAr : row.nameEn;
-  const pageTitle = isAr ? 'الهيكل الأكاديمي' : 'Academic Structure';
+  const pageTitle = isAr ? 'إدارة الكليات والهيكل الأكاديمي' : 'Colleges and academic structure';
   const unavailableText = isAr
     ? 'قراءة الدليل الأكاديمي غير مفعّلة في هذه البيئة. لا يتم عرض بيانات تجريبية أو غير موثقة.'
     : 'Academic catalog reads are disabled in this environment. No sample or unverified records are shown.';

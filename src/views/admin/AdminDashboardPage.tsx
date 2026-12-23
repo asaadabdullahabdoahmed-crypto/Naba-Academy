@@ -1,3 +1,4 @@
+import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -24,29 +25,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
   const { isAr, t, formatDate } = useTranslation();
   const { user } = useAuth();
   const healthState = useSystemHealth();
-  const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
+  const displayName = getDemoDisplayName(user, isAr, 'system_admin')
     || t('views.admin.adminPortalStatus.profileFallback');
+
 
   const managementLinks = [
     {
-      href: `/${locale}/admin/users`,
-      title: t('views.admin.adminPortalStatus.userDirectory'),
-      description: isAr ? 'فتح دليل المستخدمين وإدارة الحسابات' : 'Open the user directory',
-      icon: Users,
-    },
-    {
-      href: `/${locale}/admin/roles`,
-      title: t('views.admin.adminPortalStatus.roleManagement'),
-      description: isAr ? 'عرض الأدوار وإدارة الصلاحيات' : 'View roles and permissions',
-      icon: KeyRound,
-    },
-    {
-      href: `/${locale}/admin/courses`,
-      title: isAr ? 'دليل المقررات والفصول' : 'Course and term catalogs',
-      description: isAr ? 'استعراض المقررات والفصول الأكاديمية' : 'Browse courses and academic terms',
+      href: `/${locale}/admin/departments`,
+      title: isAr ? 'إدارة الكليات والعمداء' : 'Colleges and deans',
+      description: isAr
+        ? 'إضافة الكليات وتعديل بياناتها وتعيين العمداء'
+        : 'Manage colleges and appoint deans',
       icon: BookOpen,
     },
   ];
+
 
   const renderDependencyStatus = (status: 'up' | 'down' | 'unconfigured' | 'degraded') => {
     const healthy = status === 'up';
@@ -89,7 +82,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
         <section className="rounded-2xl bg-[#082B50] p-6 text-white shadow-xs sm:p-8">
           <p className="text-sm text-white/75">{t('views.admin.adminPortalStatus.identityDescription')}</p>
           <h2 className="mt-2 text-2xl font-bold">{t('views.admin.adminPortalStatus.welcome', { name: displayName })}</h2>
-          <p className="mt-2 break-all text-sm text-white/80">{user?.email || '—'}</p>
+
           <div className="mt-4 flex flex-wrap gap-2">
             {uniqueDisplayRoles(user?.roles ?? []).map((role) => (
               <span key={role.code} className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs">

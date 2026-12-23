@@ -1,17 +1,246 @@
 import { useEffect, useState } from 'react';
 import { apiClient } from '../../services/apiClient';
-type Candidate = {id:string; nameAr:string; nameEn:string; email:string};
-export function CollegeDeanEditor({collegeId,isAr}:{collegeId:string;isAr:boolean}) {
-  const [current,setCurrent]=useState<Candidate|null>(null);
-  const [query,setQuery]=useState('');
-  const [results,setResults]=useState<Candidate[]>([]);
-  const [selected,setSelected]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [message,setMessage]=useState('');
-  const t=(ar:string,en:string)=>isAr?ar:en;
-  const path='/admin/college-deans/'+encodeURIComponent(collegeId);
-  useEffect(()=>{let active=true; void apiClient.get<Candidate|null>(path).then(v=>{if(active)setCurrent(v);}).catch(()=>{if(active)setMessage(isAr?'تعذر تحميل العميد':'Could not load dean');});return()=>{active=false;};},[path,isAr]);
-  async function search(){setBusy(true);setSelected('');setResults([]);setMessage('');try{setResults(await apiClient.get<Candidate[]>('/admin/college-deans/candidates?search='+encodeURIComponent(query.trim())));}catch{setMessage(t('تعذر البحث','Search failed'));}finally{setBusy(false);}}
-  async function save(){if(!selected||busy)return;setBusy(true);setMessage('');try{await apiClient.post(path,{userId:selected});setCurrent(await apiClient.get<Candidate|null>(path));setMessage(t('تم حفظ التعيين','Appointment saved'));}catch{setMessage(t('تعذر التعيين أو يوجد تعارض','Appointment failed or conflicts'));}finally{setBusy(false);}}
-  return <section className="mt-4 space-y-3 border-t pt-4"><h4 className="font-bold">{t('عميد الكلية','College dean')}</h4><p>{current?(isAr?current.nameAr:current.nameEn):t('لا يوجد تعيين ظاهر','No appointment shown')}</p><label className="block">{t('البحث بالاسم','Search by name')}<input className="block w-full rounded border p-2" value={query} disabled={busy} onChange={e=>{setQuery(e.target.value);setSelected('');setResults([]);}}/></label><button type="button" disabled={busy||query.trim().length<2} onClick={()=>void search()}>{t('بحث','Search')}</button><select aria-label={t('اختيار العميد','Select dean')} className="block w-full rounded border p-2" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><option value="">{t('اختر الاسم','Select name')}</option>{results.map(u=><option key={u.id} value={u.id}>{isAr?u.nameAr:u.nameEn} — {u.email}</option>)}</select><button type="button" className="rounded bg-[#082B50] px-4 py-2 text-white" disabled={busy||!selected} onClick={()=>void save()}>{current?t('استبدال العميد','Replace dean'):t('تعيين العميد','Appoint dean')}</button><p role="status">{message}</p><p className="text-xs">{t('التعيين الإداري لا يمنح صلاحيات الدخول بعد.','Appointment does not yet grant access.')}</p></section>;
+import { getDemoDisplayName } from '../../services/demoDisplayName';
+
+type Candidate = {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  email: string;
+};
+
+export function CollegeDeanEditor({
+  collegeId,
+  isAr,
+}: {
+  collegeId: string;
+  isAr: boolean;
+}) {
+  const [current, setCurrent] = useState<Candidate | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Candidate[]>([]);
+  const [selected, setSelected] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  const path = '/admin/college-deans/' + encodeURIComponent(collegeId);
+  const t = (ar: string, en: string) => isAr ? ar : en;
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setCurrent(null);
+    setEditing(false);
+    setQuery('');
+    setResults([]);
+    setSelected('');
+    setMessage('');
+    setFailed(false);
+
+    apiClient.get<Candidate | null>(path)
+      .then(data => {
+        if (active) setCurrent(data);
+      })
+      .catch(() => {
+        if (active) {
+          setFailed(true);
+          setMessage(isAr
+            ? 'تعذر تحميل العميد الحالي'
+            : 'Could not load current dean');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => { active = false; };
+  }, [path, isAr]);
+
+  useEffect(() => {
+    let active = true;
+    const term = query.trim();
+
+    setResults([]);
+    setSelected('');
+    setBusy(false);
+
+    if (!editing || term.length < 2) return;
+
+    setBusy(true);
+    setMessage('');
+
+    const timer = setTimeout(async () => {
+      try {
+        const data = await apiClient.get<Candidate[]>(
+          '/admin/college-deans/candidates?search=' +
+          encodeURIComponent(term)
+        );
+
+        if (!active) return;
+
+        if (!Array.isArray(data)) {
+          throw new Error('Invalid candidate response');
+        }
+
+        setResults(data);
+        setFailed(false);
+      } catch {
+        if (active) {
+          setFailed(true);
+          setMessage(isAr
+            ? 'تعذر البحث عن المستخدمين'
+            : 'Search failed');
+        }
+      } finally {
+        if (active) setBusy(false);
+      }
+    }, 350);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [query, editing, isAr]);
+
+  async function save() {
+    if (!selected || busy || saving) return;
+
+    setSaving(true);
+    setMessage('');
+
+    try {
+      await apiClient.post(path, { userId: selected });
+
+      const updated = await apiClient.get<Candidate | null>(path);
+
+      if (updated?.id !== selected) {
+        throw new Error('Appointment verification failed');
+      }
+
+      setCurrent(updated);
+      setEditing(false);
+      setQuery('');
+      setSelected('');
+      setFailed(false);
+      setMessage(t(
+        'تم حفظ تعيين العميد بنجاح',
+        'Dean appointment saved'
+      ));
+    } catch {
+      setFailed(true);
+      setMessage(t(
+        'تعذر تأكيد التعيين، حاول مرة أخرى',
+        'Could not confirm appointment'
+      ));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+      <h3 className="text-lg font-bold text-[#082B50]">
+        {t('إدارة عميد الكلية', 'College dean')}
+      </h3>
+
+      <div className="rounded-xl bg-slate-50 p-4">
+        <p className="text-sm text-slate-500">
+          {t('العميد الحالي', 'Current dean')}
+        </p>
+
+        <p className="mt-2 text-base font-bold">
+          {loading
+            ? t('جارٍ التحميل...', 'Loading...')
+            : current
+              ? getDemoDisplayName(current, isAr, 'college_dean')
+              : failed
+                ? t('تعذر التحقق', 'Unable to verify')
+                : t('لم يتم تعيين عميد', 'No dean appointed')}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        disabled={saving || loading}
+        onClick={() => setEditing(!editing)}
+        className="w-full rounded-xl border border-[#082B50] p-3 font-bold text-[#082B50]"
+      >
+        {editing
+          ? t('إلغاء', 'Cancel')
+          : current
+            ? t('تغيير العميد', 'Change dean')
+            : t('تعيين عميد', 'Appoint dean')}
+      </button>
+
+      {editing && (
+        <div className="space-y-3">
+          <label className="block font-medium">
+            {t('البحث عن المستخدم بالاسم', 'Search by name')}
+            <input
+              value={query}
+              disabled={saving}
+              onChange={e => setQuery(e.target.value)}
+              placeholder={t('اكتب حرفين على الأقل', 'Enter two characters')}
+              className="mt-2 block w-full rounded-xl border p-3"
+            />
+          </label>
+
+          {busy && (
+            <p role="status">{t('جارٍ البحث...', 'Searching...')}</p>
+          )}
+
+          {!busy && !failed &&
+            query.trim().length >= 2 &&
+            results.length === 0 && (
+              <p>{t('لا توجد نتائج مطابقة', 'No matching users')}</p>
+          )}
+
+          {results.map(user => (
+            <button
+              key={user.id}
+              type="button"
+              disabled={saving}
+              aria-pressed={selected === user.id}
+              onClick={() => setSelected(user.id)}
+              className={
+                'block w-full rounded-xl border p-3 text-start ' +
+                (selected === user.id
+                  ? 'border-blue-600 bg-blue-50'
+                  : 'bg-white')
+              }
+            >
+              <span className="block font-bold">
+                {getDemoDisplayName(user, isAr, 'college_dean')}
+              </span>
+              <span className="block break-all text-xs text-slate-500">
+                {user.email}
+              </span>
+            </button>
+          ))}
+
+          <button
+            type="button"
+            disabled={!selected || busy || saving}
+            onClick={() => void save()}
+            className="w-full rounded-xl bg-[#082B50] p-3 font-bold text-white disabled:opacity-40"
+          >
+            {saving
+              ? t('جارٍ الحفظ...', 'Saving...')
+              : t('تأكيد تعيين العميد', 'Confirm appointment')}
+          </button>
+        </div>
+      )}
+
+      {message && (
+        <p role="status"
+          className={failed ? 'text-red-700' : 'text-green-700'}>
+          {message}
+        </p>
+      )}
+    </section>
+  );
 }

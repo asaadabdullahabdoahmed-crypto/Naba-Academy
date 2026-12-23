@@ -1,3 +1,4 @@
+import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -309,7 +310,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                   <div className="px-4 py-2 border-b border-[#CBD5E1]">
                     <p className="text-xs font-bold text-[#1E293B] truncate">
                       {user
-                        ? (locale === 'ar' ? user.nameAr || user.nameEn : user.nameEn || user.nameAr) || user.email
+                        ? getDemoDisplayName(user, isAr)
                         : t(currentPortalObj.titleKey)}
                     </p>
                     <p className="text-[11px] text-[#64748B] mt-0.5 truncate">
