@@ -225,8 +225,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
               {isAr ? 'مدرس' : 'Instructor'}
             </option>
 
-            <option value="college_dean" disabled>
-              {isAr ? 'عميد الكلية - قريباً' : 'College dean - coming soon'}
+            <option value="college_dean">
+              {isAr ? 'عميد الكلية' : 'College Dean'}
             </option>
 
             <option value="system_admin">

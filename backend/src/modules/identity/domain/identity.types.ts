@@ -14,12 +14,14 @@ export const ACCOUNT_STATUSES: readonly AccountStatus[] = [
 ] as const;
 
 export type IdentityScopeType =
+  | 'college'
   | 'global'
   | 'department'
   | 'program'
   | 'course_offering';
 
 export const IDENTITY_SCOPE_TYPES: readonly IdentityScopeType[] = [
+  'college',
   'global',
   'department',
   'program',

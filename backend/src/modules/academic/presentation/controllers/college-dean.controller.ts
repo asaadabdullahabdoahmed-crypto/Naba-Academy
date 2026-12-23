@@ -40,9 +40,61 @@ export class CollegeDeanController {
         if (!users.length) throw new NotFoundException('User unavailable');
         const existing = await manager.query(`SELECT college_id FROM college_dean_appointments WHERE user_id=$1 AND ended_at IS NULL`, [input.userId]);
         if (existing.length && existing[0].college_id !== collegeId) throw new ConflictException('User already appointed');
-        if (existing.length) return { userId: input.userId };
-        await manager.query(`UPDATE college_dean_appointments SET ended_at=now(), ended_by=$2,end_reason='replaced' WHERE college_id=$1 AND ended_at IS NULL`, [collegeId,actor.id]);
-        await manager.query(`INSERT INTO college_dean_appointments(college_id,user_id,appointed_by) VALUES($1,$2,$3)`, [collegeId,input.userId,actor.id]);
+        const roles = await manager.query(
+          `SELECT id FROM roles WHERE code='college_dean'`
+        );
+
+        if (roles.length !== 1) {
+          throw new ConflictException('College dean role unavailable');
+        }
+
+        const roleId = roles[0].id;
+
+        if (!existing.length) {
+          await manager.query(`
+            UPDATE college_dean_appointments
+            SET ended_at=now(),
+                ended_by=$2,
+                end_reason='replaced'
+            WHERE college_id=$1 AND ended_at IS NULL
+          `, [collegeId, actor.id]);
+
+          await manager.query(`
+            INSERT INTO college_dean_appointments
+              (college_id,user_id,appointed_by)
+            VALUES($1,$2,$3)
+          `, [collegeId,input.userId,actor.id]);
+        }
+
+        await manager.query(`
+          UPDATE user_role_assignments
+          SET revoked_at=now(),
+              revoked_by_user_id=$4,
+              revocation_reason='College dean replaced'
+          WHERE role_id=$1
+            AND scope_type='college'
+            AND scope_id=$2
+            AND user_id<>$3
+            AND revoked_at IS NULL
+        `, [roleId,collegeId,input.userId,actor.id]);
+
+        await manager.query(`
+          INSERT INTO user_role_assignments
+            (
+              user_id, role_id, scope_type,
+              scope_id, assigned_by_user_id, assigned_at
+            )
+          SELECT $1,$2,'college',$3,$4,now()
+          WHERE NOT EXISTS (
+            SELECT 1 FROM user_role_assignments
+            WHERE user_id=$1
+              AND role_id=$2
+              AND scope_type='college'
+              AND scope_id=$3
+              AND revoked_at IS NULL
+          )
+        `, [input.userId,roleId,collegeId,actor.id]);
+
         return { userId: input.userId };
       });
     } catch (error) {

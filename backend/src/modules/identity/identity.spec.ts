@@ -76,6 +76,7 @@ describe('Identity Module & Persistence Architecture', () => {
 
     it('defines exact identity scope types', () => {
       expect(IDENTITY_SCOPE_TYPES).toEqual([
+        'college',
         'global',
         'department',
         'program',
