@@ -13,6 +13,12 @@ describe('Academic structure writes', () => {
     expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual(['system_admin']);
     expect(Reflect.getMetadata(PERMISSIONS_KEY, handler)).toEqual(['academic.structure.manage']);
   });
+  it.each(['getStudentPlacement', 'assignStudentPlacement'] as const)('protects student placement %s with both global permissions', method => {
+    const handler = AcademicStructureWriteController.prototype[method];
+    expect(Reflect.getMetadata(GLOBAL_ADMIN_KEY, handler)).toBe(true);
+    expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual(['system_admin']);
+    expect(Reflect.getMetadata(PERMISSIONS_KEY, handler)).toEqual(['academic.structure.manage', 'academic.users.manage']);
+  });
   const actor = '00000000-0000-4000-8000-000000000001';
   const id = '00000000-0000-4000-8000-000000000002';
   const input = { code: 'NABA', nameAr: 'نبأ', nameEn: 'Naba' };

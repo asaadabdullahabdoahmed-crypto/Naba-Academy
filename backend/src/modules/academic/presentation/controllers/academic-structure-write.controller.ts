@@ -1,4 +1,4 @@
-import { Body, Controller, Param, ParseEnumPipe, ParseUUIDPipe, Post, UseGuards, UsePipes, ValidationPipe } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, ParseEnumPipe, ParseUUIDPipe, Post, UseGuards, UsePipes, ValidationPipe } from '@nestjs/common';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
 import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
 import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
@@ -7,13 +7,34 @@ import { SessionAuthGuard } from '../../../identity/presentation/guards/session-
 import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import { AcademicStructureWriteService } from '../../application/academic-structure-write.service';
-import { CreateAcademicTermDto, CreateCourseOfferingDto, CreateStructureDto, RenameStructureDto, StructureKind } from '../dto/academic-structure-write.dto';
+import { AssignStudentPlacementDto, CreateAcademicTermDto, CreateCourseOfferingDto, CreateStructureDto, RenameStructureDto, StructureKind } from '../dto/academic-structure-write.dto';
 
 @Controller('admin/academic-structure')
 @UseGuards(SessionAuthGuard, RolesGuard)
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
 export class AcademicStructureWriteController {
   constructor(private readonly structure: AcademicStructureWriteService) {}
+
+  @Get('students/:userId/placement')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage', 'academic.users.manage')
+  @Header('Cache-Control', 'no-store')
+  getStudentPlacement(@Param('userId', new ParseUUIDPipe({ version: '4' })) userId: string) {
+    return this.structure.getStudentPlacement(userId);
+  }
+
+  @Post('students/:userId/placement')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.structure.manage', 'academic.users.manage')
+  assignStudentPlacement(
+    @Param('userId', new ParseUUIDPipe({ version: '4' })) userId: string,
+    @Body() input: AssignStudentPlacementDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.structure.assignStudentPlacement(userId, input.programId, user.id);
+  }
 
   @Post(':kind')
   @Roles('system_admin')

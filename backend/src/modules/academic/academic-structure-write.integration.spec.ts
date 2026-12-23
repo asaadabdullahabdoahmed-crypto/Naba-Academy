@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { join } from 'node:path';
 import { DataSource } from 'typeorm';
@@ -143,6 +143,32 @@ integration('Academic structure writes (disposable PostgreSQL)', () => {
       ]));
     }
   });
+  it('assigns an eligible student to one program atomically and preserves existing placement', async () => {
+    const names = { nameAr: 'اختبار الطالب', nameEn: 'Student placement test' };
+    const u = await service.create(StructureKind.Universities, { ...names, code: 'PL-U' }, actorId);
+    const c = await service.create(StructureKind.Colleges, { ...names, code: 'PL-C', parentId: u.id }, actorId);
+    const d = await service.create(StructureKind.Departments, { ...names, code: 'PL-D', parentId: c.id }, actorId);
+    const l = await service.create(StructureKind.Credentials, { ...names, code: 'PL-L' }, actorId);
+    const program = await service.create(StructureKind.Programs, { ...names, code: 'PL-P', parentId: d.id, credentialLevelId: l.id }, actorId);
+    const other = await service.create(StructureKind.Programs, { ...names, code: 'PL-P2', parentId: d.id, credentialLevelId: l.id }, actorId);
+    const studentId = '00000000-0000-4000-8000-000000000067';
+    await db.query(`INSERT INTO users (id,national_id,name_ar,name_en,email,normalized_email,password_hash,account_status,email_verified_at)
+      VALUES ($1,'PLACEMENT-STUDENT','طالب اختبار','Test student','placement@example.test','placement@example.test','synthetic-test-hash','active',now())`, [studentId]);
+    await expect(service.assignStudentPlacement(studentId,program.id,actorId)).rejects.toBeInstanceOf(ForbiddenException);
+    await db.query(`INSERT INTO user_role_assignments (user_id,role_id,scope_type,scope_id)
+      SELECT $1,id,'global',NULL FROM roles WHERE code='student'`, [studentId]);
+    expect(await service.getStudentPlacement(studentId)).toEqual({ current: null });
+    const [first, second] = await Promise.all([
+      service.assignStudentPlacement(studentId,program.id,actorId),
+      service.assignStudentPlacement(studentId,program.id,actorId),
+    ]);
+    expect(first.id).toBe(second.id);
+    expect(await service.getStudentPlacement(studentId)).toMatchObject({current:{id:first.id,programId:program.id}});
+    await expect(service.assignStudentPlacement(studentId,other.id,actorId)).rejects.toBeInstanceOf(ConflictException);
+    const [audit] = await db.query("SELECT count(*)::int AS count FROM complete_academic_audit_events WHERE action='ACADEMIC_STUDENT_PLACEMENT_CREATED' AND entity_id=$1", [first.id]);
+    expect(audit.count).toBe(1);
+  });
+
   it('creates a term and offering, validates dates and transitions, and persists their audit events', async () => {
     const names = { nameAr: 'اختبار التقويم', nameEn: 'Calendar test' };
     const u = await service.create(StructureKind.Universities, { ...names, code: 'CAL-U' }, actorId);

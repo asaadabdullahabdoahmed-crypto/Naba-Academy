@@ -66,3 +66,8 @@ export class CreateCourseOfferingDto {
   @Matches(/\S/)
   code!: string;
 }
+
+export class AssignStudentPlacementDto {
+  @IsUUID('4')
+  programId!: string;
+}

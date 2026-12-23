@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager } from 'typeorm';
 import { CreateAcademicTermDto, CreateCourseOfferingDto, CreateStructureDto, RenameStructureDto, StructureKind } from '../presentation/dto/academic-structure-write.dto';
@@ -66,6 +66,65 @@ export class AcademicStructureWriteService {
       'INSERT INTO "complete_academic_audit_events" ("actor_user_id","action","entity_type","entity_id","details") VALUES ($1,$2,$3,$4,$5)',
       [actorId, action, entity, id, JSON.stringify(details)],
     );
+  }
+
+  async getStudentPlacement(userId: string) {
+    this.assertEnabled();
+    const rows = await this.dataSource.query(
+      `SELECT sp.id,sp.academic_program_id AS "programId",sp.effective_from::text AS "effectiveFrom",
+        p.name_ar AS "nameAr", p.name_en AS "nameEn",p.code
+       FROM student_academic_placements sp JOIN academic_programs p ON p.id=sp.academic_program_id
+       WHERE sp.user_id=$1 AND sp.effective_to IS NULL`, [userId]);
+    return { current: (rows[0] ?? null) as { id: string; programId: string; effectiveFrom: string; nameAr: string; nameEn: string; code: string } | null };
+  }
+
+  /**
+   * Initial placement only. Lock the student, validate the active program and
+   * existing scoped student role, preserve history and audit the mutation.
+   * Transfers are a separate lifecycle and are deliberately not implicit.
+   */
+  async assignStudentPlacement(userId: string, programId: string, actorId: string): Promise<{ id: string }> {
+    this.assertEnabled();
+    return this.dataSource.transaction(async manager => {
+      const users = await manager.query(
+        "SELECT id FROM users WHERE id=$1 AND account_status='active' AND email_verified_at IS NOT NULL FOR UPDATE",
+        [userId]);
+      if (!users.length) throw new BadRequestException('An active verified student account is required');
+      const programs = await manager.query(
+        `SELECT p.id,p.department_id FROM academic_programs p
+        JOIN departments d ON d.id=p.department_id
+        JOIN colleges c ON c.id=d.college_id
+        LEFT JOIN universities u ON u.id=c.university_id
+        JOIN credential_levels l ON l.id=p.credential_level_id
+        WHERE p.id=$1 AND p.status='active' AND p.deleted_at IS NULL
+          AND d.status='active' AND d.deleted_at IS NULL AND c.status='active' AND c.deleted_at IS NULL
+          AND (c.university_id IS NULL OR (u.status='active' AND u.deleted_at IS NULL))
+          AND l.status='active' AND l.deleted_at IS NULL FOR SHARE OF p,d,c,l`, [programId]);
+      if (!programs.length) throw new BadRequestException('The academic program is unavailable');
+      const studentRole = await manager.query(
+        `SELECT a.id FROM user_role_assignments a JOIN roles r ON r.id=a.role_id
+         WHERE a.user_id=$1 AND a.revoked_at IS NULL AND a.assigned_at<=now() AND r.code='student'
+         AND ((a.scope_type='global' AND a.scope_id IS NULL)
+           OR (a.scope_type='department' AND a.scope_id=$2)
+           OR (a.scope_type='program' AND a.scope_id=$3)) FOR SHARE OF a`,
+        [userId, programs[0].department_id, programId]);
+      if (!studentRole.length) throw new ForbiddenException('An active matching student role is required');
+      const current = await manager.query(
+        'SELECT id,academic_program_id FROM student_academic_placements WHERE user_id=$1 AND effective_to IS NULL FOR UPDATE', [userId]);
+      if (current.length) {
+        if (current[0].academic_program_id === programId) return { id: current[0].id };
+        throw new ConflictException('An existing student placement cannot be transferred implicitly');
+      }
+      const overlapping = await manager.query(
+        'SELECT id FROM student_academic_placements WHERE user_id=$1 AND effective_to > CURRENT_DATE LIMIT 1', [userId]);
+      if (overlapping.length) throw new ConflictException('A recorded placement overlaps the requested effective date');
+      const [placed] = await manager.query(
+        `INSERT INTO student_academic_placements (user_id,academic_program_id,effective_from,created_by_user_id)
+         VALUES ($1,$2,CURRENT_DATE,$3) RETURNING id`, [userId, programId, actorId]);
+      await this.audit(manager, actorId, 'ACADEMIC_STUDENT_PLACEMENT_CREATED', 'student_academic_placements', placed.id,
+        { userId, programId });
+      return { id: placed.id };
+    });
   }
 
   async create(kind: StructureKind, input: CreateStructureDto, actorId: string): Promise<{ id: string }> {

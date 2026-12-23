@@ -1,6 +1,7 @@
 import React, { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CircleAlert, UserRound } from 'lucide-react';
+import { AcademicStudentPlacementEditor } from '../../components/academic/AcademicStudentPlacementEditor';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { ConfirmationDialog } from '../../components/ui/dialog/ConfirmationDialog';
 import { useToast } from '../../components/ui/toast';
@@ -180,6 +181,11 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
             </dl>
           </div>}
         </section>
+
+        {account?.accountStatus === 'active' && account.emailVerifiedAt &&
+          account.roles.some(role => role.code === 'student') &&
+          import.meta.env.VITE_ACADEMIC_STRUCTURE_WRITES_ENABLED === 'true' &&
+          <AcademicStudentPlacementEditor key={account.id} userId={account.id} />}
 
         {account && <section className="rounded-2xl border border-[#DCE3EB] bg-white p-6 shadow-xs">
           <h2 className="text-base font-bold text-[#102033]">{t('views.admin.adminPortalStatus.roles')}</h2>

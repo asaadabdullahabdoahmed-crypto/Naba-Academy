@@ -410,11 +410,11 @@ export class CompleteAcademicService {
     const boundedLimit = Math.min(Math.max(Number.isInteger(limit) ? limit : 100, 1), 100);
     return this.dataSource.query(`
       SELECT DISTINCT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
-             p.id AS "placementId",p.program_id AS "programId",p.status AS "placementStatus"
+             p.id AS "placementId",p.academic_program_id AS "programId",CASE WHEN p.id IS NOT NULL THEN 'active' ELSE NULL END AS "placementStatus"
       FROM users u
       JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
       JOIN roles r ON r.id=ura.role_id AND r.code='student'
-      LEFT JOIN student_academic_placements p ON p.student_user_id=u.id AND p.status='active'
+      LEFT JOIN student_academic_placements p ON p.user_id=u.id AND p.effective_to IS NULL
       WHERE ($1::text IS NULL OR u.email ILIKE '%'||$1||'%' OR u.national_id::text ILIKE '%'||$1||'%')
       ORDER BY u.email
       LIMIT $2
