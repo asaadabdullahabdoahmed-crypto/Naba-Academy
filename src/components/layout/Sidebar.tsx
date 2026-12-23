@@ -23,6 +23,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const config = PORTAL_CONFIGS[portalKey] || PORTAL_CONFIGS.student;
   const settingsUnavailable = portalKey === 'instructor' || portalKey === 'admin';
 
+  // Enable only the academic modules currently under validation.
+  const enabledAdminItems = new Set([
+    'adm-dash',
+    'adm-dept',
+  ]);
+
+  const visibleItems = portalKey === 'admin'
+    ? config.items.filter(item => enabledAdminItems.has(item.id))
+    : config.items;
+
   const currentPath = location.pathname;
 
   return (
@@ -72,7 +82,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Navigation List */}
         <nav aria-label={isAr ? 'التنقل الرئيسي' : 'Primary navigation'} className="portal-sidebar__nav flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-1 scrollbar-thin">
-          {config.items.map((item: NavItem) => {
+          {visibleItems.map((item: NavItem) => {
             const translated = t(item.titleKey);
             const label = translated === item.titleKey ? (isAr ? item.titleAr : item.titleEn) : translated;
             const targetUrl = `/${locale}${item.path}`;
@@ -126,6 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* Bottom Helper / Settings Area */}
+        {portalKey !== "admin" && (
         <div className="portal-sidebar__footer shrink-0 p-3 border-t border-white/10 bg-[#061E38]/70">
           <Link
             to={`/${locale}/${portalKey}/settings`}
@@ -140,6 +151,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             )}
           </Link>
         </div>
+        )}
       </aside>
     </>
   );
