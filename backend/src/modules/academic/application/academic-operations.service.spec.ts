@@ -44,6 +44,7 @@ describe('AcademicOperationsService feature gate', () => {
       ),
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     await expect(operations.ensureDefaultSection('offering', 30, principal)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(operations.adminEnrollStudentByEmail('section', 'student@example.test', principal)).rejects.toBeInstanceOf(ServiceUnavailableException);
     await expect(operations.listAssignmentCandidates('offering', 'teacher', query, principal)).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(authorization.assertScopedPermission).not.toHaveBeenCalled();
     expect(dataSource.getRepository).not.toHaveBeenCalled();

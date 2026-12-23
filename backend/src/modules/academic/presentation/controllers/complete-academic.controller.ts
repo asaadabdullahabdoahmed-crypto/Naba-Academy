@@ -10,7 +10,7 @@ import { UserEntity } from '../../../identity/infrastructure/persistence/entitie
 import {
   SubmitAdmissionDto, DecideAdmissionDto, PostFinanceDto, RequestDocumentDto,
   SendMessageDto, OpenSurveyDto, SurveyResponseDto, SubmitClearanceDto, LibraryResourceQueryDto,
-  CreateLibraryResourceDto, UpdateUserAccountStatusDto, UserRoleAssignmentDto,
+  CreateLibraryResourceDto, UpdateUserAccountStatusDto, UserRoleAssignmentDto, AdminUsersQueryDto,
 } from '../dto/complete-academic.dto';
 
 @Controller()
@@ -163,8 +163,8 @@ export class CompleteAcademicController {
   @Roles('system_admin')
   @RequireGlobalAdmin()
   @Permissions('academic.users.manage')
-  listUsers(@CurrentUser() user: UserEntity) {
-    return this.academic.listUsersForAdministration(user);
+  listUsers(@CurrentUser() user: UserEntity, @Query() query: AdminUsersQueryDto) {
+    return this.academic.listUsersForAdministration(user, query);
   }
 
   @Get('admin/users/:userId')

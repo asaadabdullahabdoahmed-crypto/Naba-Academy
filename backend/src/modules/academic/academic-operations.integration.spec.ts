@@ -334,6 +334,10 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
     await expect(service.ensureDefaultSection(secondOfferingId, 1, admin)).rejects.toThrow();
     const teacherOptions = await service.listAssignmentCandidates(offeringId, 'teacher', new AcademicOperationsQueryDto(), admin);
     expect(teacherOptions.data.map(row => row.id).sort()).toEqual([teacher.id, unassignedTeacher.id].sort());
+    const byName = Object.assign(new AcademicOperationsQueryDto(), { search: 'Unassigned Teacher' });
+    expect((await service.listAssignmentCandidates(offeringId, 'teacher', byName, admin)).data)
+      .toEqual([expect.objectContaining({ id: unassignedTeacher.id, nameEn: 'Unassigned Teacher' })]);
+    expect(teacherOptions.data[0]).not.toHaveProperty('email');
     const studentOptions = await service.listAssignmentCandidates(offeringId, 'student', new AcademicOperationsQueryDto(), admin);
     expect(studentOptions.data.map(row => row.id).sort()).toEqual([studentA.id, studentB.id].sort());
     await expect(service.listAssignmentCandidates(secondOfferingId, 'student', new AcademicOperationsQueryDto(), admin)).rejects.toThrow();
@@ -350,6 +354,8 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
       enrollmentClosesAt: window.enrollmentClosesAt,
     });
     await service.assignTeacher(section.id, teacher.id, admin);
+    expect((await service.listAssignmentCandidates(offeringId, 'teacher', new AcademicOperationsQueryDto(), admin)).data.map(row => row.id))
+      .toEqual([unassignedTeacher.id]);
     await expect(service.assignTeacher(section.id, teacher.id, admin)).rejects.toThrow(
       'already assigned',
     );
@@ -413,6 +419,8 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
       [section.id],
     )) as Array<{ count: number }>;
     expect(activeCount.count).toBe(1);
+    expect((await service.listAssignmentCandidates(offeringId, 'student', new AcademicOperationsQueryDto(), admin)).data.map(row => row.id))
+      .toEqual([losers[0].id]);
 
     await expect(
       service.enrollStudent(section.id, winners[0].user),
@@ -465,5 +473,38 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
     )) as Array<{ count: number }>;
     expect(auditCount.count).toBeGreaterThanOrEqual(7);
     expect(programId).toBeTruthy();
+  });
+
+  it('allows scoped manual email admission before placement without granting self-registration', async () => {
+    // An existing multi-role identity receives a global student role.
+    await queryRunner.query(`
+      INSERT INTO user_role_assignments (user_id,role_id,scope_type,scope_id)
+      SELECT $1,id,'global',NULL FROM roles WHERE code='student'
+    `, [unassignedTeacher.id]);
+    const section = await service.createSection({
+      courseOfferingId: offeringId, code: 'OPS-EMAIL', capacity: 1, schedule: [],
+    }, admin);
+    await service.setSectionStatus(section.id, 'open', admin);
+    // No registration window or academic placement is created by manual admission.
+    expect((await service.listAvailableSections(new AcademicOperationsQueryDto(), unassignedTeacher)).data).toEqual([]);
+    await expect(service.enrollStudent(section.id, unassignedTeacher)).rejects.toThrow('active placement');
+    await expect(service.getSection(section.id, unassignedTeacher)).rejects.toThrow();
+    await expect(service.adminEnrollStudentByEmail(section.id, unassignedTeacher.email, unassignedTeacher)).rejects.toThrow();
+    await expect(service.adminEnrollStudentByEmail(section.id, teacher.email, admin)).rejects.toThrow();
+    await expect(service.adminEnrollStudentByEmail(section.id, 'missing@example.test', admin)).rejects.toThrow('verified student');
+    const admitted = await service.adminEnrollStudentByEmail(section.id, unassignedTeacher.email.toUpperCase(), admin);
+    expect(admitted.status).toBe('active');
+    expect(await service.getSection(section.id, unassignedTeacher)).toMatchObject({ id: section.id });
+    expect((await service.listMyEnrollments(new AcademicOperationsQueryDto(), unassignedTeacher)).data.map(row => row.enrollmentId))
+      .toContain(admitted.enrollmentId);
+    await expect(service.adminEnrollStudentByEmail(section.id, unassignedTeacher.email, admin)).rejects.toThrow('already enrolled');
+    await expect(service.adminCancelEnrollment(admitted.enrollmentId, 'manual correction', admin)).resolves.toMatchObject({ status: 'cancelled' });
+    await expect(service.getSection(section.id, unassignedTeacher)).rejects.toThrow();
+    const [placement] = await queryRunner.query('SELECT count(*)::int AS count FROM student_academic_placements WHERE user_id=$1', [unassignedTeacher.id]);
+    expect(placement.count).toBe(0);
+    const [audit] = await queryRunner.query(
+      "SELECT details FROM academic_operation_audit_events WHERE target_user_id=$1 AND event_type='student_enrolled' ORDER BY created_at DESC LIMIT 1",
+      [unassignedTeacher.id]);
+    expect(audit.details.manualEnrollment).toBe(true);
   });
 });

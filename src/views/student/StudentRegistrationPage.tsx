@@ -194,7 +194,7 @@ export const StudentRegistrationPage: React.FC<StudentRegistrationPageProps> = (
 
               {sections.length === 0 ? (
                 <p role="status" className="rounded-xl bg-[#F1F5F9] p-5 text-sm leading-6 text-[#64748B]">
-                  {text('No available sections were returned for this search and academic placement.', 'لم تُرجع الخدمة شعباً متاحة لهذا البحث والتسكين الأكاديمي.')}
+                  {text('No available sections were returned for this search and academic placement.', 'لا توجد مقررات متاحة للتسجيل الذاتي حاليًا. يمكن للإدارة تسجيلك مباشرة في المقررات.')}
                 </p>
               ) : (
                 <div className="grid gap-3 xl:grid-cols-2">

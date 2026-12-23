@@ -45,7 +45,11 @@ export function AcademicStructureEditor({ kind, parentId, row, isAr, onSaved, on
         : null;
       if (!controller.signal.aborted) {
         setParentName(isAr ? parent.nameAr : parent.nameEn);
-        if (credentials) setLevels(credentials.data.filter(item => item.status === 'active'));
+        if (credentials) {
+          const activeLevels = credentials.data.filter(item => item.status === 'active');
+          setLevels(activeLevels);
+          if (credentials.meta.totalItems === 1 && activeLevels.length === 1) setLevel(activeLevels[0].id);
+        }
       }
     };
     void load().catch(() => {
@@ -112,6 +116,7 @@ export function AcademicStructureEditor({ kind, parentId, row, isAr, onSaved, on
             <option value="">{t('اختر مؤهلاً معتمداً', 'Select an approved level')}</option>
             {levels.map(item => <option key={item.id} value={item.id}>{isAr ? item.nameAr : item.nameEn}</option>)}
           </select>
+          {!loading && !levels.length && <span role="status" className="text-amber-700">{t('أضف مستوى مؤهل معتمدًا أولًا.', 'Create an approved credential level first.')}</span>}
         </label>
       )}
       {!editing && kind === 'credentials' && (

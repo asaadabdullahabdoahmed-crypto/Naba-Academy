@@ -12,7 +12,7 @@ vi.mock('../../hooks/useAcademicReference', () => ({
   }),
 }));
 vi.mock('../../services/academicOperationsClient', () => ({ academicOperationsClient: {
-  ensureDefaultSection: vi.fn(), openSection: vi.fn(), updateSection: vi.fn(), getSection: vi.fn(),
+  ensureDefaultSection: vi.fn(), openSection: vi.fn(), updateSection: vi.fn(), getSection: vi.fn(), adminEnrollStudentByEmail: vi.fn(),
 }}));
 
 describe('Simplified course management', () => {
@@ -31,4 +31,24 @@ describe('Simplified course management', () => {
     expect(operations.openSection).not.toHaveBeenCalled();
     expect(screen.queryByText('existing')).toBeNull();
   });
+  it('submits direct enrollment by verified account email without opening public registration', async () => {
+    const section = {
+      id: 'existing', courseOfferingId: 'offer-1', capacity: 30, status: 'open',
+      activeEnrollmentCount: 0, enrollmentOpensAt: null, enrollmentClosesAt: null,
+      term: { status: 'active' },
+    } as never;
+    vi.mocked(operations.ensureDefaultSection).mockResolvedValue(section);
+    vi.mocked(operations.getSection).mockResolvedValue(section);
+    vi.mocked(operations.adminEnrollStudentByEmail).mockResolvedValue({ enrollmentId: 'enrollment' });
+    render(<AcademicCourseAssignments offeringId="offer-1" offeringStatus="open"/>);
+    fireEvent.click(screen.getByRole('button', {name: 'Manage this course'}));
+    const email = await screen.findByLabelText('Student email');
+    fireEvent.change(email, { target: { value: 'student@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enroll student now' }));
+    await waitFor(() => expect(operations.adminEnrollStudentByEmail).toHaveBeenCalledWith('existing', 'student@example.test'));
+    expect(operations.updateSection).not.toHaveBeenCalled();
+    expect(operations.openSection).not.toHaveBeenCalled();
+    await screen.findByText('Student enrolled directly.');
+  });
+
 });

@@ -32,6 +32,8 @@ export interface AcademicOperationAuditDetails {
   status?: string;
   assignmentId?: string;
   enrollmentId?: string;
+  manualEnrollment?: boolean;
+  manualCancellation?: boolean;
   reason?: string | null;
 }
 

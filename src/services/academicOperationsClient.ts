@@ -12,7 +12,7 @@ import type {
 import type { AcademicCatalogPage } from '../contracts/academicCatalog';
 import { apiClient } from './apiClient';
 
-export interface AcademicAssignmentCandidate { id: string; nameAr: string; nameEn: string; email: string }
+export interface AcademicAssignmentCandidate { id: string; nameAr: string; nameEn: string }
 
 export interface AcademicOperationsQuery {
   page?: number;
@@ -95,6 +95,9 @@ export const academicOperationsClient = {
 
   adminEnrollStudent: (sectionId: string, studentUserId: string) =>
     apiClient.post(`/academic/sections/${encodeURIComponent(sectionId)}/enrollments`, { studentUserId }),
+
+  adminEnrollStudentByEmail: (sectionId: string, email: string) =>
+    apiClient.post(`/academic/sections/${encodeURIComponent(sectionId)}/enrollments/by-email`, { email }),
 
   adminCancelEnrollment: (enrollmentId: string, reason?: string) =>
     apiClient.delete(`/academic/enrollments/${encodeURIComponent(enrollmentId)}`, {

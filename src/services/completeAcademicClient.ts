@@ -150,12 +150,16 @@ export async function getInstitutionalReport() {
   return apiRequest<{ users: number; admissions: number; financeEntries: number; documents: number; surveys: number; libraryReservations: number; graduationClearances: number }>('/academic/reports/summary');
 }
 
-export async function listAdministrationUsers() {
-  return apiRequest<Array<{ id:string; email:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>>('/admin/users');
+export async function listAdministrationUsers(query: { search?: string; role?: 'student' } = {}, signal?: AbortSignal) {
+  const params = new URLSearchParams();
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.role) params.set('role', query.role);
+  const suffix = params.size ? `?${params.toString()}` : '';
+  return apiRequest<Array<{ id:string; email:string; nameAr?:string; nameEn?:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>>('/admin/users' + suffix, { signal, cache: 'no-store' });
 }
 
 export async function getAdministrationUser(userId: string) {
-  return apiRequest<{ id:string; email:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>(`/admin/users/${encodeURIComponent(userId)}`);
+  return apiRequest<{ id:string; email:string; nameAr?:string; nameEn?:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>(`/admin/users/${encodeURIComponent(userId)}`);
 }
 
 export async function updateAdministrationUserStatus(userId: string, status: 'active' | 'disabled') {

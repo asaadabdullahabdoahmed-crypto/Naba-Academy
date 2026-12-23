@@ -129,6 +129,18 @@ describe('CompleteAcademicService', () => {
     );
   });
 
+  it('searches the administration directory across names and email and filters active student roles', async () => {
+    const query = jest.fn().mockResolvedValue([]);
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never, repo() as never,
+      repo() as never, { query } as unknown as DataSource, config(true),
+    );
+    await expect(service.listUsersForAdministration(activeStudent, { search: '  student@example.test  ', role: 'student' })).resolves.toEqual([]);
+    expect(query).toHaveBeenCalledWith(expect.stringContaining('sr.code=$2'), ['student@example.test', 'student']);
+    expect(query.mock.calls[0][0]).toContain('LIMIT 100');
+  });
+
   it('returns an administrative account with active roles and reports missing accounts', async () => {
     const account = {
       id: 'account-1',

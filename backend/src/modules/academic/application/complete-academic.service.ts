@@ -361,29 +361,35 @@ export class CompleteAcademicService {
     };
   }
 
-  async listUsersForAdministration(actor: UserEntity) {
+  async listUsersForAdministration(actor: UserEntity, query: { search?: string; role?: 'student' } = {}) {
     this.assertEnabled();
     this.assertActive(actor);
     return this.dataSource.query(`
-      SELECT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
+      SELECT u.id,u.email,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
              COALESCE(json_agg(DISTINCT jsonb_build_object(
                'code',r.code,'nameEn',r.name_en,'nameAr',r.name_ar,
                'scopeType',ura.scope_type,'scopeId',ura.scope_id
              )) FILTER (WHERE r.id IS NOT NULL),'[]'::json) AS roles
       FROM users u
-      LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
+      LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL AND ura.assigned_at<=now()
       LEFT JOIN roles r ON r.id=ura.role_id
-      GROUP BY u.id,u.email,u.account_status,u.email_verified_at
-      ORDER BY u.email
+      WHERE ($1::text='' OR strpos(lower(u.name_ar),lower($1))>0
+        OR strpos(lower(u.name_en),lower($1))>0 OR strpos(lower(u.email),lower($1))>0)
+        AND ($2::text IS NULL OR EXISTS (
+          SELECT 1 FROM user_role_assignments sa JOIN roles sr ON sr.id=sa.role_id
+          WHERE sa.user_id=u.id AND sa.revoked_at IS NULL AND sa.assigned_at<=now() AND sr.code=$2
+        ))
+      GROUP BY u.id,u.email,u.name_ar,u.name_en,u.account_status,u.email_verified_at
+      ORDER BY u.name_ar,u.name_en,u.id
       LIMIT 100
-    `);
+    `, [query.search?.trim() || '', query.role ?? null]);
   }
 
   async getUserForAdministration(userId: string, actor: UserEntity) {
     this.assertEnabled();
     this.assertActive(actor);
     const users = await this.dataSource.query(`
-      SELECT u.id,u.email,u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
+      SELECT u.id,u.email,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
              COALESCE(json_agg(DISTINCT jsonb_build_object(
                'code',r.code,'nameEn',r.name_en,'nameAr',r.name_ar,
                'scopeType',ura.scope_type,'scopeId',ura.scope_id
@@ -392,10 +398,12 @@ export class CompleteAcademicService {
       LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
       LEFT JOIN roles r ON r.id=ura.role_id
       WHERE u.id=$1
-      GROUP BY u.id,u.email,u.account_status,u.email_verified_at
+      GROUP BY u.id,u.email,u.name_ar,u.name_en,u.account_status,u.email_verified_at
     `, [userId]) as Array<{
       id: string;
       email: string;
+      nameAr: string;
+      nameEn: string;
       accountStatus: string;
       emailVerifiedAt: Date | null;
       roles: Array<{ code: string; nameEn: string; nameAr: string; scopeType: string; scopeId: string | null }>;

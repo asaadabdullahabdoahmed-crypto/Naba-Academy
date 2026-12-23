@@ -317,6 +317,17 @@ export const Topbar: React.FC<TopbarProps> = ({
                     </p>
                   </div>
 
+                  <div className="lg:hidden border-b border-[#CBD5E1] py-1">
+                    <p className="px-4 py-2 text-xs font-bold text-[#64748B]">{d.common.selectPortal}</p>
+                    {portalsList.filter(portal => portal.key !== 'public' && canAccessPortal(user?.roles ?? [], portal.key)).map(portal => (
+                      <Link key={portal.key} to={portal.path} onClick={() => setIsUserDropdownOpen(false)}
+                        aria-current={currentPortalKey === portal.key ? 'page' : undefined}
+                        className={`flex min-h-11 items-center gap-2 px-4 text-sm ${currentPortalKey === portal.key ? 'bg-sky-50 font-bold text-[#09294D]' : 'hover:bg-slate-50'}`}>
+                        <portal.icon size={17} aria-hidden="true"/>
+                        <span>{t(portal.titleKey)}</span>
+                      </Link>
+                    ))}
+                  </div>
                   <div className="py-1">
                     <Link
                       to={`/${locale}/${currentPortalKey}/profile`}

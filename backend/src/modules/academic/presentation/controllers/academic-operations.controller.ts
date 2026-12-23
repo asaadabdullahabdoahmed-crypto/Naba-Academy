@@ -21,6 +21,7 @@ import { AcademicOperationsService } from '../../application/academic-operations
 import {
   AcademicOperationsQueryDto,
   AdminEnrollStudentDto,
+  AdminEnrollByEmailDto,
   AssignTeacherDto,
   AvailableSectionsQueryDto,
   CancelEnrollmentDto,
@@ -166,6 +167,17 @@ export class AcademicOperationsController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.operations.adminEnrollStudent(sectionId, input.studentUserId, user);
+  }
+
+  @Post('academic/sections/:sectionId/enrollments/by-email')
+  @Roles('system_admin', 'department_head')
+  @Permissions('academic.enrollments.manage')
+  enrollStudentByEmail(
+    @Param('sectionId', new ParseUUIDPipe({ version: '4' })) sectionId: string,
+    @Body() input: AdminEnrollByEmailDto,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.operations.adminEnrollStudentByEmail(sectionId, input.email, user);
   }
 
   @Patch('academic/sections/:sectionId')

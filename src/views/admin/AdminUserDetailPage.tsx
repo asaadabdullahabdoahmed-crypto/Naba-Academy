@@ -1,6 +1,8 @@
 import React, { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CircleAlert, UserRound } from 'lucide-react';
+import { roleLabel, scopeLabel } from '../../services/academicRoleLabels';
+import { AcademicCatalogSelectors, type AcademicCatalogSelection } from '../../components/academic/AcademicCatalogSelectors';
 import { AcademicStudentPlacementEditor } from '../../components/academic/AcademicStudentPlacementEditor';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { ConfirmationDialog } from '../../components/ui/dialog/ConfirmationDialog';
@@ -44,6 +46,11 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
   const [roleCode, setRoleCode] = useState<AdministrationRoleCode>('student');
   const [scopeType, setScopeType] = useState<AdministrationScopeType>('global');
   const [scopeId, setScopeId] = useState('');
+  const [scopeSelection, setScopeSelection] = useState<AcademicCatalogSelection>({
+    universityId: null, collegeId: null, departmentId: null, programId: null,
+  });
+  const namedScope = import.meta.env.VITE_ACADEMIC_CATALOG_READS_ENABLED === 'true' && (scopeType === 'department' || scopeType === 'program');
+  const resolvedScopeId = namedScope ? (scopeType === 'department' ? scopeSelection.departmentId : scopeSelection.programId) ?? '' : scopeId.trim();
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
   const refreshAccount = useCallback(async () => {
@@ -75,7 +82,7 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
       await assignAdministrationUserRole(account.id, {
         roleCode,
         scopeType,
-        scopeId: scopeType === 'global' ? null : scopeId.trim(),
+        scopeId: scopeType === 'global' ? null : resolvedScopeId,
       });
       setScopeId('');
       toast.success(t('views.admin.adminPortalStatus.roleAssigned'));
@@ -115,8 +122,8 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
     const roleName = isAr ? role.nameAr || role.nameEn : role.nameEn || role.nameAr;
     const scope = role.scopeType === 'global'
       ? t('views.admin.adminPortalStatus.globalScope')
-      : `${role.scopeType}: ${role.scopeId || '—'}`;
-    return `${roleName || role.code} · ${scope}`;
+      : `${scopeLabel(role.scopeType, isAr)}: ${role.scopeId || '—'}`;
+    return `${roleName || roleLabel(role.code, isAr)} · ${scope}`;
   };
 
   const getRevokeInput = (role: AccountRole): AdministrationRoleAssignmentInput | null => {
@@ -159,7 +166,7 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
               <div className="flex items-center gap-3">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EFF3F8] text-[#082B50]"><UserRound size={20} /></span>
                 <div>
-                  <h2 className="text-base font-bold text-[#102033]">{t('views.admin.adminPortalStatus.userAccountDetails')}</h2>
+                  <h2 className="text-base font-bold text-[#102033]">{(isAr ? account.nameAr || account.nameEn : account.nameEn || account.nameAr) || t('views.admin.adminPortalStatus.userAccountDetails')}</h2>
                   <p className="mt-1 break-all text-sm text-[#607086]">{account.email}</p>
                 </div>
               </div>
@@ -210,20 +217,23 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
             <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
               <span>{t('views.admin.adminPortalStatus.role')}</span>
               <select value={roleCode} onChange={(event) => setRoleCode(event.target.value as AdministrationRoleCode)} className={inputClassName}>
-                {(['system_admin', 'department_head', 'instructor', 'student'] as const).map((role) => <option key={role} value={role}>{role}</option>)}
+                {(['system_admin', 'department_head', 'instructor', 'student'] as const).map((role) => <option key={role} value={role}>{roleLabel(role, isAr)}</option>)}
               </select>
             </label>
             <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
               <span>{t('views.admin.adminPortalStatus.scope')}</span>
-              <select value={scopeType} onChange={(event) => setScopeType(event.target.value as AdministrationScopeType)} className={inputClassName}>
-                {(['global', 'department', 'program', 'course_offering'] as const).map((scope) => <option key={scope} value={scope}>{scope}</option>)}
+              <select value={scopeType} onChange={(event) => { setScopeType(event.target.value as AdministrationScopeType); setScopeId(''); setScopeSelection({ universityId: null, collegeId: null, departmentId: null, programId: null }); }} className={inputClassName}>
+                {(['global', 'department', 'program', 'course_offering'] as const).map((scope) => <option key={scope} value={scope}>{scopeLabel(scope, isAr)}</option>)}
               </select>
             </label>
-            {scopeType !== 'global' && <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
+            {namedScope && <div className="sm:col-span-3">
+              <AcademicCatalogSelectors value={scopeSelection} onChange={setScopeSelection} includeProgram={scopeType === 'program'} autoSelectSingle selectionOnlyNotice={false}/>
+            </div>}
+            {scopeType !== 'global' && !namedScope && <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
               <span>{t('views.admin.adminPortalStatus.scopeId')}</span>
               <input required value={scopeId} onChange={(event) => setScopeId(event.target.value)} className={inputClassName} />
             </label>}
-            <button type="submit" disabled={isSaving || (scopeType !== 'global' && !scopeId.trim())} className="min-h-10 rounded-lg bg-[#082B50] px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-3 sm:justify-self-start">
+            <button type="submit" disabled={isSaving || (scopeType !== 'global' && !resolvedScopeId)} className="min-h-10 rounded-lg bg-[#082B50] px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-3 sm:justify-self-start">
               {t('views.admin.adminPortalStatus.assignRole')}
             </button>
           </form>

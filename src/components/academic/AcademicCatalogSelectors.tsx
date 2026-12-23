@@ -21,6 +21,8 @@ interface AcademicCatalogSelectorsProps {
   onChange: (selection: AcademicCatalogSelection) => void;
   enabled?: boolean;
   includeProgram?: boolean;
+  autoSelectSingle?: boolean;
+  selectionOnlyNotice?: boolean;
 }
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error' | 'forbidden' | 'unavailable';
@@ -32,6 +34,8 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
   onChange,
   enabled = catalogReadsEnabled,
   includeProgram = true,
+  autoSelectSingle = false,
+  selectionOnlyNotice = true,
 }) => {
   const { isAr } = useTranslation();
   const [colleges, setColleges] = useState<CollegeCatalogItem[]>([]);
@@ -141,6 +145,20 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
     };
   }, [enabled, retryCount, value.departmentId, includeProgram]);
 
+  useEffect(() => {
+    if (!autoSelectSingle || !enabled) return;
+    if (value.universityId && !value.collegeId && collegeState === 'ready' && collegeTotal === 1 && colleges.length === 1 &&
+        colleges[0].status === 'active' && colleges[0].universityId === value.universityId) {
+      onChange({ ...value, collegeId: colleges[0].id, departmentId: null, programId: null });
+    } else if (value.collegeId && !value.departmentId && departmentState === 'ready' && departmentTotal === 1 && departments.length === 1 &&
+        departments[0].status === 'active' && departments[0].collegeId === value.collegeId) {
+      onChange({ ...value, departmentId: departments[0].id, programId: null });
+    } else if (includeProgram && value.departmentId && !value.programId && programState === 'ready' && programTotal === 1 && programs.length === 1 &&
+        programs[0].status === 'active' && programs[0].departmentId === value.departmentId) {
+      onChange({ ...value, programId: programs[0].id });
+    }
+  }, [autoSelectSingle, enabled, includeProgram, value, onChange, collegeState, collegeTotal, colleges, departmentState, departmentTotal, departments, programState, programTotal, programs]);
+
   const loadMore = async (catalog: 'college' | 'department' | 'program') => {
     setLoadingMore(catalog);
     setMoreError(false);
@@ -237,6 +255,7 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
           })
         }
         enabled={enabled}
+        autoSelectSingle={autoSelectSingle}
       />
       <div className="space-y-2">
         <label className="space-y-1.5 text-sm font-medium text-[#102033]">
@@ -368,11 +387,11 @@ export const AcademicCatalogSelectors: React.FC<AcademicCatalogSelectorsProps> =
           </button>
         )}
       </div>}
-      <p className="text-xs text-[#607086] col-span-full">
+      {selectionOnlyNotice && <p className="text-xs text-[#607086] col-span-full">
         {isAr
           ? 'اختيارات العرض فقط؛ لا يتم حفظ أي تغيير.'
           : 'Selection only; no changes are saved.'}
-      </p>
+      </p>}
       {[collegeState, departmentState, programState].includes('error') && (
         <button
           type="button"

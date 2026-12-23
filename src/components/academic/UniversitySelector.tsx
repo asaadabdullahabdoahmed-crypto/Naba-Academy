@@ -7,12 +7,14 @@ interface UniversitySelectorProps {
   value: string;
   onChange: (universityId: string) => void;
   enabled: boolean;
+  autoSelectSingle?: boolean;
 }
 
 export const UniversitySelector: React.FC<UniversitySelectorProps> = ({
   value,
   onChange,
   enabled,
+  autoSelectSingle = false,
 }) => {
   const { isAr } = useTranslation();
   const [universities, setUniversities] = useState<UniversityCatalogItem[]>([]);
@@ -44,6 +46,12 @@ export const UniversitySelector: React.FC<UniversitySelectorProps> = ({
       });
     return () => controller.abort();
   }, [enabled, page, retryCount]);
+
+  useEffect(() => {
+    if (autoSelectSingle && enabled && !loading && !error && !value && total === 1 && universities.length === 1 && universities[0].status === 'active') {
+      onChange(universities[0].id);
+    }
+  }, [autoSelectSingle, enabled, loading, error, value, total, universities, onChange]);
 
   if (!enabled) {
     return (

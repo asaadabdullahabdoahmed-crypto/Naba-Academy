@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertCircle, KeyRound, ShieldCheck } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
+import { roleLabel } from '../../services/academicRoleLabels';
 import { listAdministrationRolePermissions } from '../../services/completeAcademicClient';
 
 interface AdminRolesPageProps {
@@ -56,7 +57,7 @@ export const AdminRolesPage: React.FC<AdminRolesPageProps> = ({ locale }) => {
           {roles.map((role) => (
             <section key={role.roleCode} className="rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs">
               <div className="flex items-center justify-between gap-3 border-b border-[#DCE3EB] pb-3">
-                <h2 className="font-mono text-sm font-bold text-[#082B50]">{role.roleCode}</h2>
+                <h2 className="text-base font-bold text-[#082B50]">{roleLabel(role.roleCode, isAr)}</h2>
                 <ShieldCheck size={18} className="text-[#082B50]" />
               </div>
               <h3 className="mt-4 flex items-center gap-2 text-xs font-bold text-[#334155]">

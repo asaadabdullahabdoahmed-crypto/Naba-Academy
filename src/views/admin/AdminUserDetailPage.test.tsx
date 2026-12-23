@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminUserDetailPage } from './AdminUserDetailPage';
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }));
@@ -32,7 +32,9 @@ import {
 } from '../../services/completeAcademicClient';
 
 describe('AdminUserDetailPage', () => {
+  afterEach(() => vi.unstubAllEnvs());
   it('loads the selected account and assigns a scoped role through the administration API', async () => {
+    vi.stubEnv('VITE_ACADEMIC_CATALOG_READS_ENABLED', 'false');
     vi.mocked(getAdministrationUser).mockResolvedValue({
       id: '00000000-0000-4000-8000-000000000001',
       email: 'person@example.edu',

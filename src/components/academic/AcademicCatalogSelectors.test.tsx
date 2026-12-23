@@ -91,7 +91,7 @@ function renderInLocale(element: React.ReactElement, locale = 'ar') {
   );
 }
 
-function SelectionHarness() {
+function SelectionHarness({ auto = false }: { auto?: boolean }) {
   const [value, setValue] = useState<AcademicCatalogSelection>({
     universityId: null,
     collegeId: null,
@@ -101,7 +101,7 @@ function SelectionHarness() {
 
   return (
     <>
-      <AcademicCatalogSelectors value={value} onChange={setValue} enabled />
+      <AcademicCatalogSelectors value={value} onChange={setValue} enabled autoSelectSingle={auto} />
       <output data-testid="selection">{JSON.stringify(value)}</output>
     </>
   );
@@ -115,6 +115,14 @@ describe('AcademicCatalogSelectors', () => {
     vi.mocked(academicCatalogClient.listColleges).mockResolvedValue(page([college]));
     vi.mocked(academicCatalogClient.listDepartments).mockResolvedValue(page([department]));
     vi.mocked(academicCatalogClient.listPrograms).mockResolvedValue(page([program]));
+  });
+
+  it('preselects a single active hierarchy only when explicitly enabled', async () => {
+    vi.mocked(academicCatalogClient.listUniversities).mockResolvedValue(page([universityA]));
+    renderInLocale(<SelectionHarness auto />);
+    await waitFor(() => expect(JSON.parse(screen.getByTestId('selection').textContent || '{}')).toEqual({
+      universityId: universityA.id, collegeId: college.id, departmentId: department.id, programId: program.id,
+    }));
   });
 
   it('keeps catalog choices unavailable and makes no requests when disabled', () => {

@@ -13,6 +13,7 @@ describe('AcademicOperationsController (HTTP validation)', () => {
     enrollStudent: jest.fn().mockResolvedValue({ enrollmentId: 'enrollment-1', status: 'active' }),
     cancelMyEnrollment: jest.fn().mockResolvedValue({ enrollmentId: 'enrollment-1', status: 'cancelled' }),
     listSections: jest.fn(),
+    adminEnrollStudentByEmail: jest.fn().mockResolvedValue({ enrollmentId: 'enrollment-1', status: 'active' }),
   };
 
   beforeAll(async () => {
@@ -70,6 +71,16 @@ describe('AcademicOperationsController (HTTP validation)', () => {
       .get('/api/v1/academic/sections?departmentId=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa&includeClosed=true')
       .expect(400);
     expect(operations.listSections).not.toHaveBeenCalled();
+  });
+
+  it('validates direct email admission and derives administrator identity from the authenticated session', async () => {
+    const sectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const route = `/api/v1/academic/sections/${sectionId}/enrollments/by-email`;
+    await request(app.getHttpServer()).post(route).send({ email: 'not-an-email' }).expect(400);
+    await request(app.getHttpServer()).post(route).send({ email: 'student@example.test', role: 'system_admin' }).expect(400);
+    expect(operations.adminEnrollStudentByEmail).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).post(route).send({ email: 'student@example.test' }).expect(201);
+    expect(operations.adminEnrollStudentByEmail).toHaveBeenCalledWith(sectionId, 'student@example.test', expect.objectContaining({ id: 'authenticated-student' }));
   });
 
   it('allows student cancellation without an optional request body', async () => {

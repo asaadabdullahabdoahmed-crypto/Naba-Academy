@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsDateString,
+  IsEmail,
   IsInt,
   IsIn,
   IsOptional,
@@ -126,6 +127,14 @@ export class AssignTeacherDto {
 export class AdminEnrollStudentDto {
   @IsUUID('4')
   studentUserId!: string;
+}
+
+/** Scoped administrators may enroll a verified existing student directly. */
+export class AdminEnrollByEmailDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
 }
 
 export class StudentEnrollDto {

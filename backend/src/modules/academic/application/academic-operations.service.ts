@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource, EntityManager, In, IsNull, LessThanOrEqual } from 'typeorm';
+import { normalizeEmail } from '../../identity/infrastructure/security/email-normalizer';
 import { UserEntity } from '../../identity/infrastructure/persistence/entities/user.entity';
 import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
 import {
@@ -73,6 +74,11 @@ export class AcademicOperationsService {
     await this.authorization.assertStudentOwns(principal, principal.id);
     const placement = await this.currentPlacement(principal.id);
     if (!placement) {
+      // Unplaced global students may receive explicit administrator enrollments,
+      // but cannot browse or self-register for institutional sections.
+      if (await this.hasUnplacedGlobalStudentRole(principal.id)) {
+        return this.page([], query, 0);
+      }
       throw new ForbiddenException('An active academic placement is required for section discovery');
     }
     if (
@@ -187,14 +193,26 @@ export class AcademicOperationsService {
         relations: { role: true },
       });
     if (assignments.some(({ role }) => role?.code === 'instructor')) {
-      await this.assertInstructorSectionAccess(principal, section);
-      return this.sectionSummary(
-        section,
-        await this.countActiveEnrollments(section.id),
-      );
+      try {
+        await this.assertInstructorSectionAccess(principal, section);
+        return this.sectionSummary(section, await this.countActiveEnrollments(section.id));
+      } catch (error) {
+        // An account can have both roles. Lack of teacher assignment must not
+        // suppress its separately authorized student access.
+        if (!(error instanceof ForbiddenException) || !assignments.some(({ role }) => role?.code === 'student')) throw error;
+      }
     }
 
-    await this.assertStudentForSection(principal, section);
+    try {
+      await this.assertStudentForSection(principal, section);
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      await this.authorization.assertStudentOwns(principal, principal.id);
+      if (!(await this.hasUnplacedGlobalStudentRole(principal.id))) throw error;
+      const enrollment = await this.dataSource.getRepository(AcademicStudentEnrollmentEntity)
+        .findOne({ where: { sectionId, studentUserId: principal.id, status: ACTIVE_ENROLLMENT } });
+      if (!enrollment) throw error;
+    }
     if (section.status !== 'open' || section.courseOffering.status !== 'open') {
       const activeEnrollment = await this.dataSource
         .getRepository(AcademicStudentEnrollmentEntity)
@@ -277,17 +295,22 @@ export class AcademicOperationsService {
                 AND ((a.scope_type='global' AND a.scope_id IS NULL)
                   OR (a.scope_type='department' AND a.scope_id=$1)
                   OR (a.scope_type='program' AND a.scope_id=p.id))))`;
-    // The only SQL fragment selected dynamically is one of the two fixed predicates above.
+    const existing = kind === 'teacher'
+      ? `NOT EXISTS (SELECT 1 FROM academic_teacher_section_assignments a JOIN academic_sections s ON s.id=a.section_id
+          WHERE a.teacher_user_id=u.id AND a.status='active' AND s.course_offering_id=$3)`
+      : `NOT EXISTS (SELECT 1 FROM academic_student_enrollments e JOIN academic_sections s ON s.id=e.section_id
+          WHERE e.student_user_id=u.id AND e.status='active' AND s.course_offering_id=$3)`;
+    // Dynamic predicates are fixed allowlisted fragments; values are parameterized.
     const where = `FROM users u WHERE u.account_status='active' AND u.email_verified_at IS NOT NULL
-      AND (${scope}) AND ($2::text='' OR strpos(lower(u.name_ar),lower($2))>0
-        OR strpos(lower(u.name_en),lower($2))>0 OR strpos(lower(u.email),lower($2))>0)`;
+      AND (${scope}) AND (${existing}) AND ($2::text='' OR strpos(lower(u.name_ar),lower($2))>0
+        OR strpos(lower(u.name_en),lower($2))>0)`;
     const [rows, counts] = await Promise.all([
-      this.dataSource.query(`SELECT u.id,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.email
-        ${where} ORDER BY u.name_en,u.id LIMIT $3 OFFSET $4`,
-        [departmentId, search, query.pageSize, (query.page-1)*query.pageSize]),
-      this.dataSource.query(`SELECT count(*)::int AS count ${where}`, [departmentId, search]),
+      this.dataSource.query(`SELECT u.id,u.name_ar AS "nameAr",u.name_en AS "nameEn"
+        ${where} ORDER BY u.name_ar,u.name_en,u.id LIMIT $4 OFFSET $5`,
+        [departmentId, search, offeringId, query.pageSize, (query.page-1)*query.pageSize]),
+      this.dataSource.query(`SELECT count(*)::int AS count ${where}`, [departmentId, search, offeringId]),
     ]);
-    return this.page(rows as Array<{ id: string; nameAr: string; nameEn: string; email: string }>,
+    return this.page(rows as Array<{ id: string; nameAr: string; nameEn: string }>,
       query, Number(counts[0].count));
   }
 
@@ -658,6 +681,30 @@ export class AcademicOperationsService {
     return this.enroll(sectionId, studentUserId, principal.id);
   }
 
+  /**
+   * Manual admission to a course, not account signup or public registration.
+   * Retains existing department permission, verified student identity, scope,
+   * active course/term and capacity; no fabricated academic placement.
+   */
+  async adminEnrollStudentByEmail(sectionId: string, email: string, principal: UserEntity) {
+    this.assertEnabled();
+    const section = await this.requireSection(sectionId);
+    await this.assertManager(principal, section.courseOffering.course.departmentId, 'academic.enrollments.manage');
+    const student = await this.dataSource.getRepository(UserEntity).findOne({
+      where: { normalizedEmail: normalizeEmail(email).normalizedEmail },
+    });
+    if (!student || student.accountStatus !== 'active' || !student.emailVerifiedAt) {
+      throw new NotFoundException('An active verified student account was not found');
+    }
+    // A placed student must still satisfy the existing placement and scoped policy.
+    // Only an unplaced, globally assigned student may use the provisional workflow.
+    await this.authorization.assertStudentOwns(student, student.id);
+    if (!(await this.hasUnplacedGlobalStudentRole(student.id))) {
+      await this.assertStudentForSection(student, section);
+    }
+    return this.enroll(sectionId, student.id, principal.id, true);
+  }
+
   async listMyEnrollments(query: AcademicCatalogQueryDto, principal: UserEntity) {
     this.assertEnabled();
     await this.authorization.assertStudentOwns(principal, principal.id);
@@ -716,6 +763,7 @@ export class AcademicOperationsService {
       enrollment.studentUserId,
       principal.id,
       reason,
+      true,
     );
   }
 
@@ -723,16 +771,46 @@ export class AcademicOperationsService {
     sectionId: string,
     studentUserId: string,
     actorUserId: string,
+    manualEnrollment = false,
   ) {
     try {
       return await this.dataSource.transaction(async (manager) => {
+        if (manualEnrollment) {
+          const users = await manager.query(
+            "SELECT id FROM users WHERE id=$1 AND account_status='active' AND email_verified_at IS NOT NULL FOR UPDATE",
+            [studentUserId]);
+          if (!users.length) throw new ForbiddenException('An active verified student account is required');
+        }
         const sectionRepository = manager.getRepository(AcademicSectionEntity);
         const initial = await sectionRepository.findOne({ where: { id: sectionId } });
         if (!initial) throw new NotFoundException('Academic section not found');
         const offering = await this.lockOffering(manager, initial.courseOfferingId);
         const section = await this.lockSection(manager, sectionId);
         if (!offering || !section) throw new NotFoundException('Academic section not found');
-        this.assertOpenForEnrollment(section, offering);
+        this.assertOpenForEnrollment(section, offering, !manualEnrollment);
+        if (manualEnrollment) {
+          if (offering.term.status !== 'active') throw new ConflictException('Manual enrollment requires an active term');
+          const eligibleRoles = await manager.query(
+            `SELECT a.id FROM user_role_assignments a JOIN roles r ON r.id=a.role_id
+             WHERE a.user_id=$1 AND a.revoked_at IS NULL AND a.assigned_at<=now() AND r.code='student'
+               AND (
+                 (a.scope_type='global' AND a.scope_id IS NULL AND NOT EXISTS (
+                   SELECT 1 FROM student_academic_placements sp WHERE sp.user_id=$1 AND sp.effective_to IS NULL
+                 ))
+                 OR EXISTS (
+                   SELECT 1 FROM student_academic_placements sp
+                   JOIN academic_programs p ON p.id=sp.academic_program_id
+                   JOIN credential_levels l ON l.id=p.credential_level_id
+                   WHERE sp.user_id=$1 AND sp.effective_to IS NULL AND sp.effective_from<=CURRENT_DATE
+                     AND p.department_id=$2 AND p.status='active' AND p.deleted_at IS NULL
+                     AND l.status='active' AND l.deleted_at IS NULL
+                     AND ((a.scope_type='global' AND a.scope_id IS NULL)
+                       OR (a.scope_type='department' AND a.scope_id=$2)
+                       OR (a.scope_type='program' AND a.scope_id=p.id))
+                 )
+               ) FOR SHARE OF a`, [studentUserId, offering.course.departmentId]);
+          if (!eligibleRoles.length) throw new ForbiddenException('An eligible student role and department are required');
+        }
 
         const duplicate = await manager.getRepository(AcademicStudentEnrollmentEntity).findOne({
           where: { sectionId, studentUserId, status: ACTIVE_ENROLLMENT },
@@ -772,7 +850,7 @@ export class AcademicOperationsService {
           targetUserId: studentUserId,
           actorUserId,
           eventType: 'student_enrolled',
-          details: { enrollmentId: enrollment.id },
+          details: { enrollmentId: enrollment.id, ...(manualEnrollment ? { manualEnrollment: true } : {}) },
         });
         return {
           enrollmentId: enrollment.id,
@@ -793,6 +871,7 @@ export class AcademicOperationsService {
     expectedStudentId: string,
     actorUserId: string,
     reason?: string,
+    manualCancellation = false,
   ) {
     return this.dataSource.transaction(async (manager) => {
       const enrollmentRepository = manager.getRepository(AcademicStudentEnrollmentEntity);
@@ -823,7 +902,9 @@ export class AcademicOperationsService {
       if (enrollment.status !== ACTIVE_ENROLLMENT) {
         throw new ConflictException('Enrollment is already cancelled');
       }
-      this.assertWindowOpen(section);
+      // The scoped administrator can undo a manual admission even when public
+      // self-registration is closed. Student cancellation still follows the window.
+      if (!manualCancellation) this.assertWindowOpen(section);
 
       enrollment.status = 'cancelled';
       enrollment.cancelledAt = new Date();
@@ -835,7 +916,7 @@ export class AcademicOperationsService {
         targetUserId: expectedStudentId,
         actorUserId,
         eventType: 'enrollment_cancelled',
-        details: { enrollmentId, reason: reason ?? null },
+        details: { enrollmentId, reason: reason ?? null, ...(manualCancellation ? { manualCancellation: true } : {}) },
       });
       return {
         enrollmentId,
@@ -843,6 +924,18 @@ export class AcademicOperationsService {
         cancelledAt: enrollment.cancelledAt.toISOString(),
       };
     });
+  }
+
+  private async hasUnplacedGlobalStudentRole(userId: string): Promise<boolean> {
+    // Do not treat an inactive or future placement as absent.
+    const placements = await this.dataSource.getRepository(StudentAcademicPlacementEntity)
+      .count({ where: { userId, effectiveTo: IsNull() } });
+    if (placements !== 0) return false;
+    const assignments = await this.dataSource.getRepository(UserRoleAssignmentEntity).find({
+      where: { userId, revokedAt: IsNull(), assignedAt: LessThanOrEqual(new Date()), scopeType: 'global', scopeId: IsNull() },
+      relations: ['role'],
+    });
+    return assignments.some(assignment => assignment.role?.code === 'student');
   }
 
   private async assertStudentForSection(student: UserEntity, section: AcademicSectionEntity) {
@@ -976,6 +1069,7 @@ export class AcademicOperationsService {
       .innerJoin('program.credentialLevel', 'credentialLevel')
       .where('placement.userId = :userId', { userId })
       .andWhere('placement.effectiveTo IS NULL')
+      .andWhere('placement.effectiveFrom <= CURRENT_DATE')
       .andWhere('program.status = :active', { active: 'active' })
       .andWhere('program.deletedAt IS NULL')
       .andWhere('department.status = :active', { active: 'active' })
@@ -1239,6 +1333,7 @@ export class AcademicOperationsService {
   private assertOpenForEnrollment(
     section: AcademicSectionEntity,
     offering: CourseOfferingEntity,
+    requireWindow = true,
   ) {
     if (
       section.status !== 'open' ||
@@ -1259,7 +1354,7 @@ export class AcademicOperationsService {
     ) {
       throw new ConflictException('Section is not open for enrollment');
     }
-    this.assertWindowOpen(section);
+    if (requireWindow) this.assertWindowOpen(section);
   }
 
   private assertWindowOpen(

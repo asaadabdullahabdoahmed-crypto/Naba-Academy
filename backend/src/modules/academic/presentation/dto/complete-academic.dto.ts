@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsArray, IsEmail, IsEnum, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsArray, IsEmail, IsEnum, IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class SubmitAdmissionDto {
   @IsEmail() email!: string;
@@ -75,4 +75,17 @@ export class UserRoleAssignmentDto {
   @IsOptional()
   @IsUUID('4')
   scopeId?: string | null;
+}
+
+/** Directory search is bounded and never exposes identities to non-global administrators. */
+export class AdminUsersQueryDto {
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @MaxLength(254)
+  search?: string;
+
+  @IsOptional()
+  @IsIn(['student'])
+  role?: 'student';
 }
