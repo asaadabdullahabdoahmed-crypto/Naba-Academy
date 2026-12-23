@@ -1,3 +1,4 @@
+import { CollegeDeanEditor } from '../../components/academic/CollegeDeanEditor';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, Building2, ChevronLeft, ChevronRight, LoaderCircle, Search } from 'lucide-react';
 import { AcademicCatalogSelectors, type AcademicCatalogSelection } from '../../components/academic/AcademicCatalogSelectors';
@@ -514,6 +515,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
                     <span key={`${part}-${index}`} className="rounded-full bg-[#EFF3F8] px-3 py-1 text-xs text-[#082B50]">{part}</span>
                   ))}
                 </div>
+                {kind === 'colleges' && selectedId && catalogWritesEnabled && <CollegeDeanEditor key={selectedId} collegeId={selectedId} isAr={isAr} />}
               </section>
             )}
             {detailError && (

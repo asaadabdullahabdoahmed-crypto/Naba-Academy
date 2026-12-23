@@ -18,10 +18,11 @@ import { CreateIdentityFoundation1726920000000 } from '../../database/migrations
 
 describe('Identity Module & Persistence Architecture', () => {
   describe('Canonical Domain Definitions', () => {
-    it('defines exactly the 4 approved canonical roles without alumni or super_admin', () => {
-      expect(CANONICAL_ROLE_CODES).toHaveLength(4);
+    it('defines exactly the 5 approved canonical roles without alumni or super_admin', () => {
+      expect(CANONICAL_ROLE_CODES).toHaveLength(5);
       expect(CANONICAL_ROLE_CODES).toEqual([
         'system_admin',
+        'college_dean',
         'department_head',
         'instructor',
         'student',
@@ -40,6 +41,11 @@ describe('Identity Module & Persistence Architecture', () => {
         code: 'system_admin',
         nameAr: 'مدير النظام',
         nameEn: 'System Administrator',
+      });
+      expect(roleMap.get('college_dean')).toEqual({
+        code: 'college_dean',
+        nameAr: 'عميد الكلية',
+        nameEn: 'College Dean',
       });
       expect(roleMap.get('department_head')).toEqual({
         code: 'department_head',

@@ -2,6 +2,7 @@ import React from 'react';
 import { CalendarDays, Mail, ShieldCheck, User } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { AccountSessionsPanel } from '../../components/account/AccountSessionsPanel';
+import { roleLabel, uniqueDisplayRoles } from '../../services/academicRoleLabels';
 import { useAuth } from '../../context/AuthContext';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 
@@ -14,9 +15,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({ locale }) =>
   const { user } = useAuth();
   const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
     || t('views.admin.adminPortalStatus.profileFallback');
-  const roles = user?.roles.map((role) =>
+  const roles = uniqueDisplayRoles(user?.roles ?? []).map((role) =>
     (isAr ? role.nameAr || role.nameEn : role.nameEn || role.nameAr) || role.code,
-  ) ?? [];
+  );
 
   return (
     <PortalPage
@@ -42,7 +43,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({ locale }) =>
           </div>
           <span className="inline-flex items-center gap-2 self-start rounded-full border border-[#DCE3EB] bg-[#EFF3F8] px-3 py-1.5 text-xs font-semibold text-[#082B50] sm:self-center">
             <ShieldCheck size={15} />
-            {user?.primaryRole || '—'}
+            {user?.primaryRole ? roleLabel(user.primaryRole, isAr) : '—'}
           </span>
         </section>
 

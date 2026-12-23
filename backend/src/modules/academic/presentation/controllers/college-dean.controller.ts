@@ -1,0 +1,71 @@
+import { Body, ForbiddenException, ConflictException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards, ValidationPipe } from '@nestjs/common';
+import { IsUUID } from 'class-validator';
+import { DataSource } from 'typeorm';
+import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
+import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
+import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
+import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
+import { SessionAuthGuard } from '../../../identity/presentation/guards/session-auth.guard';
+import { RolesGuard } from '../../../identity/presentation/guards/roles.guard';
+import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
+class AppointmentDto {
+  @IsUUID('4') userId!: string;
+}
+@Controller('admin/college-deans')
+@UseGuards(SessionAuthGuard, RolesGuard)
+@Roles('system_admin')
+@RequireGlobalAdmin()
+@Permissions('academic.structure.manage', 'academic.users.manage')
+export class CollegeDeanController {
+  constructor(private readonly db: DataSource) {}
+  @Get('candidates')
+  candidates(@Query('search') search: unknown) {
+    if (typeof search !== 'string' || search.trim().length < 2 || search.length > 100) return [];
+    return this.db.query(`SELECT id, name_ar AS "nameAr", name_en AS "nameEn", email FROM users
+      WHERE account_status='active' AND (strpos(lower(name_ar),lower($1))>0 OR strpos(lower(name_en),lower($1))>0)
+      ORDER BY name_ar,id LIMIT 30`, [search.trim()]);
+  }
+  @Get(':collegeId')
+  async current(@Param('collegeId', new ParseUUIDPipe({version:'4'})) collegeId: string) {
+    const rows = await this.db.query(`SELECT u.id,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.email FROM college_dean_appointments a JOIN users u ON u.id=a.user_id WHERE a.college_id=$1 AND a.ended_at IS NULL`, [collegeId]);
+    return rows[0] ?? null;
+  }
+  @Post(':collegeId')
+  async appoint(@Param('collegeId', new ParseUUIDPipe({version:'4'})) collegeId: string, @Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true})) input: AppointmentDto, @CurrentUser() actor: UserEntity) {
+    try {
+      return await this.db.transaction(async manager => {
+        const college = await manager.query(`SELECT id FROM colleges WHERE id=$1 AND status='active' AND deleted_at IS NULL FOR UPDATE`, [collegeId]);
+        if (!college.length) throw new NotFoundException('College unavailable');
+        const users = await manager.query(`SELECT id FROM users WHERE id=$1 AND account_status='active' FOR UPDATE`, [input.userId]);
+        if (!users.length) throw new NotFoundException('User unavailable');
+        const existing = await manager.query(`SELECT college_id FROM college_dean_appointments WHERE user_id=$1 AND ended_at IS NULL`, [input.userId]);
+        if (existing.length && existing[0].college_id !== collegeId) throw new ConflictException('User already appointed');
+        if (existing.length) return { userId: input.userId };
+        await manager.query(`UPDATE college_dean_appointments SET ended_at=now(), ended_by=$2,end_reason='replaced' WHERE college_id=$1 AND ended_at IS NULL`, [collegeId,actor.id]);
+        await manager.query(`INSERT INTO college_dean_appointments(college_id,user_id,appointed_by) VALUES($1,$2,$3)`, [collegeId,input.userId,actor.id]);
+        return { userId: input.userId };
+      });
+    } catch (error) {
+      if ((error as {code?:string}).code === '23505') throw new ConflictException('Conflicting appointment');
+      throw error;
+    }
+  }
+}
+
+/** Appointment is the authority; no client-supplied college can expand scope. */
+@Controller('dean/college')
+@UseGuards(SessionAuthGuard)
+export class DeanScopedController {
+  constructor(private readonly db: DataSource) {}
+
+  @Get(':collegeId')
+  async college(@Param('collegeId', new ParseUUIDPipe({version:'4'})) collegeId: string, @CurrentUser() actor: UserEntity) {
+    const rows = await this.db.query(`SELECT c.id,c.code,c.name_ar AS "nameAr",c.name_en AS "nameEn"
+      FROM colleges c JOIN college_dean_appointments a ON a.college_id=c.id
+      JOIN users u ON u.id=a.user_id
+      WHERE c.id=$1 AND a.user_id=$2 AND a.ended_at IS NULL
+      AND c.status='active' AND c.deleted_at IS NULL AND u.account_status='active'`, [collegeId,actor.id]);
+    if (!rows.length) throw new ForbiddenException('College scope denied');
+    return rows[0];
+  }
+}

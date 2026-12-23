@@ -28,12 +28,14 @@ export const IDENTITY_SCOPE_TYPES: readonly IdentityScopeType[] = [
 
 export type CanonicalRoleCode =
   | 'system_admin'
+  | 'college_dean'
   | 'department_head'
   | 'instructor'
   | 'student';
 
 export const CANONICAL_ROLE_CODES: readonly CanonicalRoleCode[] = [
   'system_admin',
+  'college_dean',
   'department_head',
   'instructor',
   'student',
@@ -50,6 +52,11 @@ export const CANONICAL_ROLES: readonly CanonicalRoleDefinition[] = [
     code: 'system_admin',
     nameAr: 'مدير النظام',
     nameEn: 'System Administrator',
+  },
+  {
+    code: 'college_dean',
+    nameAr: 'عميد الكلية',
+    nameEn: 'College Dean',
   },
   {
     code: 'department_head',

@@ -202,6 +202,7 @@ export class AuthenticationService {
 
     const rolePriority = [
       'system_admin',
+      'college_dean',
       'department_head',
       'instructor',
       'student',

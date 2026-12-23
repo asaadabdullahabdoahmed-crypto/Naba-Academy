@@ -32,6 +32,8 @@ describe('Automatic primary role resolution', () => {
   it.each([
     [['student', 'system_admin'], 'system_admin'],
     [['system_admin', 'student'], 'system_admin'],
+    [['student', 'college_dean'], 'college_dean'],
+    [['college_dean', 'system_admin'], 'system_admin'],
     [['student', 'department_head'], 'department_head'],
     [['student', 'instructor'], 'instructor'],
     [['student'], 'student'],

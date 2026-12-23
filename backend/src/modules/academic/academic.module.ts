@@ -29,13 +29,15 @@ import { RemainingAcademicService } from './application/remaining-academic.servi
 import { RemainingAcademicController } from './presentation/controllers/remaining-academic.controller';
 import { PublicCompleteAcademicController } from './presentation/controllers/public-complete-academic.controller';
 
+import { CollegeDeanController, DeanScopedController } from './presentation/controllers/college-dean.controller';
+
 @Module({
   imports: [
     ConfigModule,
     IdentityModule,
     TypeOrmModule.forFeature([...ACADEMIC_ENTITIES, ...ACADEMIC_OPERATIONS_ENTITIES, ...ASSESSMENT_ENTITIES, ...ACADEMIC_WORKFLOW_ENTITIES, ...COMPLETE_ACADEMIC_ENTITIES, ...REMAINING_ACADEMIC_ENTITIES, ...IDENTITY_ENTITIES]),
   ],
-  controllers: [AcademicCatalogController, AcademicStructureWriteController, StudentAcademicProfileController, TeachingCatalogController, AcademicOperationsController, AssessmentController, AcademicWorkflowController, CompleteAcademicController, PublicCompleteAcademicController, RemainingAcademicController],
+  controllers: [CollegeDeanController, DeanScopedController, AcademicCatalogController, AcademicStructureWriteController, StudentAcademicProfileController, TeachingCatalogController, AcademicOperationsController, AssessmentController, AcademicWorkflowController, CompleteAcademicController, PublicCompleteAcademicController, RemainingAcademicController],
   providers: [AcademicCatalogService, AcademicStructureWriteService, AcademicAuthorizationService, TeachingCatalogService, AcademicOperationsService, AssessmentService, AcademicWorkflowService, ProctoringGateway, CompleteAcademicService, RemainingAcademicService],
 })
 export class AcademicModule {}

@@ -7,11 +7,11 @@ import {
   CircleAlert,
   KeyRound,
   Server,
-  ShieldAlert,
   UserRound,
   Users,
 } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
+import { uniqueDisplayRoles } from '../../services/academicRoleLabels';
 import { useAuth } from '../../context/AuthContext';
 import { useSystemHealth } from '../../hooks/useSystemHealth';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
@@ -31,19 +31,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
     {
       href: `/${locale}/admin/users`,
       title: t('views.admin.adminPortalStatus.userDirectory'),
-      description: t('views.admin.adminPortalStatus.userDirectoryUnavailable'),
+      description: isAr ? 'فتح دليل المستخدمين وإدارة الحسابات' : 'Open the user directory',
       icon: Users,
     },
     {
       href: `/${locale}/admin/roles`,
       title: t('views.admin.adminPortalStatus.roleManagement'),
-      description: t('views.admin.adminPortalStatus.roleManagementUnavailable'),
+      description: isAr ? 'عرض الأدوار وإدارة الصلاحيات' : 'View roles and permissions',
       icon: KeyRound,
     },
     {
       href: `/${locale}/admin/courses`,
       title: isAr ? 'دليل المقررات والفصول' : 'Course and term catalogs',
-      description: isAr ? 'استعراض البيانات المرجعية عند توفر الدليل' : 'Browse reference data when catalog access is available',
+      description: isAr ? 'استعراض المقررات والفصول الأكاديمية' : 'Browse courses and academic terms',
       icon: BookOpen,
     },
   ];
@@ -91,7 +91,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
           <h2 className="mt-2 text-2xl font-bold">{t('views.admin.adminPortalStatus.welcome', { name: displayName })}</h2>
           <p className="mt-2 break-all text-sm text-white/80">{user?.email || '—'}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {user?.roles.map((role) => (
+            {uniqueDisplayRoles(user?.roles ?? []).map((role) => (
               <span key={role.code} className="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs">
                 {(isAr ? role.nameAr || role.nameEn : role.nameEn || role.nameAr) || role.code}
               </span>
@@ -112,9 +112,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
               >
                 <div className="flex items-center justify-between gap-3">
                   <Icon size={20} className="text-[#082B50]" />
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
-                    {t('common.unavailable')}
-                  </span>
+
                 </div>
                 <h4 className="mt-4 text-sm font-bold text-[#102033]">{title}</h4>
                 <p className="mt-2 text-xs leading-5 text-[#607086]">{description}</p>
@@ -176,12 +174,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
           ) : null}
         </section>
 
-        <section className="flex items-start gap-3 rounded-2xl border border-[#DCE3EB] bg-[#EFF3F8] p-5">
-          <ShieldAlert size={19} className="mt-0.5 shrink-0 text-[#082B50]" />
-          <p className="text-sm leading-6 text-[#607086]">
-            {t('views.admin.adminPortalStatus.academicOperationsUnavailable')}
-          </p>
-        </section>
+
       </div>
     </PortalPage>
   );
