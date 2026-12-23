@@ -11,6 +11,16 @@ export interface RouteItem {
 }
 
 export const CANONICAL_ROUTES: RouteItem[] = [
+  {
+    id: 'dean-dashboard',
+    path: '/dean/dashboard',
+    area: 'DEPARTMENT',
+    titleAr: 'لوحة عميد الكلية',
+    titleEn: 'College Dean Dashboard',
+    categoryAr: 'بوابة عميد الكلية',
+    categoryEn: 'College Dean Portal',
+    iconName: 'LayoutDashboard',
+  },
   // ================= 1. PUBLIC WEBSITE (8 routes) =================
   {
     id: 'pub-home',

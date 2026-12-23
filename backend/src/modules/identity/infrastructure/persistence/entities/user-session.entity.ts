@@ -21,6 +21,14 @@ export class UserSessionEntity {
   @Column({ type: 'uuid', name: 'user_id' })
   userId!: string;
 
+  @Column({
+    type: 'varchar',
+    length: 50,
+    name: 'active_role',
+    nullable: true,
+  })
+  activeRole?: string | null;
+
   @ManyToOne(() => UserEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user?: UserEntity;

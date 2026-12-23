@@ -54,9 +54,30 @@ export class CollegeDeanController {
 
 /** Appointment is the authority; no client-supplied college can expand scope. */
 @Controller('dean/college')
-@UseGuards(SessionAuthGuard)
+@UseGuards(SessionAuthGuard, RolesGuard)
+@Roles('college_dean')
 export class DeanScopedController {
   constructor(private readonly db: DataSource) {}
+
+  @Get()
+  async myCollege(@CurrentUser() actor: UserEntity) {
+    const rows = await this.db.query(`
+      SELECT c.id, c.code,
+        c.name_ar AS "nameAr",
+        c.name_en AS "nameEn"
+      FROM colleges c
+      JOIN college_dean_appointments a
+        ON a.college_id = c.id
+      JOIN users u ON u.id = a.user_id
+      WHERE a.user_id = $1
+        AND a.ended_at IS NULL
+        AND c.status = 'active'
+        AND c.deleted_at IS NULL
+        AND u.account_status = 'active'
+    `, [actor.id]);
+
+    return rows[0] ?? null;
+  }
 
   @Get(':collegeId')
   async college(@Param('collegeId', new ParseUUIDPipe({version:'4'})) collegeId: string, @CurrentUser() actor: UserEntity) {

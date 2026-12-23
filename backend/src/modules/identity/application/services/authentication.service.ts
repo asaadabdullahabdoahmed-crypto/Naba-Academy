@@ -1,4 +1,4 @@
-import { Injectable, Inject, Logger, Optional } from '@nestjs/common';
+import { Injectable, Inject, Logger, Optional, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Repository } from 'typeorm';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
@@ -164,7 +164,10 @@ export class AuthenticationService {
    * Retrieves safe user profile for authenticated session without leaking credentials,
    * hashes, lockout counters, or internal database metadata.
    */
-  async getUserProfile(userId: string): Promise<SafeUserProfile> {
+  async getUserProfile(
+    userId: string,
+    activeRole?: string | null,
+  ): Promise<SafeUserProfile> {
     const user = await this.userRepository.findOne({
       where: { id: userId },
     });
@@ -198,6 +201,16 @@ export class AuthenticationService {
           scopeId: a.scopeId,
         }];
       });
+    }
+
+    if (activeRole) {
+      roles = roles.filter(role => role.code === activeRole);
+
+      if (roles.length === 0) {
+        throw new ForbiddenException(
+          'The selected role is not assigned to this account',
+        );
+      }
     }
 
     const rolePriority = [

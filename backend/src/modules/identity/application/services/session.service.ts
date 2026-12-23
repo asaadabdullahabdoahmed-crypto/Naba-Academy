@@ -17,6 +17,7 @@ import {
 
 export interface CreateSessionInput {
   userId: string;
+  activeRole?: string | null;
   userAgent?: string | null;
   deviceLabel?: string | null;
   ipAddress?: string | null;
@@ -79,6 +80,7 @@ export class SessionService {
 
     const session = this.sessionRepository.create({
       userId: input.userId,
+      activeRole: input.activeRole ?? null,
       tokenHash: sessionTokenResult.tokenHash,
       csrfTokenHash: csrfTokenResult.tokenHash,
       userAgent: input.userAgent || null,

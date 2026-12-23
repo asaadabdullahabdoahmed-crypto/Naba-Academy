@@ -19,6 +19,7 @@ import { RolePermissionEntity } from '../../infrastructure/persistence/entities/
 
 type AuthenticatedRequest = Request & {
   user?: Pick<UserEntity, 'id'>;
+  session?: { activeRole?: string | null };
 };
 
 @Injectable()
@@ -78,6 +79,8 @@ export class RolesGuard implements CanActivate {
       (assignment) =>
         assignment.role &&
         allowedRoles.has(assignment.role.code) &&
+        (!request.session?.activeRole ||
+          assignment.role.code === request.session.activeRole) &&
         (!requiresGlobalAdmin ||
           (assignment.role.code === 'system_admin' &&
             assignment.scopeType === 'global' &&

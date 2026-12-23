@@ -44,6 +44,11 @@ export interface SafeUserProfile {
 export interface LoginCredentials {
   email: string;
   password: string;
+  activeRole?: 'system_admin'
+    | 'college_dean'
+    | 'department_head'
+    | 'instructor'
+    | 'student';
 }
 
 export interface LoginResult {

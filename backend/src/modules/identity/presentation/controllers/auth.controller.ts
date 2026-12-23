@@ -209,9 +209,17 @@ export class AuthController {
       password: dto.password,
     });
 
+    const selectedProfile = dto.activeRole
+      ? await this.authenticationService.getUserProfile(
+          authenticated.id,
+          dto.activeRole,
+        )
+      : null;
+
     // 2. Create server-side session
     const sessionTokens = await this.sessionService.createSession({
       userId: authenticated.id,
+      ...(dto.activeRole ? { activeRole: dto.activeRole } : {}),
       userAgent,
       ipAddress,
       deviceLabel,
@@ -222,7 +230,8 @@ export class AuthController {
     setAuthCookies(res, sessionTokens.rawSessionToken, sessionTokens.rawCsrfToken, isProduction);
 
     // 4. Retrieve complete safe user profile
-    const userProfile = await this.authenticationService.getUserProfile(authenticated.id);
+    const userProfile = selectedProfile ??
+      await this.authenticationService.getUserProfile(authenticated.id);
 
     return {
       user: userProfile,
@@ -318,7 +327,16 @@ export class AuthController {
     }
 
     const user = (req as unknown as { user: UserEntity }).user;
-    const userProfile = await this.authenticationService.getUserProfile(user.id);
+    const session = (req as unknown as {
+      session: UserSessionEntity;
+    }).session;
+
+    const userProfile = session?.activeRole
+      ? await this.authenticationService.getUserProfile(
+          user.id,
+          session.activeRole,
+        )
+      : await this.authenticationService.getUserProfile(user.id);
 
     return {
       user: userProfile,

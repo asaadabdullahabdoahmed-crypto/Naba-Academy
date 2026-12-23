@@ -17,6 +17,12 @@ import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../services/apiClient';
 import { AuthCard } from '../../components/scaffold/AuthCard';
 
+type LoginRole =
+  | 'student'
+  | 'instructor'
+  | 'college_dean'
+  | 'system_admin';
+
 interface LoginPageProps {
   locale: Locale;
 }
@@ -29,6 +35,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+
+  const [activeRole, setActiveRole] =
+    useState<LoginRole | ''>('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +49,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
     setIsSubmitting(true);
 
     try {
-      const user = await login({ email: identifier, password });
+      const user = await login({
+        email: identifier,
+        password,
+        ...(activeRole ? { activeRole } : {}),
+      });
 
       const primaryRole = user.primaryRole;
       let targetPath: string;
@@ -48,6 +61,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
         targetPath = `/${locale}/student/dashboard`;
       } else if (primaryRole === 'instructor') {
         targetPath = `/${locale}/instructor/dashboard`;
+      } else if (primaryRole === 'college_dean') {
+        targetPath = `/${locale}/dean/dashboard`;
       } else if (primaryRole === 'department_head' || primaryRole === 'department') {
         targetPath = `/${locale}/department/dashboard`;
       } else if (primaryRole === 'system_admin' || primaryRole === 'admin') {
@@ -67,7 +82,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
       const code = apiErr.code;
       const msg = apiErr.message || '';
 
-      if (code === 'INVALID_CREDENTIALS') {
+      if (apiErr.status === 403 && activeRole) {
+        setError(isAr
+          ? 'لا يمتلك هذا الحساب صلاحية الدخول بالدور المختار.'
+          : 'This account is not authorized for the selected role.');
+      } else if (code === 'INVALID_CREDENTIALS') {
         if (msg.toLowerCase().includes('verif')) {
           setError(
             isAr
@@ -178,6 +197,42 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
               {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
             </button>
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="login-role" className="auth-label">
+            {isAr ? 'الدخول بصفة' : 'Sign in as'}
+          </label>
+
+          <select
+            id="login-role"
+            className="auth-input"
+            value={activeRole}
+            disabled={isSubmitting}
+            onChange={(event) =>
+              setActiveRole(event.target.value as LoginRole | '')
+            }
+          >
+            <option value="">
+              {isAr ? 'الدور الافتراضي للحساب' : 'Default account role'}
+            </option>
+
+            <option value="student">
+              {isAr ? 'طالب' : 'Student'}
+            </option>
+
+            <option value="instructor">
+              {isAr ? 'مدرس' : 'Instructor'}
+            </option>
+
+            <option value="college_dean" disabled>
+              {isAr ? 'عميد الكلية - قريباً' : 'College dean - coming soon'}
+            </option>
+
+            <option value="system_admin">
+              {isAr ? 'مدير النظام' : 'System administrator'}
+            </option>
+          </select>
         </div>
 
         <div className="flex items-center justify-between gap-3 text-sm">

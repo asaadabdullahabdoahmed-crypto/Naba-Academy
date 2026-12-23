@@ -15,7 +15,24 @@ import { ShieldCheck } from 'lucide-react';
 import { ToastProvider } from './components/ui/toast';
 import { ConfirmationDialogProvider } from './components/ui/dialog';
 import { I18nProvider } from './i18n/I18nProvider';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { DeanDashboardPage } from './views/dean/DeanDashboardPage';
+
+const DeanPortal: React.FC<{ locale: Locale }> = ({ locale }) => {
+  const { user, isLoading } = useAuth();
+
+  if (isLoading) return <div role="status">Loading...</div>;
+
+  if (!user) {
+    return <Navigate to={`/${locale}/auth/login`} replace />;
+  }
+
+  if (!user.roles.some(role => role.code === 'college_dean')) {
+    return <Navigate to={`/${locale}/system/403`} replace />;
+  }
+
+  return <DeanDashboardPage locale={locale} />;
+};
 
 // Direct redirect helper preserving hash and search params for email verification links
 const DirectVerifyRedirect: React.FC = () => {
@@ -345,6 +362,12 @@ export default function App() {
                     <Route path="department/profile" element={<DepartmentProfilePage locale={loc} />} />
                     <Route path="department/settings" element={<DepartmentSettingsPage locale={loc} />} />
                   </Route>
+
+                  {/* COLLEGE DEAN PORTAL */}
+                  <Route
+                    path="dean/dashboard"
+                    element={<DeanPortal locale={loc} />}
+                  />
 
                   {/* SYSTEM ADMIN PORTAL */}
                   <Route element={<PortalLayout locale={loc} portalKey="admin" />}>
