@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Button, Input, Panel } from '../ui/primitives';
 import { apiClient } from '../../services/apiClient';
 import { getDemoDisplayName } from '../../services/demoDisplayName';
 
@@ -142,7 +143,7 @@ export function CollegeDeanEditor({
   }
 
   return (
-    <section className="mt-6 space-y-4 rounded-2xl border border-slate-200 bg-white p-4">
+    <Panel className="mt-6 space-y-4">
       <h3 className="text-lg font-bold text-[#082B50]">
         {t('إدارة عميد الكلية', 'College dean')}
       </h3>
@@ -163,29 +164,29 @@ export function CollegeDeanEditor({
         </p>
       </div>
 
-      <button
-        type="button"
+      <Button
+        variant="secondary"
         disabled={saving || loading}
         onClick={() => setEditing(!editing)}
-        className="w-full rounded-xl border border-[#082B50] p-3 font-bold text-[#082B50]"
+        className="w-full"
       >
         {editing
           ? t('إلغاء', 'Cancel')
           : current
             ? t('تغيير العميد', 'Change dean')
             : t('تعيين عميد', 'Appoint dean')}
-      </button>
+      </Button>
 
       {editing && (
         <div className="space-y-3">
           <label className="block font-medium">
             {t('البحث عن المستخدم بالاسم', 'Search by name')}
-            <input
+            <Input
               value={query}
               disabled={saving}
               onChange={e => setQuery(e.target.value)}
               placeholder={t('اكتب حرفين على الأقل', 'Enter two characters')}
-              className="mt-2 block w-full rounded-xl border p-3"
+              className="mt-2"
             />
           </label>
 
@@ -222,16 +223,16 @@ export function CollegeDeanEditor({
             </button>
           ))}
 
-          <button
-            type="button"
-            disabled={!selected || busy || saving}
+          <Button
+            loading={saving}
+            disabled={!selected || busy}
             onClick={() => void save()}
-            className="w-full rounded-xl bg-[#082B50] p-3 font-bold text-white disabled:opacity-40"
+            className="w-full"
           >
             {saving
               ? t('جارٍ الحفظ...', 'Saving...')
               : t('تأكيد تعيين العميد', 'Confirm appointment')}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -241,6 +242,6 @@ export function CollegeDeanEditor({
           {message}
         </p>
       )}
-    </section>
+    </Panel>
   );
 }
