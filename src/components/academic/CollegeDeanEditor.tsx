@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Input, Panel } from '../ui/primitives';
+import { Button, Panel } from '../ui/primitives';
 import { apiClient } from '../../services/apiClient';
 import { getDemoDisplayName } from '../../services/demoDisplayName';
 
@@ -19,7 +19,6 @@ export function CollegeDeanEditor({
 }) {
   const [current, setCurrent] = useState<Candidate | null>(null);
   const [editing, setEditing] = useState(false);
-  const [query, setQuery] = useState('');
   const [results, setResults] = useState<Candidate[]>([]);
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,7 +35,6 @@ export function CollegeDeanEditor({
     setLoading(true);
     setCurrent(null);
     setEditing(false);
-    setQuery('');
     setResults([]);
     setSelected('');
     setMessage('');
@@ -63,24 +61,22 @@ export function CollegeDeanEditor({
 
   useEffect(() => {
     let active = true;
-    const term = query.trim();
 
     setResults([]);
     setSelected('');
     setBusy(false);
 
-    if (!editing || term.length < 2) return;
+    if (!editing) return;
 
     setBusy(true);
+    setFailed(false);
     setMessage('');
 
-    const timer = setTimeout(async () => {
-      try {
-        const data = await apiClient.get<Candidate[]>(
-          '/admin/college-deans/candidates?search=' +
-          encodeURIComponent(term)
-        );
-
+    apiClient.get<Candidate[]>(
+      '/admin/college-deans/candidates?collegeId=' +
+      encodeURIComponent(collegeId)
+    )
+      .then(data => {
         if (!active) return;
 
         if (!Array.isArray(data)) {
@@ -88,27 +84,32 @@ export function CollegeDeanEditor({
         }
 
         setResults(data);
-        setFailed(false);
-      } catch {
-        if (active) {
-          setFailed(true);
-          setMessage(isAr
-            ? 'تعذر البحث عن المستخدمين'
-            : 'Search failed');
-        }
-      } finally {
-        if (active) setBusy(false);
-      }
-    }, 350);
+      })
+      .catch(() => {
+        if (!active) return;
 
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [query, editing, isAr]);
+        setFailed(true);
+        setMessage(
+          isAr
+            ? 'تعذر تحميل قائمة المستخدمين'
+            : 'Could not load users'
+        );
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+
+    return () => { active = false; };
+  }, [collegeId, editing, isAr]);
 
   async function save() {
-    if (!selected || busy || saving) return;
+    if (
+      !selected ||
+      busy ||
+      saving ||
+      failed ||
+      !results.some(user => user.id === selected)
+    ) return;
 
     setSaving(true);
     setMessage('');
@@ -124,7 +125,6 @@ export function CollegeDeanEditor({
 
       setCurrent(updated);
       setEditing(false);
-      setQuery('');
       setSelected('');
       setFailed(false);
       setMessage(t(
@@ -180,52 +180,60 @@ export function CollegeDeanEditor({
       {editing && (
         <div className="space-y-3">
           <label className="block font-medium">
-            {t('البحث عن المستخدم بالاسم', 'Search by name')}
-            <Input
-              value={query}
-              disabled={saving}
-              onChange={e => setQuery(e.target.value)}
-              placeholder={t('اكتب حرفين على الأقل', 'Enter two characters')}
-              className="mt-2"
-            />
+            {t('اختر العميد', 'Select dean')}
+
+            <select
+              value={selected}
+              disabled={busy || saving || failed}
+              onChange={e => setSelected(e.target.value)}
+              className="mt-2 block w-full rounded-xl border border-slate-300 bg-white p-3"
+            >
+              <option value="">
+                {busy
+                  ? t('جارٍ تحميل الأسماء...', 'Loading names...')
+                  : t('اختر من القائمة', 'Select from list')}
+              </option>
+
+              {results.map(user => (
+                <option key={user.id} value={user.id}>
+                  {(
+                    isAr
+                      ? user.nameAr || user.nameEn
+                      : user.nameEn || user.nameAr
+                  ) || user.email}
+                  {results.some(other =>
+                    other.id !== user.id &&
+                    (isAr
+                      ? other.nameAr || other.nameEn
+                      : other.nameEn || other.nameAr
+                    ) === (isAr
+                      ? user.nameAr || user.nameEn
+                      : user.nameEn || user.nameAr
+                    )
+                  ) ? ` (${user.email})` : ''}
+                </option>
+              ))}
+            </select>
           </label>
 
           {busy && (
-            <p role="status">{t('جارٍ البحث...', 'Searching...')}</p>
+            <p role="status">
+              {t('جارٍ تحميل المستخدمين...', 'Loading users...')}
+            </p>
           )}
 
-          {!busy && !failed &&
-            query.trim().length >= 2 &&
-            results.length === 0 && (
-              <p>{t('لا توجد نتائج مطابقة', 'No matching users')}</p>
+          {!busy && !failed && results.length === 0 && (
+            <p>
+              {t(
+                'لا يوجد مستخدمون متاحون للتعيين',
+                'No available candidates'
+              )}
+            </p>
           )}
-
-          {results.map(user => (
-            <button
-              key={user.id}
-              type="button"
-              disabled={saving}
-              aria-pressed={selected === user.id}
-              onClick={() => setSelected(user.id)}
-              className={
-                'block w-full rounded-xl border p-3 text-start ' +
-                (selected === user.id
-                  ? 'border-blue-600 bg-blue-50'
-                  : 'bg-white')
-              }
-            >
-              <span className="block font-bold">
-                {getDemoDisplayName(user, isAr, 'college_dean')}
-              </span>
-              <span className="block break-all text-xs text-slate-500">
-                {user.email}
-              </span>
-            </button>
-          ))}
 
           <Button
             loading={saving}
-            disabled={!selected || busy}
+            disabled={!selected || busy || failed}
             onClick={() => void save()}
             className="w-full"
           >

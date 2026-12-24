@@ -19,12 +19,36 @@ class AppointmentDto {
 export class CollegeDeanController {
   constructor(private readonly db: DataSource) {}
   @Get('candidates')
-  candidates(@Query('search') search: unknown) {
-    if (typeof search !== 'string' || search.trim().length < 2 || search.length > 100) return [];
-    return this.db.query(`SELECT id, name_ar AS "nameAr", name_en AS "nameEn", email FROM users
-      WHERE account_status='active' AND (strpos(lower(name_ar),lower($1))>0 OR strpos(lower(name_en),lower($1))>0)
-      ORDER BY name_ar,id LIMIT 30`, [search.trim()]);
+  candidates(
+    @Query('collegeId', new ParseUUIDPipe({ version: '4' }))
+    collegeId: string,
+  ) {
+    return this.db.query(`
+      SELECT
+        u.id,
+        u.name_ar AS "nameAr",
+        u.name_en AS "nameEn",
+        u.email
+      FROM users u
+      WHERE u.account_status = 'active'
+        AND EXISTS (
+          SELECT 1
+          FROM colleges c
+          WHERE c.id = $1
+            AND c.status = 'active'
+            AND c.deleted_at IS NULL
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM college_dean_appointments a
+          WHERE a.user_id = u.id
+            AND a.ended_at IS NULL
+            AND a.college_id <> $1
+        )
+      ORDER BY u.name_ar, u.name_en, u.id
+    `, [collegeId]);
   }
+
   @Get(':collegeId')
   async current(@Param('collegeId', new ParseUUIDPipe({version:'4'})) collegeId: string) {
     const rows = await this.db.query(`SELECT u.id,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.email FROM college_dean_appointments a JOIN users u ON u.id=a.user_id WHERE a.college_id=$1 AND a.ended_at IS NULL`, [collegeId]);
