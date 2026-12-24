@@ -1,13 +1,17 @@
+import { buildQueryString } from '../utils/buildQueryString';
 import type { CourseReference, OfferingReference, ReferencePage, ReferenceQuery, TermReference } from '../contracts/teachingCatalog';
 import { apiClient } from './apiClient';
 
-function queryString(query: ReferenceQuery & { departmentId?: string; termId?: string } = {}) {
-  const params = new URLSearchParams();
-  for (const key of ['page', 'pageSize', 'search', 'departmentId', 'termId'] as const) {
-    const value = query[key];
-    if (value !== undefined && String(value).trim()) params.set(key, String(value).trim());
-  }
-  return params.size ? `?${params}` : '';
+function queryString(
+  query: ReferenceQuery & {
+    departmentId?: string;
+    termId?: string;
+  } = {},
+) {
+  return buildQueryString(
+    query,
+    ['page', 'pageSize', 'search', 'departmentId', 'termId'],
+  );
 }
 
 export const teachingCatalogClient = {

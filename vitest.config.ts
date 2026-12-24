@@ -7,6 +7,9 @@ export default defineConfig({
     environment: 'jsdom',
     include: [
       'src/components/academic/**/*.test.tsx',
+      'src/components/ui/**/*.test.tsx',
+      'src/utils/**/*.test.ts',
+      'src/i18n/**/*.test.ts',
       'src/components/layout/**/*.test.tsx',
       'src/data/**/*.test.ts',
       'src/contracts/**/*.test.ts',

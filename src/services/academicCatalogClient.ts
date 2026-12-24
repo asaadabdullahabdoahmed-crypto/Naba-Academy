@@ -1,3 +1,4 @@
+import { buildQueryString } from '../utils/buildQueryString';
 import type {
   AcademicCatalogPage,
   AcademicCatalogQuery,
@@ -15,13 +16,16 @@ import type {
 import { apiClient } from './apiClient';
 
 function queryString(query: AcademicCatalogQuery = {}): string {
-  const params = new URLSearchParams();
-  if (query.page !== undefined) params.set('page', String(query.page));
-  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
-  if (query.search?.trim()) params.set('search', query.search.trim());
-  if (query.universityId) params.set('universityId', query.universityId);
-  const serialized = params.toString();
-  return serialized ? `?${serialized}` : '';
+  return buildQueryString(
+    query,
+    ['page', 'pageSize', 'search', 'universityId'],
+    (value, key) => {
+      if (value === undefined) return undefined;
+      if (key === 'page' || key === 'pageSize') return String(value);
+      if (key === 'search') return String(value).trim() || undefined;
+      return value ? String(value) : undefined;
+    },
+  );
 }
 
 export const academicCatalogClient = {

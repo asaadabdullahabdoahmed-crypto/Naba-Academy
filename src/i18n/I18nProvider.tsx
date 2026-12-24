@@ -1,3 +1,4 @@
+import { resolvePath } from './resolvePath';
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
 import { Locale, Direction, DEFAULT_LOCALE } from './config';
 import { getDirection, formatDate as formatDt, formatNumber as formatNum, formatCurrency as formatCurr, formatPercent as formatPct } from './helpers';
@@ -14,19 +15,6 @@ interface I18nProviderProps {
 /**
  * Resolves a dot-delimited key path within an object
  */
-function resolvePath(obj: any, path: string): string | undefined {
-  if (!obj || !path) return undefined;
-  const parts = path.split('.');
-  let current = obj;
-  for (const part of parts) {
-    if (current && typeof current === 'object' && part in current) {
-      current = current[part];
-    } else {
-      return undefined;
-    }
-  }
-  return typeof current === 'string' ? current : undefined;
-}
 
 export const I18nProvider: React.FC<I18nProviderProps> = ({ locale = DEFAULT_LOCALE, children }) => {
   const isAr = locale === 'ar';

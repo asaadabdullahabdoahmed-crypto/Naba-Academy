@@ -1,3 +1,5 @@
+import { collectPages } from '../utils/collectPages';
+import { buildQueryString } from '../utils/buildQueryString';
 import type {
   AcademicEnrollment,
   AcademicEnrollmentPage,
@@ -32,12 +34,10 @@ export interface AcademicSectionInput {
 }
 
 function queryString(query: AcademicOperationsQuery = {}) {
-  const params = new URLSearchParams();
-  for (const key of ['page', 'pageSize', 'search', 'departmentId', 'status'] as const) {
-    const value = query[key];
-    if (value !== undefined && String(value).trim()) params.set(key, String(value).trim());
-  }
-  return params.size ? `?${params}` : '';
+  return buildQueryString(
+    query,
+    ['page', 'pageSize', 'search', 'departmentId', 'status'],
+  );
 }
 
 const noStore = { cache: 'no-store' as RequestCache };
@@ -114,79 +114,54 @@ export const academicOperationsClient = {
     apiClient.delete(`/students/me/academic-enrollments/${encodeURIComponent(enrollmentId)}`),
 };
 
-export async function listAllMyEnrollments(signal?: AbortSignal): Promise<AcademicEnrollment[]> {
-  const enrollments: AcademicEnrollment[] = [];
-  let page = 1;
-  let totalPages = 1;
-
-  while (page <= totalPages) {
-    const result = await academicOperationsClient.listMyEnrollments(
-      { page, pageSize: 100 },
-      signal,
-    );
-    enrollments.push(...result.data);
-    totalPages = result.meta.totalPages;
-    page += 1;
-  }
-
-  return enrollments;
+export async function listAllMyEnrollments(
+  signal?: AbortSignal,
+): Promise<AcademicEnrollment[]> {
+  return collectPages(
+    (page, pageSize) =>
+      academicOperationsClient.listMyEnrollments(
+        { page, pageSize },
+        signal,
+      ),
+    signal,
+  );
 }
 
-export async function listAllMySections(signal?: AbortSignal): Promise<AcademicSection[]> {
-  const sections: AcademicSection[] = [];
-  let page = 1;
-  let totalPages = 1;
-
-  while (page <= totalPages) {
-    const result = await academicOperationsClient.listMySections({ page, pageSize: 100 }, signal);
-    sections.push(...result.data);
-    totalPages = result.meta.totalPages;
-    page += 1;
-  }
-
-  return sections;
+export async function listAllMySections(
+  signal?: AbortSignal,
+): Promise<AcademicSection[]> {
+  return collectPages(
+    (page, pageSize) =>
+      academicOperationsClient.listMySections(
+        { page, pageSize },
+        signal,
+      ),
+    signal,
+  );
 }
 
 export async function listAllStudentsInSection(
-  sectionId: string,
-  signal?: AbortSignal,
+  sectionId: string, signal?: AbortSignal,
 ): Promise<AcademicSectionStudent[]> {
-  const students: AcademicSectionStudent[] = [];
-  let page = 1;
-  let totalPages = 1;
-
-  while (page <= totalPages) {
-    const result = await academicOperationsClient.listStudents(
-      sectionId,
-      { page, pageSize: 100 },
-      signal,
-    );
-    students.push(...result.data);
-    totalPages = result.meta.totalPages;
-    page += 1;
-  }
-
-  return students;
+  return collectPages(
+    (page, pageSize) =>
+      academicOperationsClient.listStudents(
+        sectionId, { page, pageSize },
+        signal,
+      ),
+    signal,
+  );
 }
 
 export async function listAllTeachersInSection(
-  sectionId: string,
-  signal?: AbortSignal,
+  sectionId: string, signal?: AbortSignal,
 ): Promise<AcademicTeacherAssignment[]> {
-  const teachers: AcademicTeacherAssignment[] = [];
-  let page = 1;
-  let totalPages = 1;
-
-  while (page <= totalPages) {
-    const result = await academicOperationsClient.listTeachers(
-      sectionId,
-      { page, pageSize: 100 },
-      signal,
-    );
-    teachers.push(...result.data);
-    totalPages = result.meta.totalPages;
-    page += 1;
-  }
-
-  return teachers;
+  return collectPages(
+    (page, pageSize) =>
+      academicOperationsClient.listTeachers(
+        sectionId, { page, pageSize },
+        signal,
+      ),
+    signal,
+  );
 }

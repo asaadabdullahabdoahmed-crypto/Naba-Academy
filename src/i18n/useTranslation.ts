@@ -1,3 +1,4 @@
+import { resolvePath } from './resolvePath';
 import { useContext, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { I18nContext } from './I18nProvider';
@@ -6,19 +7,6 @@ import { getDirection, formatDate as formatDt, formatNumber as formatNum, format
 import { dictionaries, getDictionary } from './dictionaries/index';
 import { I18nContextValue } from './types';
 
-function resolvePath(obj: any, path: string): string | undefined {
-  if (!obj || !path) return undefined;
-  const parts = path.split('.');
-  let current = obj;
-  for (const part of parts) {
-    if (current && typeof current === 'object' && part in current) {
-      current = current[part];
-    } else {
-      return undefined;
-    }
-  }
-  return typeof current === 'string' ? current : undefined;
-}
 
 export function useTranslation(): I18nContextValue {
   const context = useContext(I18nContext);

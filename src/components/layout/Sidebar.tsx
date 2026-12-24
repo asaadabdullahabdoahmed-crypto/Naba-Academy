@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import * as Icons from 'lucide-react';
+import { X } from 'lucide-react';
 import { PORTAL_CONFIGS, NavItem } from '../../config/portalNavigation';
 import { useTranslation } from '../../i18n/useTranslation';
 import { NabaLogo } from '../common/NabaLogo';
@@ -65,7 +65,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors lg:hidden shrink-0"
             aria-label={d.common.closeMenu}
           >
-            <Icons.X size={18} />
+            <X size={18} />
           </button>
         </div>
 
@@ -89,10 +89,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               currentPath === targetUrl ||
               (item.path !== config.basePath && currentPath.startsWith(targetUrl + '/'));
 
-            const IconComponent =
-              (Icons as unknown as Record<string, React.ComponentType<{ size?: number; className?: string }>>)[
-                item.icon
-              ] || Icons.Circle;
 
             return (
               <Link
@@ -107,12 +103,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <IconComponent
-                    size={17}
-                    className={`shrink-0 transition-colors ${
-                      isActive ? 'text-white' : 'text-white/70 group-hover:text-white'
-                    }`}
-                  />
+
                   <span className="min-w-0 whitespace-normal break-words leading-5">{label}</span>
                 </div>
 
@@ -141,7 +132,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             to={`/${locale}/${portalKey}/settings`}
             className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:bg-white/10 hover:text-white transition-colors"
           >
-            <Icons.Settings size={16} className="text-[#7DD3FC]" />
+
             <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
             {settingsUnavailable && (
               <span className="ms-auto rounded-md bg-amber-100/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-100">
