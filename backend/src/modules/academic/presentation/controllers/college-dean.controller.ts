@@ -1,3 +1,13 @@
+import {
+  AcademicStructureWriteService
+} from '../../application/academic-structure-write.service';
+
+import {
+  CreateStructureDto,
+  RenameStructureDto,
+  StructureKind
+} from '../dto/academic-structure-write.dto';
+
 import { Body, ForbiddenException, ConflictException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import { IsUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
@@ -133,7 +143,50 @@ export class CollegeDeanController {
 @UseGuards(SessionAuthGuard, RolesGuard)
 @Roles('college_dean')
 export class DeanScopedController {
-  constructor(private readonly db: DataSource) {}
+  constructor(
+    private readonly db: DataSource,
+    private readonly structure: AcademicStructureWriteService,
+  ) {}
+
+  @Get('departments')
+  departments(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanDepartments(actor.id);
+  }
+
+  @Post('departments')
+  createDepartment(
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: CreateStructureDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.create(
+      StructureKind.Departments,
+      input,
+      actor.id,
+      true,
+    );
+  }
+
+  @Post('departments/:id/rename')
+  renameDepartment(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: RenameStructureDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.rename(
+      StructureKind.Departments,
+      id,
+      input,
+      actor.id,
+      true,
+    );
+  }
 
   @Get()
   async myCollege(@CurrentUser() actor: UserEntity) {

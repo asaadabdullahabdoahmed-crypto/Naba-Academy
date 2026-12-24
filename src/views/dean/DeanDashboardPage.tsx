@@ -1,3 +1,5 @@
+import { DeanDepartments } from '../../components/academic/DeanDepartments';
+import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React, { useEffect, useState } from 'react';
 import { Locale } from '../../i18n/dictionaries';
 import { useAuth } from '../../context/AuthContext';
@@ -65,7 +67,7 @@ export const DeanDashboardPage: React.FC<{
         <section className="rounded-xl border bg-white p-6">
           <h2 className="text-xl font-bold text-[#09294D]">
             {isAr ? 'مرحباً' : 'Welcome'}{' '}
-            {(isAr ? user?.nameAr : user?.nameEn) || user?.email}
+            {getDemoDisplayName(user, isAr, 'college_dean')}
           </h2>
           <p className="mt-2 text-slate-500">
             {isAr ? 'الكلية المسندة إليك' : 'Your assigned college'}
@@ -94,6 +96,10 @@ export const DeanDashboardPage: React.FC<{
             </p>
           )}
         </section>
+
+        {college && !loading && !failed && (
+          <DeanDepartments isAr={isAr} />
+        )}
       </div>
     </main>
   );
