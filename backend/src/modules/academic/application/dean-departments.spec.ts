@@ -97,8 +97,37 @@ describe('Dean department isolation', () => {
 
     expect(manager.query).toHaveBeenNthCalledWith(
       2,
-      expect.stringContaining('college_id = $2'),
+      expect.stringMatching(/college_id\s*=\s*\$2\b/),
       ['foreign-department', collegeId],
+    );
+  });
+
+  it.each([
+    StructureKind.Programs,
+    StructureKind.Courses,
+  ])('rejects foreign programs and courses: %s', async (kind) => {
+    manager.query
+      .mockResolvedValueOnce([{ id: collegeId }])
+      .mockResolvedValueOnce([]);
+
+    await expect(
+      service.rename(
+        kind,
+        'foreign-record',
+        {
+          nameAr: 'اسم جديد',
+          nameEn: 'New name',
+        },
+        actorId,
+        true,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(manager.query).toHaveBeenCalledTimes(2);
+    expect(manager.query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringMatching(/college_id\s*=\s*\$2\b/),
+      ['foreign-record', collegeId],
     );
   });
 });

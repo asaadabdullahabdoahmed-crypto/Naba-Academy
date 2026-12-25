@@ -237,11 +237,20 @@ export class AcademicOperationsService {
    * Resolve the single internal teaching group of an offering without exposing it
    * to the administrator. Serialize with other offering-level writes.
    */
-  async ensureDefaultSection(offeringId: string, capacity: number, principal: UserEntity) {
+  async ensureDefaultSection(
+    offeringId: string,
+    capacity: number,
+    principal: UserEntity,
+    deanOnly = false,
+  ) {
     this.assertEnabled();
     const offering = await this.requireOffering(offeringId);
     const departmentId = offering.course.departmentId;
-    await this.assertManager(principal, departmentId, 'academic.sections.manage');
+    if (deanOnly) {
+      await this.assertDeanDepartment(principal, departmentId);
+    } else {
+      await this.assertManager(principal, departmentId, 'academic.sections.manage');
+    }
     const id = await this.dataSource.transaction(async manager => {
       const locked = await this.lockOffering(manager, offeringId);
       if (!locked || locked.deletedAt || !['planned', 'open'].includes(locked.status) ||
@@ -249,6 +258,10 @@ export class AcademicOperationsService {
           locked.course.departmentId !== departmentId) {
         throw new ConflictException('Offering is not available for academic assignment');
       }
+      if (deanOnly) {
+        await this.assertDeanDepartment(principal, departmentId, manager);
+      }
+
       const repo = manager.getRepository(AcademicSectionEntity);
       const existing = await repo.find({ where: { courseOfferingId: offeringId }, take: 2 });
       if (existing.length > 1) {
@@ -266,6 +279,16 @@ export class AcademicOperationsService {
       });
       return created.id;
     });
+    if (deanOnly) {
+      const section = await this.requireSection(id);
+      await this.assertDeanDepartment(
+        principal, section.courseOffering.course.departmentId
+      );
+      return this.sectionSummary(
+        section, await this.countActiveEnrollments(id)
+      );
+    }
+
     return this.getSection(id, principal);
   }
 
@@ -273,12 +296,19 @@ export class AcademicOperationsService {
   async listAssignmentCandidates(
     offeringId: string, kind: 'teacher' | 'student', query: AcademicCatalogQueryDto,
     principal: UserEntity,
+    deanOnly = false,
   ) {
     this.assertEnabled();
     const offering = await this.requireOffering(offeringId);
     const departmentId = offering.course.departmentId;
-    await this.assertManager(principal, departmentId,
-      kind === 'teacher' ? 'academic.teacher_assignments.manage' : 'academic.enrollments.manage');
+    if (deanOnly) {
+      await this.assertDeanDepartment(principal, departmentId);
+    } else {
+      await this.assertManager(principal, departmentId,
+        kind === 'teacher'
+          ? 'academic.teacher_assignments.manage'
+          : 'academic.enrollments.manage');
+    }
     const search = query.search?.trim() || '';
     const scope = kind === 'teacher'
       ? `EXISTS (SELECT 1 FROM user_role_assignments a JOIN roles r ON r.id=a.role_id
@@ -440,15 +470,30 @@ export class AcademicOperationsService {
     sectionId: string,
     status: 'open' | 'closed',
     principal: UserEntity,
+    deanOnly = false,
   ) {
     this.assertEnabled();
     const existing = await this.requireSection(sectionId);
     const departmentId = existing.courseOffering.course.departmentId;
-    await this.assertManager(principal, departmentId, 'academic.sections.manage');
+    if (deanOnly) {
+      await this.assertDeanDepartment(principal, departmentId);
+    } else {
+      await this.assertManager(
+        principal, departmentId, 'academic.sections.manage'
+      );
+    }
 
     await this.dataSource.transaction(async (manager) => {
       const section = await this.lockSection(manager, sectionId);
       if (!section) throw new NotFoundException('Academic section not found');
+      if (deanOnly) {
+        await this.assertDeanDepartment(
+          principal,
+          section.courseOffering.course.departmentId,
+          manager
+        );
+      }
+
       if (section.status === status) return;
       if (status === 'open') {
         const offering = await manager.getRepository(CourseOfferingEntity).findOne({
@@ -473,7 +518,8 @@ export class AcademicOperationsService {
               offering.course.department.college.university.status !== 'active' ||
               offering.course.department.college.university.deletedAt)) ||
           offering.term.deletedAt ||
-          offering.term.status === 'completed'
+          offering.term.status === 'completed' ||
+          (deanOnly && offering.term.status !== 'active')
         ) {
           throw new ConflictException('Only a valid open course offering can have an open section');
         }
@@ -489,6 +535,14 @@ export class AcademicOperationsService {
         details: { status },
       });
     });
+    if (deanOnly) {
+      const section = await this.requireSection(sectionId);
+      await this.assertDeanDepartment(
+        principal, section.courseOffering.course.departmentId
+      );
+      return { id: section.id, status: section.status };
+    }
+
     return this.getSection(sectionId, principal);
   }
 
@@ -496,14 +550,21 @@ export class AcademicOperationsService {
     sectionId: string,
     query: AcademicCatalogQueryDto,
     principal: UserEntity,
+    deanOnly = false,
   ) {
     this.assertEnabled();
     const section = await this.requireSection(sectionId);
-    await this.assertManager(
-      principal,
-      section.courseOffering.course.departmentId,
-      'academic.teacher_assignments.manage',
-    );
+    if (deanOnly) {
+      await this.assertDeanDepartment(
+        principal, section.courseOffering.course.departmentId
+      );
+    } else {
+      await this.assertManager(
+        principal,
+        section.courseOffering.course.departmentId,
+        'academic.teacher_assignments.manage',
+      );
+    }
     const [assignments, totalItems] = await this.dataSource
       .getRepository(AcademicTeacherSectionAssignmentEntity)
       .findAndCount({
@@ -532,15 +593,20 @@ export class AcademicOperationsService {
     sectionId: string,
     teacherUserId: string,
     principal: UserEntity,
+    deanOnly = false,
   ) {
     this.assertEnabled();
     const section = await this.requireSection(sectionId);
     const departmentId = section.courseOffering.course.departmentId;
-    await this.assertManager(
-      principal,
-      departmentId,
-      'academic.teacher_assignments.manage',
-    );
+    if (deanOnly) {
+      await this.assertDeanDepartment(principal, departmentId);
+    } else {
+      await this.assertManager(
+        principal,
+        departmentId,
+        'academic.teacher_assignments.manage',
+      );
+    }
     if (section.status === 'closed') {
       throw new ConflictException('A teacher cannot be assigned to a closed section');
     }
@@ -548,10 +614,43 @@ export class AcademicOperationsService {
 
     try {
       return await this.dataSource.transaction(async (manager) => {
+        if (deanOnly) {
+          await this.assertDeanDepartment(
+            principal, departmentId, manager
+          );
+        }
+
         const sectionForUpdate = await this.lockSection(manager, sectionId);
         if (!sectionForUpdate || sectionForUpdate.status === 'closed') {
           throw new ConflictException('A teacher cannot be assigned to a closed section');
         }
+        if (deanOnly) {
+          if (sectionForUpdate.courseOffering.course.departmentId !== departmentId) {
+            throw new ForbiddenException('Section department changed');
+          }
+
+          const eligible = await manager.query(
+            `SELECT a.id
+             FROM user_role_assignments a
+             JOIN roles r ON r.id=a.role_id
+             JOIN users u ON u.id=a.user_id
+             WHERE a.user_id=$1
+               AND r.code='instructor'
+               AND a.scope_type='department'
+               AND a.scope_id=$2
+               AND a.revoked_at IS NULL
+               AND a.assigned_at<=now()
+               AND u.account_status='active'
+               AND u.email_verified_at IS NOT NULL
+             FOR SHARE OF a,u`,
+            [teacherUserId, departmentId]
+          );
+
+          if (!eligible.length) {
+            throw new ForbiddenException('Instructor eligibility denied');
+          }
+        }
+
         const active = await manager.getRepository(AcademicTeacherSectionAssignmentEntity).findOne({
           where: { sectionId, teacherUserId, status: 'active' },
         });
@@ -625,11 +724,14 @@ export class AcademicOperationsService {
     sectionId: string,
     query: AcademicCatalogQueryDto,
     principal: UserEntity,
+    deanOnly = false,
   ) {
     this.assertEnabled();
     const section = await this.requireSection(sectionId);
     const departmentId = section.courseOffering.course.departmentId;
-    if (await this.hasManagerRole(principal, departmentId, 'academic.enrollments.manage')) {
+    if (deanOnly) {
+      await this.assertDeanDepartment(principal, departmentId);
+    } else if (await this.hasManagerRole(principal, departmentId, 'academic.enrollments.manage')) {
       // Authorized administrator; scope was checked against the exact section department.
     } else {
       await this.assertInstructorSectionAccess(principal, section);
@@ -669,16 +771,26 @@ export class AcademicOperationsService {
     sectionId: string,
     studentUserId: string,
     principal: UserEntity,
+    deanOnly = false,
   ) {
     this.assertEnabled();
     const section = await this.requireSection(sectionId);
     const departmentId = section.courseOffering.course.departmentId;
-    await this.assertManager(principal, departmentId, 'academic.enrollments.manage');
+    if (deanOnly) {
+      await this.assertDeanDepartment(principal, departmentId);
+    } else {
+      await this.assertManager(
+        principal, departmentId, 'academic.enrollments.manage'
+      );
+    }
     await this.assertStudentForSection(
       await this.requireUser(studentUserId),
       section,
     );
-    return this.enroll(sectionId, studentUserId, principal.id);
+    return this.enroll(
+      sectionId, studentUserId, principal.id,
+      deanOnly, deanOnly ? principal : undefined
+    );
   }
 
   /**
@@ -772,6 +884,7 @@ export class AcademicOperationsService {
     studentUserId: string,
     actorUserId: string,
     manualEnrollment = false,
+    deanPrincipal?: UserEntity,
   ) {
     try {
       return await this.dataSource.transaction(async (manager) => {
@@ -787,6 +900,35 @@ export class AcademicOperationsService {
         const offering = await this.lockOffering(manager, initial.courseOfferingId);
         const section = await this.lockSection(manager, sectionId);
         if (!offering || !section) throw new NotFoundException('Academic section not found');
+        if (deanPrincipal) {
+          await this.assertDeanDepartment(
+            deanPrincipal, offering.course.departmentId, manager
+          );
+
+          const placements = await manager.query(
+            `SELECT sp.id
+             FROM student_academic_placements sp
+             JOIN academic_programs p ON p.id=sp.academic_program_id
+             JOIN credential_levels l ON l.id=p.credential_level_id
+             WHERE sp.user_id=$1
+               AND sp.effective_to IS NULL
+               AND sp.effective_from<=CURRENT_DATE
+               AND p.department_id=$2
+               AND p.status='active'
+               AND p.deleted_at IS NULL
+               AND l.status='active'
+               AND l.deleted_at IS NULL
+             FOR SHARE OF sp,p,l`,
+            [studentUserId, offering.course.departmentId]
+          );
+
+          if (placements.length !== 1) {
+            throw new ForbiddenException(
+              'An active student placement in this department is required'
+            );
+          }
+        }
+
         this.assertOpenForEnrollment(section, offering, !manualEnrollment);
         if (manualEnrollment) {
           if (offering.term.status !== 'active') throw new ConflictException('Manual enrollment requires an active term');
@@ -1004,6 +1146,159 @@ export class AcademicOperationsService {
       });
     if (!assigned) {
       throw new ForbiddenException('An active teacher assignment to this section is required');
+    }
+  }
+
+  async listDeanOfferings(principal: UserEntity) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      const departments = await manager.query(`
+        SELECT DISTINCT d.id
+        FROM departments d
+        JOIN colleges c ON c.id=d.college_id
+        JOIN college_dean_appointments a ON a.college_id=c.id
+        WHERE a.user_id=$1
+          AND a.ended_at IS NULL
+          AND d.status='active'
+          AND d.deleted_at IS NULL
+          AND c.status='active'
+          AND c.deleted_at IS NULL
+        ORDER BY d.id
+      `, [principal.id]);
+
+      const ids: string[] = departments.map(
+        (department: { id: string }) => department.id
+      );
+
+      if (!ids.length) return [];
+
+      for (const departmentId of ids) {
+        await this.assertDeanDepartment(
+          principal, departmentId, manager
+        );
+      }
+
+      const offerings = await manager
+        .getRepository(CourseOfferingEntity)
+        .createQueryBuilder('offering')
+        .innerJoinAndSelect('offering.course', 'course')
+        .innerJoinAndSelect('course.department', 'department')
+        .innerJoinAndSelect('offering.term', 'term')
+        .where('course.departmentId IN (:...ids)', { ids })
+        .andWhere('offering.deletedAt IS NULL')
+        .andWhere('course.deletedAt IS NULL')
+        .andWhere('course.status = :active', { active: 'active' })
+        .andWhere('term.deletedAt IS NULL')
+        .andWhere('offering.status IN (:...statuses)', {
+          statuses: ['planned', 'open']
+        })
+        .andWhere('term.status IN (:...termStatuses)', {
+          termStatuses: ['planned', 'active']
+        })
+        .orderBy('course.nameAr', 'ASC')
+        .addOrderBy('offering.code', 'ASC')
+        .getMany();
+
+      return offerings.map(offering => ({
+        id: offering.id,
+        code: offering.code,
+        status: offering.status,
+        courseId: offering.course.id,
+        courseNameAr: offering.course.nameAr,
+        courseNameEn: offering.course.nameEn,
+        departmentId: offering.course.departmentId,
+        departmentNameAr: offering.course.department.nameAr,
+        departmentNameEn: offering.course.department.nameEn,
+        termId: offering.term.id,
+        termNameAr: offering.term.nameAr,
+        termNameEn: offering.term.nameEn,
+        termStatus: offering.term.status,
+      }));
+    });
+  }
+
+
+  async getDeanOfferingSection(
+    offeringId: string,
+    principal: UserEntity,
+  ) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      const offering = await this.requireOffering(offeringId);
+
+      await this.assertDeanDepartment(
+        principal,
+        offering.course.departmentId,
+        manager,
+      );
+
+      const sections = await manager
+        .getRepository(AcademicSectionEntity)
+        .find({
+          where: { courseOfferingId: offeringId },
+          take: 2,
+        });
+
+      if (sections.length > 1) {
+        throw new ConflictException(
+          'Multiple sections require administrator review'
+        );
+      }
+
+      if (!sections.length) return null;
+
+      const section = sections[0];
+
+      return {
+        id: section.id,
+        status: section.status,
+        capacity: section.capacity,
+      };
+    });
+  }
+
+  private async assertDeanDepartment(
+    principal: UserEntity,
+    departmentId: string,
+    manager: EntityManager = this.dataSource.manager,
+  ) {
+    const rows = await manager.query(`
+      SELECT d.id
+      FROM departments d
+      JOIN colleges c ON c.id=d.college_id
+      JOIN college_dean_appointments a ON a.college_id=c.id
+      JOIN users u ON u.id=a.user_id
+      JOIN user_role_assignments ura ON ura.user_id=u.id
+      JOIN roles r ON r.id=ura.role_id
+      WHERE d.id=$1
+        AND u.id=$2
+        AND a.ended_at IS NULL
+        AND u.account_status='active'
+        AND u.email_verified_at IS NOT NULL
+        AND r.code='college_dean'
+        AND ura.scope_type='college'
+        AND ura.scope_id=c.id
+        AND ura.revoked_at IS NULL
+        AND ura.assigned_at <= now()
+        AND d.status='active'
+        AND d.deleted_at IS NULL
+        AND c.status='active'
+        AND c.deleted_at IS NULL
+        AND (
+          c.university_id IS NULL OR EXISTS (
+            SELECT 1 FROM universities un
+            WHERE un.id=c.university_id
+              AND un.status='active'
+              AND un.deleted_at IS NULL
+          )
+        )
+      FOR SHARE OF d,c,a,u,ura
+    `, [departmentId, principal.id]);
+
+    if (rows.length !== 1) {
+      throw new ForbiddenException('College department scope denied');
     }
   }
 

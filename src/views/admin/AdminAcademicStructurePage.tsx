@@ -259,7 +259,7 @@ export const AdminAcademicStructurePage: React.FC<AdminAcademicStructurePageProp
   };
 
   const parentId = kind === 'colleges' ? universityId : kind === 'departments' ? collegeId : kind === 'programs' ? departmentId : undefined;
-  const needsParent = ['colleges', 'departments', 'programs'].includes(kind);
+  const needsParent = ['departments', 'programs'].includes(kind);
   const selectedRow = rows.find(row => row.id === selectedId);
 
   return (

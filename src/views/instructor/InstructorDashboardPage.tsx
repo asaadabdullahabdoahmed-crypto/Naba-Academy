@@ -1,3 +1,4 @@
+import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -22,7 +23,7 @@ export const InstructorDashboardPage: React.FC<InstructorDashboardPageProps> = (
   const [sectionCount, setSectionCount] = useState<number | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const displayName = (isAr ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr)
+  const displayName = getDemoDisplayName(user, isAr, 'instructor')
     || t('views.instructor.instructorPortalStatus.profileFallback');
 
   useEffect(() => {

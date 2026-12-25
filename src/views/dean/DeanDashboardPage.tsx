@@ -1,4 +1,9 @@
-import { DeanDepartments } from '../../components/academic/DeanDepartments';
+import { DeanAcademicCatalog } from '../../components/academic/DeanAcademicCatalog';
+import { DeanStudents } from '../../components/academic/DeanStudents';
+import { DeanInstructors } from '../../components/academic/DeanInstructors';
+import { DeanAssignments } from '../../components/academic/DeanAssignments';
+import { DeanCourseManagement } from '../../components/academic/DeanCourseManagement';
+import { DeanCalendar } from '../../components/academic/DeanCalendar';
 import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React, { useEffect, useState } from 'react';
 import { Locale } from '../../i18n/dictionaries';
@@ -16,6 +21,10 @@ export const DeanDashboardPage: React.FC<{
   locale: Locale;
 }> = ({ locale }) => {
   const isAr = locale === 'ar';
+  const [activePage, setActivePage] = useState<
+    'catalog' | 'students' | 'instructors' | 'assignments' | 'registration' | 'calendar'
+  >('catalog');
+
   const { user, logout } = useAuth();
 
   const [college, setCollege] = useState<College | null>(null);
@@ -98,7 +107,48 @@ export const DeanDashboardPage: React.FC<{
         </section>
 
         {college && !loading && !failed && (
-          <DeanDepartments isAr={isAr} />
+          <div className="space-y-5">
+              <nav
+                className="flex flex-wrap gap-3 rounded-xl border bg-white p-4"
+                aria-label={isAr ? 'بوابة العميد' : 'Dean portal'}
+              >
+                {([
+                  ['catalog', isAr ? 'الإدارة الأكاديمية' : 'Academic management'],
+                  ['students', isAr ? 'الطلاب' : 'Students'],
+                  ['instructors', isAr ? 'المدرسون' : 'Instructors'],
+                  ['assignments', isAr ? 'الإسناد الأكاديمي' : 'Academic assignments'],
+                  ['registration', isAr ? 'إدارة التسجيل' : 'Enrollment management'],
+                  ['calendar', isAr ? 'التقويم وطرح المقررات' : 'Calendar and offerings'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={activePage === key}
+                    onClick={() => setActivePage(key)}
+                    className={
+                      'rounded-lg border px-5 py-3 font-bold ' +
+                      (activePage === key
+                        ? 'bg-[#09294D] text-white'
+                        : 'bg-white text-[#09294D]')
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
+
+              {activePage === 'catalog'
+                ? <DeanAcademicCatalog isAr={isAr} />
+                : activePage === 'students'
+                  ? <DeanStudents isAr={isAr} />
+                  : activePage === 'instructors'
+                    ? <DeanInstructors isAr={isAr} />
+                    : activePage === 'assignments'
+                      ? <DeanAssignments isAr={isAr} />
+                      : activePage === 'registration'
+                        ? <DeanCourseManagement isAr={isAr} />
+                        : <DeanCalendar isAr={isAr} />}
+            </div>
         )}
       </div>
     </main>

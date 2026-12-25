@@ -1,3 +1,4 @@
+import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -197,7 +198,7 @@ export const StudentDashboardPage: React.FC<StudentDashboardPageProps> = ({ loca
     enrollment.section.schedule?.map((meeting) => ({ enrollment, ...meeting })) ?? []
   )).filter((meeting) => meeting.dayOfWeek >= 0 && meeting.dayOfWeek < 7)
     .sort((a, b) => a.dayOfWeek - b.dayOfWeek || a.startsAt.localeCompare(b.startsAt)), [activeEnrollments]);
-  const displayName = (locale === 'ar' ? user?.nameAr || user?.nameEn : user?.nameEn || user?.nameAr) || user?.email;
+  const displayName = getDemoDisplayName(user, locale === 'ar', 'student');
   const department = (isAr ? profile?.departmentAr : profile?.departmentEn)
     || (isAr ? profile?.departmentEn : profile?.departmentAr);
   const college = (isAr ? profile?.collegeAr : profile?.collegeEn)

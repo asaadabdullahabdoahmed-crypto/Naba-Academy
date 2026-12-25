@@ -52,7 +52,7 @@ export class AcademicStructureWriteService {
         break;
       case StructureKind.Programs:
       case StructureKind.Courses:
-        query = "SELECT d.id FROM departments d JOIN colleges c ON c.id=d.college_id JOIN universities u ON u.id=c.university_id WHERE d.id=$1 AND d.status='active' AND d.deleted_at IS NULL AND c.status='active' AND c.deleted_at IS NULL AND u.status='active' AND u.deleted_at IS NULL FOR SHARE OF d,c,u";
+        query = "SELECT d.id FROM departments d JOIN colleges c ON c.id=d.college_id WHERE d.id=$1 AND d.status='active' AND d.deleted_at IS NULL AND c.status='active' AND c.deleted_at IS NULL AND (c.university_id IS NULL OR EXISTS (SELECT 1 FROM universities u WHERE u.id=c.university_id AND u.status='active' AND u.deleted_at IS NULL)) FOR SHARE OF d,c";
         break;
       default: throw new BadRequestException('Unexpected parent');
     }
@@ -115,6 +115,180 @@ export class AcademicStructureWriteService {
     });
   }
 
+  async listDeanCatalog(
+    actorId: string,
+    kind: StructureKind,
+  ) {
+    this.assertEnabled();
+
+    if (![StructureKind.Programs, StructureKind.Courses].includes(kind)) {
+      throw new BadRequestException('Invalid catalog kind');
+    }
+
+    const table = this.table(kind);
+
+    return this.dataSource.transaction(async manager => {
+      const collegeId = await this.requireDeanCollege(manager, actorId);
+
+      return manager.query(
+        'SELECT x.id,x.code,x.name_ar AS "nameAr",' +
+        'x.name_en AS "nameEn",x.status,' +
+        'd.id AS "departmentId",d.name_ar AS "departmentNameAr",' +
+        'd.name_en AS "departmentNameEn" ' +
+        'FROM "' + table + '" x ' +
+        'JOIN departments d ON d.id=x.department_id ' +
+        'WHERE d.college_id=$1 AND d.deleted_at IS NULL ' +
+        'AND x.deleted_at IS NULL ORDER BY x.name_ar,x.id',
+        [collegeId],
+      );
+    });
+  }
+
+  async listDeanCredentialLevels(actorId: string) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      await this.requireDeanCollege(manager, actorId);
+
+      return manager.query(`
+        SELECT id,code,name_ar AS "nameAr",
+          name_en AS "nameEn"
+        FROM credential_levels
+        WHERE status='active' AND deleted_at IS NULL
+        ORDER BY sort_order,id
+      `);
+    });
+  }
+
+  async listDeanStudents(actorId: string) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      const collegeId = await this.requireDeanCollege(
+        manager, actorId
+      );
+
+      return manager.query(`
+        SELECT DISTINCT
+          u.id,
+          u.name_ar AS "nameAr",
+          u.name_en AS "nameEn",
+          p.id AS "programId",
+          p.name_ar AS "programNameAr",
+          p.name_en AS "programNameEn",
+          d.name_ar AS "departmentNameAr",
+          d.name_en AS "departmentNameEn"
+        FROM student_academic_placements sp
+        JOIN users u ON u.id=sp.user_id
+        JOIN academic_programs p
+          ON p.id=sp.academic_program_id
+        JOIN departments d ON d.id=p.department_id
+        WHERE d.college_id=$1
+          AND sp.effective_to IS NULL
+          AND sp.effective_from <= CURRENT_DATE
+          AND u.account_status='active'
+          AND p.deleted_at IS NULL
+          AND d.deleted_at IS NULL
+        ORDER BY "nameAr",u.id
+      `, [collegeId]);
+    });
+  }
+
+  async listDeanStudentCandidates(
+    actorId: string,
+    programId: string,
+  ) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      const collegeId = await this.requireDeanCollege(
+        manager, actorId
+      );
+
+      const programs = await manager.query(`
+        SELECT p.id,p.department_id
+        FROM academic_programs p
+        JOIN departments d ON d.id=p.department_id
+        WHERE p.id=$1 AND d.college_id=$2
+          AND p.status='active'
+          AND p.deleted_at IS NULL
+          AND d.status='active'
+          AND d.deleted_at IS NULL
+        FOR SHARE OF p,d
+      `, [programId, collegeId]);
+
+      if (!programs.length) {
+        throw new ForbiddenException('Program scope denied');
+      }
+
+      return manager.query(`
+        SELECT DISTINCT
+          u.id,
+          u.name_ar AS "nameAr",
+          u.name_en AS "nameEn"
+        FROM users u
+        JOIN user_role_assignments a ON a.user_id=u.id
+        JOIN roles r ON r.id=a.role_id
+        WHERE u.account_status='active'
+          AND u.email_verified_at IS NOT NULL
+          AND r.code='student'
+          AND a.revoked_at IS NULL
+          AND a.assigned_at <= now()
+          AND (
+            (a.scope_type='global' AND a.scope_id IS NULL)
+            OR
+            (a.scope_type='department' AND a.scope_id=$2)
+            OR
+            (a.scope_type='program' AND a.scope_id=$1)
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM student_academic_placements sp
+            WHERE sp.user_id=u.id
+              AND (
+                sp.effective_to IS NULL
+                OR sp.effective_to > CURRENT_DATE
+              )
+          )
+        ORDER BY "nameAr",u.id
+      `, [programId, programs[0].department_id]);
+    });
+  }
+
+  async listDeanInstructors(actorId: string) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      const collegeId = await this.requireDeanCollege(
+        manager, actorId
+      );
+
+      return manager.query(`
+        SELECT DISTINCT
+          u.id,
+          u.name_ar AS "nameAr",
+          u.name_en AS "nameEn",
+          d.id AS "departmentId",
+          d.name_ar AS "departmentNameAr",
+          d.name_en AS "departmentNameEn"
+        FROM users u
+        JOIN user_role_assignments a ON a.user_id=u.id
+        JOIN roles r ON r.id=a.role_id
+        JOIN departments d ON d.id=a.scope_id
+        WHERE r.code='instructor'
+          AND a.scope_type='department'
+          AND a.revoked_at IS NULL
+          AND a.assigned_at <= now()
+          AND u.account_status='active'
+          AND u.email_verified_at IS NOT NULL
+          AND d.college_id=$1
+          AND d.status='active'
+          AND d.deleted_at IS NULL
+        ORDER BY "nameAr",u.id,d.id
+      `, [collegeId]);
+    });
+  }
+
   private async audit(manager: EntityManager, actorId: string, action: string, entity: string, id: string, details: object): Promise<void> {
     await manager.query(
       'INSERT INTO "complete_academic_audit_events" ("actor_user_id","action","entity_type","entity_id","details") VALUES ($1,$2,$3,$4,$5)',
@@ -137,9 +311,31 @@ export class AcademicStructureWriteService {
    * existing scoped student role, preserve history and audit the mutation.
    * Transfers are a separate lifecycle and are deliberately not implicit.
    */
-  async assignStudentPlacement(userId: string, programId: string, actorId: string): Promise<{ id: string }> {
+  async assignStudentPlacement(userId: string, programId: string, actorId: string, deanOnly = false): Promise<{ id: string }> {
     this.assertEnabled();
     return this.dataSource.transaction(async manager => {
+      if (deanOnly) {
+        const collegeId = await this.requireDeanCollege(
+          manager, actorId
+        );
+
+        const allowed = await manager.query(`
+          SELECT p.id
+          FROM academic_programs p
+          JOIN departments d ON d.id=p.department_id
+          WHERE p.id=$1 AND d.college_id=$2
+            AND p.status='active'
+            AND p.deleted_at IS NULL
+            AND d.status='active'
+            AND d.deleted_at IS NULL
+          FOR SHARE OF p,d
+        `, [programId, collegeId]);
+
+        if (!allowed.length) {
+          throw new ForbiddenException('Program scope denied');
+        }
+      }
+
       const users = await manager.query(
         "SELECT id FROM users WHERE id=$1 AND account_status='active' AND email_verified_at IS NOT NULL FOR UPDATE",
         [userId]);
@@ -189,7 +385,11 @@ export class AcademicStructureWriteService {
     const maxCode = kind === StructureKind.Credentials ? 32 : 64;
     if (!code || code.length > maxCode) throw new BadRequestException('Invalid catalog code');
 
-    if (deanOnly && kind !== StructureKind.Departments) {
+    if (deanOnly && ![
+      StructureKind.Departments,
+      StructureKind.Programs,
+      StructureKind.Courses,
+    ].includes(kind)) {
       throw new ForbiddenException('Invalid dean operation');
     }
 
@@ -203,10 +403,29 @@ export class AcademicStructureWriteService {
     try {
       return await this.dataSource.transaction(async (manager) => {
         if (deanOnly) {
-          input = {
-            ...input,
-            parentId: await this.requireDeanCollege(manager, actorId),
-          };
+          const collegeId = await this.requireDeanCollege(
+            manager, actorId
+          );
+
+          if (kind === StructureKind.Departments) {
+            input = { ...input, parentId: collegeId };
+          } else {
+            if (!input.parentId) {
+              throw new BadRequestException('Department required');
+            }
+
+            const parents = await manager.query(`
+              SELECT id FROM departments
+              WHERE id=$1 AND college_id=$2
+                AND status='active'
+                AND deleted_at IS NULL
+              FOR SHARE
+            `, [input.parentId, collegeId]);
+
+            if (!parents.length) {
+              throw new ForbiddenException('Department scope denied');
+            }
+          }
         }
 
         const columns = ['code', 'name_ar', 'name_en', 'status'];
@@ -258,7 +477,11 @@ export class AcademicStructureWriteService {
     const names = this.names(kind, input);
     return this.dataSource.transaction(async (manager) => {
       if (deanOnly) {
-        if (kind !== StructureKind.Departments) {
+        if (![
+          StructureKind.Departments,
+          StructureKind.Programs,
+          StructureKind.Courses,
+        ].includes(kind)) {
           throw new ForbiddenException('Invalid dean operation');
         }
 
@@ -266,12 +489,21 @@ export class AcademicStructureWriteService {
           manager, actorId
         );
 
-        const rows = await manager.query(`
-          SELECT id FROM departments
-          WHERE id = $1 AND college_id = $2
-            AND deleted_at IS NULL
-          FOR UPDATE
-        `, [id, collegeId]);
+        const rows = kind === StructureKind.Departments
+          ? await manager.query(`
+              SELECT id FROM departments
+              WHERE id = $1 AND college_id = $2
+                AND deleted_at IS NULL
+              FOR UPDATE
+            `, [id, collegeId])
+          : await manager.query(
+              'SELECT x.id FROM "' + table + '" x ' +
+              'JOIN departments d ON d.id=x.department_id ' +
+              'WHERE x.id=$1 AND d.college_id=$2 ' +
+              'AND x.deleted_at IS NULL ' +
+              'AND d.deleted_at IS NULL FOR UPDATE OF x,d',
+              [id, collegeId],
+            );
 
         if (!rows.length) {
           throw new ForbiddenException('Department scope denied');
@@ -320,9 +552,58 @@ export class AcademicStructureWriteService {
     }
   }
 
+  private async requireDeanCourse(
+    manager: EntityManager,
+    actorId: string,
+    courseId: string,
+  ): Promise<void> {
+    const collegeId = await this.requireDeanCollege(
+      manager, actorId
+    );
+
+    const rows = await manager.query(
+      `SELECT co.id
+       FROM courses co
+       JOIN departments d ON d.id=co.department_id
+       WHERE co.id=$1
+         AND d.college_id=$2
+         AND co.status='active'
+         AND co.deleted_at IS NULL
+         AND d.status='active'
+         AND d.deleted_at IS NULL
+       FOR SHARE OF co,d`,
+      [courseId, collegeId],
+    );
+
+    if (rows.length !== 1) {
+      throw new ForbiddenException('College course scope denied');
+    }
+  }
+
+  async listDeanTerms(actorId: string) {
+    this.assertEnabled();
+
+    return this.dataSource.transaction(async manager => {
+      await this.requireDeanCollege(manager, actorId);
+
+      return manager.query(
+        `SELECT id, code,
+                name_ar AS "nameAr",
+                name_en AS "nameEn",
+                starts_on AS "startsOn",
+                ends_on AS "endsOn",
+                status
+         FROM academic_terms
+         WHERE deleted_at IS NULL
+           AND status IN ('planned','active')
+         ORDER BY starts_on DESC, id`
+      );
+    });
+  }
+
   private async requireActiveCourse(manager: EntityManager, id: string): Promise<void> {
     const rows = await manager.query(
-      "SELECT co.id FROM courses co JOIN departments d ON d.id=co.department_id JOIN colleges c ON c.id=d.college_id JOIN universities u ON u.id=c.university_id WHERE co.id=$1 AND co.status='active' AND co.deleted_at IS NULL AND d.status='active' AND d.deleted_at IS NULL AND c.status='active' AND c.deleted_at IS NULL AND u.status='active' AND u.deleted_at IS NULL FOR SHARE OF co,d,c,u",
+      "SELECT co.id FROM courses co JOIN departments d ON d.id=co.department_id JOIN colleges c ON c.id=d.college_id WHERE co.id=$1 AND co.status='active' AND co.deleted_at IS NULL AND d.status='active' AND d.deleted_at IS NULL AND c.status='active' AND c.deleted_at IS NULL AND (c.university_id IS NULL OR EXISTS (SELECT 1 FROM universities u WHERE u.id=c.university_id AND u.status='active' AND u.deleted_at IS NULL)) FOR SHARE OF co,d,c",
       [id],
     );
     if (!rows.length) throw new BadRequestException('Course hierarchy is missing or inactive');
@@ -367,10 +648,13 @@ export class AcademicStructureWriteService {
     });
   }
 
-  async createOffering(courseId: string, input: CreateCourseOfferingDto, actorId: string): Promise<{ id: string }> {
+  async createOffering(courseId: string, input: CreateCourseOfferingDto, actorId: string, deanOnly = false): Promise<{ id: string }> {
     this.assertEnabled();
     const code = this.calendarCode(input.code);
     return this.uniqueWrite(() => this.dataSource.transaction(async manager => {
+      if (deanOnly) {
+        await this.requireDeanCourse(manager, actorId, courseId);
+      }
       await this.requireActiveCourse(manager, courseId);
       await this.requireTermForOffering(manager, input.termId, false);
       const [row] = await manager.query(
@@ -382,13 +666,20 @@ export class AcademicStructureWriteService {
     }));
   }
 
-  async openOffering(id: string, actorId: string): Promise<{ id: string }> {
+  async openOffering(id: string, actorId: string, deanOnly = false): Promise<{ id: string }> {
     this.assertEnabled();
     return this.dataSource.transaction(async manager => {
       const [row] = await manager.query(
         'SELECT course_id,academic_term_id,status FROM course_offerings WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id],
       ) as Array<{ course_id: string; academic_term_id: string; status: string }>;
       if (!row) throw new NotFoundException('Course offering not found');
+
+      if (deanOnly) {
+        await this.requireDeanCourse(
+          manager, actorId, row.course_id
+        );
+      }
+
       if (row.status === 'open') return { id };
       if (row.status !== 'planned') throw new ConflictException('Only a planned offering can be opened');
       await this.requireActiveCourse(manager, row.course_id);

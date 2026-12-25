@@ -1,8 +1,10 @@
+import { CreateCourseOfferingDto } from '../dto/academic-structure-write.dto';
 import {
   AcademicStructureWriteService
 } from '../../application/academic-structure-write.service';
 
 import {
+  AssignStudentPlacementDto,
   CreateStructureDto,
   RenameStructureDto,
   StructureKind
@@ -10,6 +12,13 @@ import {
 
 import { Body, ForbiddenException, ConflictException, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, Query, UseGuards, ValidationPipe } from '@nestjs/common';
 import { IsUUID } from 'class-validator';
+import { AcademicOperationsService } from '../../application/academic-operations.service';
+import { AcademicCatalogQueryDto } from '../dto/academic-catalog-query.dto';
+import {
+  EnsureDefaultSectionDto,
+  AssignTeacherDto,
+  AdminEnrollStudentDto,
+} from '../dto/academic-operations.dto';
 import { DataSource } from 'typeorm';
 import { Roles } from '../../../identity/presentation/decorators/roles.decorator';
 import { Permissions } from '../../../identity/presentation/decorators/permissions.decorator';
@@ -146,6 +155,7 @@ export class DeanScopedController {
   constructor(
     private readonly db: DataSource,
     private readonly structure: AcademicStructureWriteService,
+    private readonly operations: AcademicOperationsService,
   ) {}
 
   @Get('departments')
@@ -185,6 +195,304 @@ export class DeanScopedController {
       input,
       actor.id,
       true,
+    );
+  }
+
+
+  @Get('credential-levels')
+  credentialLevels(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanCredentialLevels(actor.id);
+  }
+
+
+  @Get('programs')
+  listPrograms(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanCatalog(
+      actor.id, StructureKind.Programs
+    );
+  }
+
+  @Post('programs')
+  createPrograms(
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: CreateStructureDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.create(
+      StructureKind.Programs, input, actor.id, true
+    );
+  }
+
+  @Post('programs/:id/rename')
+  renamePrograms(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: RenameStructureDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.rename(
+      StructureKind.Programs, id, input, actor.id, true
+    );
+  }
+
+
+  @Get('courses')
+  listCourses(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanCatalog(
+      actor.id, StructureKind.Courses
+    );
+  }
+
+  @Post('courses')
+  createCourses(
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: CreateStructureDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.create(
+      StructureKind.Courses, input, actor.id, true
+    );
+  }
+
+  @Post('courses/:id/rename')
+  renameCourses(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: RenameStructureDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.rename(
+      StructureKind.Courses, id, input, actor.id, true
+    );
+  }
+
+  @Get('students')
+  students(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanStudents(actor.id);
+  }
+
+  @Get('student-candidates')
+  studentCandidates(
+    @Query('programId', new ParseUUIDPipe({ version: '4' }))
+    programId: string,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.listDeanStudentCandidates(
+      actor.id, programId
+    );
+  }
+
+  @Post('students/:userId/placement')
+  assignStudent(
+    @Param('userId', new ParseUUIDPipe({ version: '4' }))
+    userId: string,
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: AssignStudentPlacementDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.assignStudentPlacement(
+      userId, input.programId, actor.id, true
+    );
+  }
+
+  @Get('instructors')
+  instructors(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanInstructors(actor.id);
+  }
+
+  @Get('offerings')
+  offerings(@CurrentUser() actor: UserEntity) {
+    return this.operations.listDeanOfferings(actor);
+  }
+
+  @Get('offerings/:id/eligible-teachers')
+  eligibleTeachers(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Query(new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) query: AcademicCatalogQueryDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.listAssignmentCandidates(
+      id, 'teacher', query, actor, true
+    );
+  }
+
+  @Get('offerings/:id/eligible-students')
+  eligibleStudents(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Query(new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) query: AcademicCatalogQueryDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.listAssignmentCandidates(
+      id, 'student', query, actor, true
+    );
+  }
+
+  @Post('offerings/:id/default-section')
+  defaultSection(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: EnsureDefaultSectionDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.ensureDefaultSection(
+      id, input.capacity, actor, true
+    );
+  }
+
+  @Post('sections/:id/teachers')
+  assignTeacher(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: AssignTeacherDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.assignTeacher(
+      id, input.teacherUserId, actor, true
+    );
+  }
+
+  @Post('sections/:id/enrollments')
+  enrollStudent(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: AdminEnrollStudentDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.adminEnrollStudent(
+      id, input.studentUserId, actor, true
+    );
+  }
+
+
+
+
+
+
+
+  @Post('sections/:id/open')
+  openSection(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.setSectionStatus(
+      id, 'open', actor, true
+    );
+  }
+
+  @Post('sections/:id/close')
+  closeSection(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.setSectionStatus(
+      id, 'closed', actor, true
+    );
+  }
+
+  @Get('sections/:id/teachers')
+  listTeachers(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Query(new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) query: AcademicCatalogQueryDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.listSectionTeachers(
+      id, query, actor, true
+    );
+  }
+
+  @Get('sections/:id/students')
+  listStudents(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Query(new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) query: AcademicCatalogQueryDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.listEnrolledStudents(
+      id, query, actor, true
+    );
+  }
+
+  @Get('offerings/:id/section')
+  offeringSection(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.operations.getDeanOfferingSection(id, actor);
+  }
+
+  @Get('terms')
+  terms(@CurrentUser() actor: UserEntity) {
+    return this.structure.listDeanTerms(actor.id);
+  }
+
+  @Post('courses/:id/offerings')
+  createOffering(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @Body(new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })) input: CreateCourseOfferingDto,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.createOffering(
+      id, input, actor.id, true
+    );
+  }
+
+  @Post('offerings/:id/open')
+  openOffering(
+    @Param('id', new ParseUUIDPipe({ version: '4' }))
+    id: string,
+    @CurrentUser() actor: UserEntity,
+  ) {
+    return this.structure.openOffering(
+      id, actor.id, true
     );
   }
 
