@@ -159,6 +159,10 @@ export class SessionService {
       throw new SessionRevokedException('User account is not active or email is not verified');
     }
 
+    if (user.onboardingMode) {
+      throw new SessionRevokedException('Initial credential setup is required');
+    }
+
     // Touch session last_seen_at
     await this.sessionRepository.update(session.id, {
       lastSeenAt: now,

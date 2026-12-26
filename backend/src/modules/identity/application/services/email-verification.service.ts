@@ -6,6 +6,9 @@ import { EmailVerificationTokenEntity } from '../../infrastructure/persistence/e
 import { UserAccountStatusEventEntity } from '../../infrastructure/persistence/entities/user-account-status-event.entity';
 import { SecureTokenService } from '../../infrastructure/security/secure-token.service';
 import { normalizeEmail } from '../../infrastructure/security/email-normalizer';
+import { assertPasswordPolicy } from '../../infrastructure/security/password-policy';
+import { PasswordHasher, PASSWORD_HASHER } from '../ports/password-hasher.port';
+import { BadRequestException } from '@nestjs/common';
 import {
   EmailSender,
   EMAIL_SENDER,
@@ -15,6 +18,7 @@ import {
   VerificationTokenExpiredException,
   VerificationTokenAlreadyUsedException,
   AccountDisabledException,
+  PasswordSetupRequiredException,
 } from '../../domain/identity.errors';
 
 export interface VerifyEmailResult {
@@ -41,9 +45,11 @@ export class EmailVerificationService {
     private readonly secureTokenService: SecureTokenService,
     @Inject(EMAIL_SENDER)
     private readonly emailSender: EmailSender,
+    @Inject(PASSWORD_HASHER)
+    private readonly passwordHasher?: PasswordHasher,
   ) {}
 
-  async verifyEmail(rawToken: string): Promise<VerifyEmailResult> {
+  async verifyEmail(rawToken: string, password?: string): Promise<VerifyEmailResult> {
     if (!rawToken || typeof rawToken !== 'string') {
       throw new InvalidVerificationTokenException();
     }
@@ -68,6 +74,25 @@ export class EmailVerificationService {
       const now = new Date();
       if (tokenRecord.expiresAt <= now) throw new VerificationTokenExpiredException();
 
+      const acceptingInvitation = user.onboardingMode === 'invite';
+      if (acceptingInvitation) {
+        if (user.accountStatus !== 'pending_verification' || user.emailVerifiedAt) {
+          throw new InvalidVerificationTokenException();
+        }
+        if (password === undefined) throw new PasswordSetupRequiredException();
+        if (typeof password !== 'string') throw new BadRequestException('Invalid password');
+        assertPasswordPolicy(password);
+        if (!this.passwordHasher) throw new Error('Password hasher is not configured');
+        user.passwordHash = await this.passwordHasher.hash(password);
+        user.passwordChangedAt = now;
+        user.failedLoginCount = 0;
+        user.lockedUntil = null;
+        user.onboardingMode = null;
+      } else if (password !== undefined) {
+        // A verification token for self-registration or direct mode must never reset a password.
+        throw new BadRequestException('Password setup is not available for this verification token');
+      }
+
       // Mark token as used
       tokenRecord.usedAt = now;
       await manager.save(EmailVerificationTokenEntity, tokenRecord);
@@ -87,7 +112,9 @@ export class EmailVerificationService {
           previousStatus,
           newStatus: 'active',
           actorUserId: user.id,
-          reason: 'Email address verified successfully',
+          reason: acceptingInvitation
+            ? 'Administrative invitation accepted and password established'
+            : 'Email address verified successfully',
         });
         await manager.save(UserAccountStatusEventEntity, event);
       }

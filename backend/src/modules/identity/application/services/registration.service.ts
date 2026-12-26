@@ -73,6 +73,7 @@ export class RegistrationService {
         const user = await manager.save(UserEntity, manager.create(UserEntity, {
           email, normalizedEmail, nationalId, nameAr, nameEn, phone: input.phone?.trim() || null,
           passwordHash, accountStatus: 'pending_verification', failedLoginCount: 0,
+          onboardingMode: input.mode,
         }));
         await manager.save(UserAccountStatusEventEntity, manager.create(UserAccountStatusEventEntity, {
           userId: user.id, previousStatus: null, newStatus: 'pending_verification',

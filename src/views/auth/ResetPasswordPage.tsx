@@ -52,11 +52,14 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ locale }) 
       return;
     }
 
-    if (password.length < 12) {
+    if ([...password].length < 12 ||
+        [...password].length > 128 ||
+        !/\p{L}/u.test(password) ||
+        !/\p{N}/u.test(password)) {
       setError(
         isAr
-          ? 'يجب أن تتكون كلمة المرور من 12 خانة على الأقل وتحتوي على أحرف وأرقام ورموز.'
-          : 'Password must be at least 12 characters and contain letters, numbers, and symbols.'
+          ? 'يجب أن تتكون كلمة المرور من 12 إلى 128 حرفاً وتحتوي على أحرف وأرقام.'
+          : 'Password must contain 12–128 characters, including letters and numbers.'
       );
       return;
     }
@@ -70,6 +73,9 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ locale }) 
       });
 
       setIsSuccess(true);
+      setPassword('');
+      setConfirmPassword('');
+      setToken('');
       setStatusNotice(
         res.message ||
           (isAr
@@ -230,7 +236,7 @@ export const ResetPasswordPage: React.FC<ResetPasswordPageProps> = ({ locale }) 
 
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isSuccess}
           className="auth-submit mt-2"
         >
           {isSubmitting ? (

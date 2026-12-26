@@ -274,7 +274,8 @@ export class NodemailerEmailSenderService implements EmailSender {
       <td style="padding: 32px 24px; text-align: right;">
         <h2 style="color: #1e293b; font-size: 18px; margin-top: 0;">مرحباً بك في منصة أكاديمية نبأ</h2>
         <p style="color: #475569; font-size: 14px; line-height: 1.6;">
-          شكراً لتسجيلك. يرجى الضغط على الزر أدناه لتأكيد عنوان بريدك الإلكتروني وتفعيل حسابك الأكاديمي:
+          يرجى الضغط على الزر أدناه لتأكيد بريدك الإلكتروني. إذا تلقيت دعوة لإنشاء حساب، قد يُطلب منك اختيار كلمة مرورك قبل التفعيل.
+          <br>Verify your email below. If invited, choose your own password when prompted.
         </p>
         <div style="text-align: center; margin: 28px 0;">
           <a href="${verificationUrl}" style="background-color: #2563eb; color: #ffffff; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block;">
@@ -299,7 +300,7 @@ export class NodemailerEmailSenderService implements EmailSender {
       to,
       subject,
       html,
-      text: `مرحباً بك في منصة أكاديمية نبأ. لتفعيل حسابك، يرجى زيارة الرابط التالي: ${verificationUrl}`,
+      text: `مرحباً بك في منصة أكاديمية نبأ. لتفعيل حسابك، يرجى زيارة الرابط التالي. إذا تلقيت دعوة، اختر كلمة مرورك عند الطلب: ${verificationUrl}`,
     });
   }
 

@@ -120,7 +120,9 @@ export class AuthController {
   @RateLimit('verify-email', 20, 900)
   @HttpCode(HttpStatus.OK)
   async verifyEmail(@Body() dto: VerifyEmailDto): Promise<VerifyEmailResult> {
-    return this.emailVerificationService.verifyEmail(dto.token);
+    return dto.password === undefined
+      ? this.emailVerificationService.verifyEmail(dto.token)
+      : this.emailVerificationService.verifyEmail(dto.token, dto.password);
   }
 
   @Post('resend-verification')

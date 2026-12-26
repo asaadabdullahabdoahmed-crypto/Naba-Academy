@@ -15,7 +15,10 @@ import { SecureTokenService } from '../../infrastructure/security/secure-token.s
 import { SessionService } from './session.service';
 import { normalizeEmail } from '../../infrastructure/security/email-normalizer';
 import { assertPasswordPolicy } from '../../infrastructure/security/password-policy';
-import { PasswordResetInvalidOrExpiredException } from '../../domain/identity.errors';
+import {
+  PasswordResetInvalidOrExpiredException,
+  PasswordPolicyViolationException,
+} from '../../domain/identity.errors';
 
 /**
  * Password-reset token TTL: 30 minutes (1,800,000 ms) per STEP 07D-2 requirements.
@@ -234,6 +237,20 @@ export class PasswordResetService {
       // Account eligibility: do not allow password reset for disabled accounts
       if (user.accountStatus === 'disabled') {
         throw new PasswordResetInvalidOrExpiredException();
+      }
+
+      // Invitation tokens establish the initial password via email verification only.
+      if (user.onboardingMode === 'invite') {
+        throw new PasswordResetInvalidOrExpiredException();
+      }
+      if (user.onboardingMode === 'direct') {
+        if (user.accountStatus !== 'active' || !user.emailVerifiedAt) {
+          throw new PasswordResetInvalidOrExpiredException();
+        }
+        if (await this.passwordHasher.verify(user.passwordHash, input.password)) {
+          throw new PasswordPolicyViolationException('Choose a password different from your initial password');
+        }
+        user.onboardingMode = null;
       }
 
       // Update password and reset temporary lockout state

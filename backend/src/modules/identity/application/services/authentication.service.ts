@@ -12,6 +12,7 @@ import {
   InvalidCredentialsException,
   AccountLockedException,
   AccountDisabledException,
+  PasswordChangeRequiredException,
 } from '../../domain/identity.errors';
 
 export interface AuthenticateCredentialsInput {
@@ -141,6 +142,11 @@ export class AuthenticationService {
     if (user.accountStatus === 'pending_verification' || !user.emailVerifiedAt) {
       this.logger.warn(`Authentication rejected: Account ${user.id} is pending email verification`);
       throw new InvalidCredentialsException('Email address has not been verified yet');
+    }
+
+    // Reveal the onboarding requirement only after the credentials are proven.
+    if (user.onboardingMode) {
+      throw new PasswordChangeRequiredException();
     }
 
     // 6. Reset failed counter, clear lockout, and update last_login_at on success

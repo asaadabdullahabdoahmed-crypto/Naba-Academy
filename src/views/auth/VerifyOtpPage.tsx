@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ShieldCheck, AlertCircle, Info, Loader2, CheckCircle2, RotateCw } from 'lucide-react';
 import { AuthCard } from '../../components/scaffold/AuthCard';
@@ -33,6 +33,10 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [requiresPassword, setRequiresPassword] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const verificationInFlight = useRef(false);
 
   // Auto-verify if token is present in URL
   useEffect(() => {
@@ -42,19 +46,27 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
     }
   }, []);
 
-  const handleTokenVerification = async (targetToken: string) => {
+  const handleTokenVerification = async (targetToken: string, newPassword?: string) => {
+    if (verificationInFlight.current || isSuccess) return;
     if (!targetToken.trim()) {
       setError(isAr ? 'رمز التحقق مطلوب' : 'Verification token is required');
       return;
     }
 
+    verificationInFlight.current = true;
     setIsSubmitting(true);
     setError(null);
     setStatusNotice(null);
 
     try {
-      const res = await authService.verifyEmail(targetToken.trim());
+      const res = newPassword === undefined
+        ? await authService.verifyEmail(targetToken.trim())
+        : await authService.verifyEmail(targetToken.trim(), newPassword);
       setIsSuccess(true);
+      setRequiresPassword(false);
+      setPassword('');
+      setConfirmation('');
+      setToken('');
       setStatusNotice(
         res.message ||
           (isAr
@@ -66,19 +78,34 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
       const code = apiErr.code;
       const msg = apiErr.message || '';
 
-      if (code === 'INVALID_VERIFICATION_TOKEN') {
+      if (code === 'PASSWORD_SETUP_REQUIRED') {
+        setRequiresPassword(true);
+        setToken(targetToken.trim());
+        setStatusNotice(isAr
+          ? 'تم التحقق من رابط الدعوة. اختر كلمة مرورك لتفعيل الحساب.'
+          : 'Invitation link validated. Choose your password to activate the account.');
+      } else if (code === 'INVALID_VERIFICATION_TOKEN') {
+        setRequiresPassword(false);
+        setPassword('');
+        setConfirmation('');
         setError(
           isAr
             ? 'رمز التحقق غير صالح أو غير موجود.'
             : 'The verification token is invalid or does not exist.'
         );
       } else if (code === 'VERIFICATION_TOKEN_EXPIRED') {
+        setRequiresPassword(false);
+        setPassword('');
+        setConfirmation('');
         setError(
           isAr
             ? 'انتهت صلاحية رمز التحقق (الصلاحية 24 ساعة). يرجى طلب رمز جديد.'
             : 'The verification token has expired (24h validity). Please request a new link.'
         );
       } else if (code === 'VERIFICATION_TOKEN_ALREADY_USED') {
+        setRequiresPassword(false);
+        setPassword('');
+        setConfirmation('');
         setError(
           isAr
             ? 'تم استخدام هذا الرمز مسبقاً وتأكيد الحساب.'
@@ -90,13 +117,27 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
         );
       }
     } finally {
+      verificationInFlight.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleVerify = (e: React.FormEvent) => {
     e.preventDefault();
-    handleTokenVerification(token);
+    if (requiresPassword) {
+      if (password !== confirmation) {
+        setError(isAr ? 'كلمتا المرور غير متطابقتين.' : 'Passwords do not match.');
+        return;
+      }
+      if ([...password].length < 12 || [...password].length > 128 ||
+          !/\p{L}/u.test(password) || !/\p{N}/u.test(password)) {
+        setError(isAr
+          ? 'اختر كلمة مرور من 12 إلى 128 حرفاً تحتوي على أحرف وأرقام.'
+          : 'Use 12–128 characters including letters and numbers.');
+        return;
+      }
+    }
+    void handleTokenVerification(token, requiresPassword ? password : undefined);
   };
 
   const handleResend = async () => {
@@ -205,7 +246,14 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
             autoComplete="one-time-code"
             dir="ltr"
             value={token}
-            onChange={(e) => setToken(e.target.value)}
+            onChange={(e) => {
+              setToken(e.target.value);
+              setRequiresPassword(false);
+              setPassword('');
+              setConfirmation('');
+              setStatusNotice(null);
+              setError(null);
+            }}
             placeholder={isAr ? 'أدخل الرمز المرسل إلى بريدك الإلكتروني' : 'Paste the verification token from your email'}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? 'verify-error' : undefined}
@@ -213,9 +261,33 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
           />
         </div>
 
+        {requiresPassword && !isSuccess && (
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="invitation-password" className="auth-label">
+                {isAr ? 'كلمة المرور الجديدة' : 'New password'}
+              </label>
+              <input id="invitation-password" type="password" autoComplete="new-password"
+                className="auth-input" required value={password}
+                onChange={(e) => setPassword(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="invitation-confirmation" className="auth-label">
+                {isAr ? 'تأكيد كلمة المرور' : 'Confirm password'}
+              </label>
+              <input id="invitation-confirmation" type="password" autoComplete="new-password"
+                className="auth-input" required value={confirmation}
+                onChange={(e) => setConfirmation(e.target.value)} />
+            </div>
+            <p className="text-sm text-slate-600">
+              {isAr ? 'من 12 إلى 128 حرفاً، تشمل أحرفاً وأرقاماً.'
+                : '12–128 characters, including letters and numbers.'}
+            </p>
+          </div>
+        )}
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isSuccess}
           className="auth-submit"
         >
           {isSubmitting ? (
@@ -226,6 +298,7 @@ export const VerifyOtpPage: React.FC<VerifyOtpPageProps> = ({ locale }) => {
           <span>
             {isSubmitting
               ? isAr ? 'جاري التحقق...' : 'Verifying...'
+              : requiresPassword ? (isAr ? 'قبول الدعوة وتفعيل الحساب' : 'Accept invitation and activate')
               : isAr ? 'تأكيد الحساب' : 'Verify Account'}
           </span>
         </button>

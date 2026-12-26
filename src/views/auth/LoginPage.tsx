@@ -82,7 +82,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ locale }) => {
       const code = apiErr.code;
       const msg = apiErr.message || '';
 
-      if (apiErr.status === 403 && activeRole) {
+      if (code === 'PASSWORD_CHANGE_REQUIRED') {
+        setPassword('');
+        setError(isAr
+          ? 'كلمة المرور مؤقتة. استخدم رابط نسيت كلمة المرور أدناه لاختيار كلمة مرور جديدة قبل تسجيل الدخول.'
+          : 'Your password is temporary. Use the Forgot password link below to set a new password before signing in.');
+      } else if (apiErr.status === 403 && activeRole) {
         setError(isAr
           ? 'لا يمتلك هذا الحساب صلاحية الدخول بالدور المختار.'
           : 'This account is not authorized for the selected role.');

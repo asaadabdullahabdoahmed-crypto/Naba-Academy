@@ -193,10 +193,8 @@ export const authService = {
   /**
    * Verify email using secure token
    */
-  async verifyEmail(token: string): Promise<VerifyEmailResult> {
-    return apiClient.post<VerifyEmailResult>('/auth/verify-email', {
-      token: token.trim(),
-    });
+  async verifyEmail(token: string, password?: string): Promise<VerifyEmailResult> {
+    return apiClient.post<VerifyEmailResult>('/auth/verify-email', { token: token.trim(), ...(password === undefined ? {} : { password }) });
   },
 
   /**

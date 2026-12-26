@@ -53,6 +53,10 @@ export class UserEntity {
   @Column({ type: 'varchar', length: 255, name: 'password_hash' })
   passwordHash!: string;
 
+  // Only administrative accounts awaiting initial credential setup have a mode.
+  @Column({ type: 'varchar', length: 6, nullable: true, name: 'onboarding_mode' })
+  onboardingMode?: 'direct' | 'invite' | null;
+
   @Column({ type: 'timestamptz', nullable: true, name: 'email_verified_at' })
   emailVerifiedAt!: Date | null;
 

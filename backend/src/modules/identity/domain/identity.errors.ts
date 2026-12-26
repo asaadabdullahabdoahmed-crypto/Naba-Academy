@@ -9,6 +9,8 @@ import {
 
 export const IDENTITY_ERROR_CODES = {
   PASSWORD_POLICY_VIOLATION: 'PASSWORD_POLICY_VIOLATION',
+  PASSWORD_SETUP_REQUIRED: 'PASSWORD_SETUP_REQUIRED',
+  PASSWORD_CHANGE_REQUIRED: 'PASSWORD_CHANGE_REQUIRED',
   EMAIL_ALREADY_REGISTERED: 'EMAIL_ALREADY_REGISTERED',
   INVALID_VERIFICATION_TOKEN: 'INVALID_VERIFICATION_TOKEN',
   VERIFICATION_TOKEN_EXPIRED: 'VERIFICATION_TOKEN_EXPIRED',
@@ -192,4 +194,22 @@ export class InvalidOriginException extends ForbiddenException {
   }
 }
 
+export class PasswordSetupRequiredException extends BadRequestException {
+  readonly code = IDENTITY_ERROR_CODES.PASSWORD_SETUP_REQUIRED;
+  constructor() {
+    super({
+      code: IDENTITY_ERROR_CODES.PASSWORD_SETUP_REQUIRED,
+      message: 'Choose your password to accept the invitation and activate your account.',
+    });
+  }
+}
 
+export class PasswordChangeRequiredException extends ForbiddenException {
+  readonly code = IDENTITY_ERROR_CODES.PASSWORD_CHANGE_REQUIRED;
+  constructor() {
+    super({
+      code: IDENTITY_ERROR_CODES.PASSWORD_CHANGE_REQUIRED,
+      message: 'Your initial password must be changed. Use password reset to choose a new password.',
+    });
+  }
+}
