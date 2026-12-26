@@ -6,6 +6,9 @@ import { AddUniversityCatalog1793362429913 } from '../../database/migrations/179
 import { CreateAcademicOperations1793618000000 } from '../../database/migrations/1793618000000-CreateAcademicOperations';
 import { AddTeacherAssignmentPermission1793790000000 } from '../../database/migrations/1793790000000-AddTeacherAssignmentPermission';
 import { AddAuthorizationApprovalReferences1793800000000 } from '../../database/migrations/1793800000000-AddAuthorizationApprovalReferences';
+import { AllowOptionalNationalId1793850000000 } from '../../database/migrations/1793850000000-AllowOptionalNationalId';
+import { AddAdministrativeOnboardingMode1793860000000 } from '../../database/migrations/1793860000000-AddAdministrativeOnboardingMode';
+
 import {
   ACADEMIC_ENTITIES,
   AcademicProgramEntity,
@@ -108,6 +111,14 @@ describeIfLocalDatabase('Academic operations (isolated PostgreSQL)', () => {
     universityApplied = true;
     await operationsMigration.up(queryRunner);
     operationsApplied = true;
+
+    // Keep the manually initialized identity schema aligned
+    // with the current UserEntity.
+    // These columns are removed when identity teardown
+    // drops the users table.
+    await new AllowOptionalNationalId1793850000000().up(queryRunner);
+    await new AddAdministrativeOnboardingMode1793860000000().up(queryRunner);
+
 
     metadataDataSource = new DataSource({
       type: 'postgres',
