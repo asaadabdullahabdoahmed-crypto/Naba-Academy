@@ -150,16 +150,16 @@ export async function getInstitutionalReport() {
   return apiRequest<{ users: number; admissions: number; financeEntries: number; documents: number; surveys: number; libraryReservations: number; graduationClearances: number }>('/academic/reports/summary');
 }
 
-export async function listAdministrationUsers(query: { search?: string; role?: 'student' } = {}, signal?: AbortSignal) {
+export async function listAdministrationUsers(query: { search?: string; role?: 'system_admin' | 'college_dean' | 'department_head' | 'instructor' | 'student' } = {}, signal?: AbortSignal) {
   const params = new URLSearchParams();
   if (query.search?.trim()) params.set('search', query.search.trim());
   if (query.role) params.set('role', query.role);
   const suffix = params.size ? `?${params.toString()}` : '';
-  return apiRequest<Array<{ id:string; email:string; nameAr?:string; nameEn?:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>>('/admin/users' + suffix, { signal, cache: 'no-store' });
+  return apiRequest<Array<{ id:string; email:string; nameAr?:string; nameEn?:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null;scopeNameAr?:string|null;scopeNameEn?:string|null}> }>>('/admin/users' + suffix, { signal, cache: 'no-store' });
 }
 
 export async function getAdministrationUser(userId: string) {
-  return apiRequest<{ id:string; email:string; nameAr?:string; nameEn?:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}> }>(`/admin/users/${encodeURIComponent(userId)}`);
+  return apiRequest<{ id:string; email:string; nameAr?:string; nameEn?:string; accountStatus:string; emailVerifiedAt:string|null; roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null;scopeNameAr?:string|null;scopeNameEn?:string|null}> }>(`/admin/users/${encodeURIComponent(userId)}`);
 }
 
 export async function updateAdministrationUserStatus(userId: string, status: 'active' | 'disabled') {
@@ -201,4 +201,13 @@ export async function listAdministrationRolePermissions() {
 
 export async function listAdministrationAuditEvents() {
   return apiRequest<Array<{ id:string; actorUserId:string; action:string; entityType:string; entityId:string|null; details:unknown; occurredAt:string }>>('/admin/audit');
+}
+
+export async function createAdministrationAccount(input: {
+  email: string; fullNameAr: string; fullNameEn: string; nationalId?: string; phone?: string;
+  mode: 'direct' | 'invite'; password?: string;
+}) {
+  return apiRequest<{id:string; accountStatus:string; mode:string; deliveryConfirmed:boolean}>('/admin/users', {
+    method: 'POST', body: JSON.stringify(input),
+  });
 }

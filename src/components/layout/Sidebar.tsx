@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
-import { PORTAL_CONFIGS, NavItem } from '../../config/portalNavigation';
+import { PORTAL_CONFIGS, NavItem, getVisiblePortalItems } from '../../config/portalNavigation';
 import { useTranslation } from '../../i18n/useTranslation';
 import { NabaLogo } from '../common/NabaLogo';
 
@@ -24,11 +24,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const settingsUnavailable = portalKey === 'instructor' || portalKey === 'admin';
 
 
-  const visibleItems = config.items.filter(item =>
-    item.availability !== 'pending' &&
-    (portalKey !== 'admin' ||
-      ['adm-dash', 'adm-dept'].includes(item.id))
-  );
+  const visibleItems = getVisiblePortalItems(portalKey);
 
   const currentPath = location.pathname;
 

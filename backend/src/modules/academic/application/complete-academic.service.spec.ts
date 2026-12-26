@@ -184,6 +184,7 @@ describe('CompleteAcademicService', () => {
       query: jest.fn()
         .mockResolvedValueOnce([{ id: 'role-1' }])
         .mockResolvedValueOnce([{ id: 'account-1' }])
+      .mockResolvedValueOnce([{ id: 'department-1' }])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([])
         .mockResolvedValueOnce([{ id: 'assignment-1' }])
@@ -200,8 +201,93 @@ describe('CompleteAcademicService', () => {
       .resolves.toEqual({ id: 'account-1', roleCode: 'instructor', scopeType: 'department', scopeId: 'department-1' });
     await expect(service.revokeUserRole('account-1', 'instructor', 'department', 'department-1', activeStudent))
       .resolves.toEqual({ id: 'account-1', roleCode: 'instructor', scopeType: 'department', scopeId: 'department-1', revoked: true });
-    expect(manager.query.mock.calls[3][0]).toContain('USER_ROLE_ASSIGNED');
-    expect(manager.query.mock.calls[5][0]).toContain('USER_ROLE_REVOKED');
+    expect(manager.query.mock.calls.some(([sql]) => sql.includes('USER_ROLE_ASSIGNED'))).toBe(true);
+    expect(manager.query.mock.calls.some(([sql]) => sql.includes('USER_ROLE_REVOKED'))).toBe(true);
+  });
+
+
+  it.each([
+    ['department', 'departments'],
+    ['program', 'academic_programs'],
+  ] as const)('rejects nonexistent academic role scope: %s', async (scopeType, table) => {
+    const manager = {
+      query: jest.fn()
+        .mockResolvedValueOnce([{ id: 'role-1' }])
+        .mockResolvedValueOnce([{ id: 'account-1' }])
+        .mockResolvedValueOnce([]),
+    };
+
+    const transaction = jest.fn(
+      (callback: (entityManager: typeof manager) => unknown) =>
+        callback(manager)
+    );
+
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never,
+      { transaction } as unknown as DataSource,
+      config(true),
+    );
+
+    await expect(
+      service.assignUserRole(
+        'account-1',
+        'student',
+        scopeType,
+        'missing-scope',
+        activeStudent,
+      ),
+    ).rejects.toThrow('Academic role scope does not exist.');
+
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining(`FROM ${table}`),
+      ['missing-scope'],
+    );
+
+    expect(manager.query).toHaveBeenCalledTimes(3);
+
+    expect(
+      manager.query.mock.calls.some(
+        ([sql]) => /INSERT INTO/i.test(sql)
+      ),
+    ).toBe(false);
+  });
+
+
+  it.each([
+    ['system_admin', 'department'],
+    ['system_admin', 'program'],
+    ['department_head', 'global'],
+    ['department_head', 'program'],
+    ['instructor', 'global'],
+    ['instructor', 'program'],
+    ['instructor', 'course_offering'],
+    ['student', 'course_offering'],
+  ] as const)('rejects incompatible role scope: %s / %s', async (roleCode, scopeType) => {
+    const transaction = jest.fn();
+
+    const service = new CompleteAcademicService(
+      repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never,
+      repo() as never, repo() as never, repo() as never,
+      { transaction } as unknown as DataSource,
+      config(true),
+    );
+
+    await expect(
+      service.assignUserRole(
+        'account-1',
+        roleCode,
+        scopeType,
+        scopeType === 'global' ? null : 'scope-1',
+        activeStudent,
+      ),
+    ).rejects.toThrow(
+      'Role is incompatible with the selected scope.'
+    );
+
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('returns persisted role permissions for the administrative matrix', async () => {

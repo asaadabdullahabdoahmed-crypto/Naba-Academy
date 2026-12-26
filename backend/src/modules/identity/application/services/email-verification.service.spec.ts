@@ -35,6 +35,17 @@ describe('EmailVerificationService', () => {
     };
 
     entityManager = {
+      findOne: jest.fn((entityClass, options) => {
+        if (entityClass === EmailVerificationTokenEntity) {
+          return (tokenRepository.findOne as jest.Mock)(options);
+        }
+        if (entityClass === UserEntity) {
+          return (userRepository.findOne as jest.Mock)(options);
+        }
+        throw new Error('Unexpected entity in verification transaction');
+      }) as any,
+      count: jest.fn((_entity, options) => (tokenRepository.count as jest.Mock)(options)) as any,
+      update: jest.fn().mockResolvedValue({ affected: 1 }) as any,
       create: jest.fn((entityClass, plain) => plain) as any,
       save: jest.fn((entityClass, entity) => Promise.resolve(entity)) as any,
     };
@@ -136,6 +147,14 @@ describe('EmailVerificationService', () => {
 
       expect(result.success).toBe(true);
       expect(result.email).toBe('student@naba.edu.sa');
+      expect(entityManager.findOne).toHaveBeenCalledWith(
+        EmailVerificationTokenEntity,
+        expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+      );
+      expect(entityManager.findOne).toHaveBeenCalledWith(
+        UserEntity,
+        expect.objectContaining({ lock: { mode: 'pessimistic_write' } }),
+      );
       expect(entityManager.save).toHaveBeenCalled();
     });
   });
@@ -187,6 +206,10 @@ describe('EmailVerificationService', () => {
 
       const result = await service.resendVerification('pending@naba.edu.sa');
       expect(result.success).toBe(true);
+      expect(entityManager.update).toHaveBeenCalledWith(
+        EmailVerificationTokenEntity, expect.objectContaining({ userId: 'user-1' }),
+        expect.objectContaining({ usedAt: expect.any(Date) }),
+      );
       expect(emailSender.sendVerificationEmail).toHaveBeenCalledWith(
         'pending@naba.edu.sa',
         expect.any(String),

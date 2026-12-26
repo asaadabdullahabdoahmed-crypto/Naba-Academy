@@ -361,18 +361,38 @@ export class CompleteAcademicService {
     };
   }
 
-  async listUsersForAdministration(actor: UserEntity, query: { search?: string; role?: 'student' } = {}) {
+  async listUsersForAdministration(actor: UserEntity, query: { search?: string; role?: 'system_admin' | 'college_dean' | 'department_head' | 'instructor' | 'student' } = {}) {
     this.assertEnabled();
     this.assertActive(actor);
     return this.dataSource.query(`
       SELECT u.id,u.email,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
              COALESCE(json_agg(DISTINCT jsonb_build_object(
                'code',r.code,'nameEn',r.name_en,'nameAr',r.name_ar,
-               'scopeType',ura.scope_type,'scopeId',ura.scope_id
+               'scopeType',ura.scope_type,'scopeId',ura.scope_id,
+               'scopeNameAr',CASE ura.scope_type
+                 WHEN 'college' THEN sc.name_ar
+                 WHEN 'department' THEN sd.name_ar
+                 WHEN 'program' THEN sp.name_ar
+                 WHEN 'course_offering' THEN so.code
+                 ELSE NULL END,
+               'scopeNameEn',CASE ura.scope_type
+                 WHEN 'college' THEN sc.name_en
+                 WHEN 'department' THEN sd.name_en
+                 WHEN 'program' THEN sp.name_en
+                 WHEN 'course_offering' THEN so.code
+                 ELSE NULL END
              )) FILTER (WHERE r.id IS NOT NULL),'[]'::json) AS roles
       FROM users u
       LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL AND ura.assigned_at<=now()
       LEFT JOIN roles r ON r.id=ura.role_id
+      LEFT JOIN colleges sc
+        ON ura.scope_type='college' AND sc.id=ura.scope_id
+      LEFT JOIN departments sd
+        ON ura.scope_type='department' AND sd.id=ura.scope_id
+      LEFT JOIN academic_programs sp
+        ON ura.scope_type='program' AND sp.id=ura.scope_id
+      LEFT JOIN course_offerings so
+        ON ura.scope_type='course_offering' AND so.id=ura.scope_id
       WHERE ($1::text='' OR strpos(lower(u.name_ar),lower($1))>0
         OR strpos(lower(u.name_en),lower($1))>0 OR strpos(lower(u.email),lower($1))>0)
         AND ($2::text IS NULL OR EXISTS (
@@ -392,11 +412,31 @@ export class CompleteAcademicService {
       SELECT u.id,u.email,u.name_ar AS "nameAr",u.name_en AS "nameEn",u.account_status AS "accountStatus",u.email_verified_at AS "emailVerifiedAt",
              COALESCE(json_agg(DISTINCT jsonb_build_object(
                'code',r.code,'nameEn',r.name_en,'nameAr',r.name_ar,
-               'scopeType',ura.scope_type,'scopeId',ura.scope_id
+               'scopeType',ura.scope_type,'scopeId',ura.scope_id,
+               'scopeNameAr',CASE ura.scope_type
+                 WHEN 'college' THEN sc.name_ar
+                 WHEN 'department' THEN sd.name_ar
+                 WHEN 'program' THEN sp.name_ar
+                 WHEN 'course_offering' THEN so.code
+                 ELSE NULL END,
+               'scopeNameEn',CASE ura.scope_type
+                 WHEN 'college' THEN sc.name_en
+                 WHEN 'department' THEN sd.name_en
+                 WHEN 'program' THEN sp.name_en
+                 WHEN 'course_offering' THEN so.code
+                 ELSE NULL END
              )) FILTER (WHERE r.id IS NOT NULL),'[]'::json) AS roles
       FROM users u
       LEFT JOIN user_role_assignments ura ON ura.user_id=u.id AND ura.revoked_at IS NULL
       LEFT JOIN roles r ON r.id=ura.role_id
+      LEFT JOIN colleges sc
+        ON ura.scope_type='college' AND sc.id=ura.scope_id
+      LEFT JOIN departments sd
+        ON ura.scope_type='department' AND sd.id=ura.scope_id
+      LEFT JOIN academic_programs sp
+        ON ura.scope_type='program' AND sp.id=ura.scope_id
+      LEFT JOIN course_offerings so
+        ON ura.scope_type='course_offering' AND so.id=ura.scope_id
       WHERE u.id=$1
       GROUP BY u.id,u.email,u.name_ar,u.name_en,u.account_status,u.email_verified_at
     `, [userId]) as Array<{
@@ -406,7 +446,7 @@ export class CompleteAcademicService {
       nameEn: string;
       accountStatus: string;
       emailVerifiedAt: Date | null;
-      roles: Array<{ code: string; nameEn: string; nameAr: string; scopeType: string; scopeId: string | null }>;
+      roles: Array<{ code: string; nameEn: string; nameAr: string; scopeType: string; scopeId: string | null; scopeNameAr?: string | null; scopeNameEn?: string | null }>;
     }>;
     const user = users[0];
     if (!user) throw new NotFoundException('User account not found.');
@@ -455,11 +495,89 @@ export class CompleteAcademicService {
     const allowedScopes = new Set(['global','department','program','course_offering']);
     if (!allowedRoles.has(roleCode) || !allowedScopes.has(scopeType)) throw new BadRequestException('Invalid role or scope.');
     if ((scopeType === 'global') !== (scopeId === null)) throw new BadRequestException('Global roles require no scope; scoped roles require an ID.');
+
+    const roleScopes: Record<string, readonly string[]> = {
+      system_admin: ['global'],
+      department_head: ['department'],
+      instructor: ['department'],
+      student: ['global', 'department', 'program'],
+    };
+
+    if (!roleScopes[roleCode]?.includes(scopeType)) {
+      throw new BadRequestException(
+        'Role is incompatible with the selected scope.'
+      );
+    }
+
     await this.dataSource.transaction(async (manager) => {
       const role = await manager.query(`SELECT id FROM roles WHERE code=$1`, [roleCode]);
       if (!role.length) throw new NotFoundException('Role not found.');
       const user = await manager.query(`SELECT id FROM users WHERE id=$1`, [userId]);
       if (!user.length) throw new NotFoundException('User not found.');
+      if (scopeId !== null) {
+        const scopeTables = {
+          department: 'departments',
+          program: 'academic_programs',
+          course_offering: 'course_offerings',
+        } as const;
+
+        if (scopeType === 'global') {
+          throw new BadRequestException('Invalid global scope.');
+        }
+
+        const table = scopeTables[scopeType];
+
+        if (!table) {
+          throw new BadRequestException('Invalid academic scope.');
+        }
+
+        const scope = await manager.query(
+          scopeType === 'department'
+            ? `SELECT d.id
+               FROM departments d
+               JOIN colleges c ON c.id=d.college_id
+               WHERE d.id=$1
+                 AND d.status='active'
+                 AND d.deleted_at IS NULL
+                 AND c.status='active'
+                 AND c.deleted_at IS NULL
+                 AND (
+                   c.university_id IS NULL OR EXISTS (
+                     SELECT 1 FROM universities u
+                     WHERE u.id=c.university_id
+                       AND u.status='active'
+                       AND u.deleted_at IS NULL
+                   )
+                 )
+               FOR SHARE OF d,c`
+            : `SELECT p.id
+               FROM academic_programs p
+               JOIN departments d ON d.id=p.department_id
+               JOIN colleges c ON c.id=d.college_id
+               WHERE p.id=$1
+                 AND p.status='active'
+                 AND p.deleted_at IS NULL
+                 AND d.status='active'
+                 AND d.deleted_at IS NULL
+                 AND c.status='active'
+                 AND c.deleted_at IS NULL
+                 AND (
+                   c.university_id IS NULL OR EXISTS (
+                     SELECT 1 FROM universities u
+                     WHERE u.id=c.university_id
+                       AND u.status='active'
+                       AND u.deleted_at IS NULL
+                   )
+                 )
+               FOR SHARE OF p,d,c`,
+          [scopeId],
+        );
+
+        if (!scope.length) {
+          throw new NotFoundException('Academic role scope does not exist.');
+        }
+      }
+
       await manager.query(
         `INSERT INTO user_role_assignments (user_id,role_id,scope_type,scope_id,assigned_by_user_id,assigned_at)
          VALUES ($1,$2,$3,$4,$5,now())

@@ -86,6 +86,6 @@ export class AdminUsersQueryDto {
   search?: string;
 
   @IsOptional()
-  @IsIn(['student'])
-  role?: 'student';
+  @IsIn(['system_admin', 'college_dean', 'department_head', 'instructor', 'student'])
+  role?: 'system_admin' | 'college_dean' | 'department_head' | 'instructor' | 'student';
 }

@@ -1,4 +1,5 @@
-import { Injectable, Inject, Logger } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import { Injectable, Inject, Logger, BadRequestException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
@@ -48,6 +49,50 @@ export class RegistrationService {
     @Inject(EMAIL_SENDER)
     private readonly emailSender: EmailSender,
   ) {}
+
+  async createAdministrativeAccount(input: {
+    email: string; fullNameAr: string; fullNameEn: string;
+    nationalId?: string; phone?: string; mode: 'direct' | 'invite'; password?: string;
+  }, actor: UserEntity) {
+    const { email, normalizedEmail } = normalizeEmail(input.email);
+    const nationalId = input.nationalId?.trim() || null;
+    const nameAr = input.fullNameAr.trim();
+    const nameEn = input.fullNameEn.trim();
+    if (!nameAr || !nameEn || !['direct', 'invite'].includes(input.mode)) {
+      throw new BadRequestException('Invalid account details');
+    }
+    if (input.mode === 'direct' && !input.password) throw new BadRequestException('Password required');
+    if (input.mode === 'invite' && input.password !== undefined) throw new BadRequestException('Invitation must not include a password');
+    const password = input.mode === 'direct' ? input.password! : `Aa1!${randomBytes(32).toString('hex')}`;
+    assertPasswordPolicy(password);
+    const passwordHash = await this.passwordHasher.hash(password);
+    const { rawToken, tokenHash } = this.secureTokenService.generateToken();
+    let id: string;
+    try {
+      id = await this.dataSource.transaction(async manager => {
+        const user = await manager.save(UserEntity, manager.create(UserEntity, {
+          email, normalizedEmail, nationalId, nameAr, nameEn, phone: input.phone?.trim() || null,
+          passwordHash, accountStatus: 'pending_verification', failedLoginCount: 0,
+        }));
+        await manager.save(UserAccountStatusEventEntity, manager.create(UserAccountStatusEventEntity, {
+          userId: user.id, previousStatus: null, newStatus: 'pending_verification',
+          actorUserId: actor.id, reason: `Administrative account creation (${input.mode})`,
+        }));
+        await manager.save(EmailVerificationTokenEntity, manager.create(EmailVerificationTokenEntity, {
+          userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 86400000), usedAt: null,
+        }));
+        return user.id;
+      });
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+        throw new ConflictException('Email or national ID already exists');
+      }
+      throw error;
+    }
+    try { await this.emailSender.sendVerificationEmail(email, rawToken); }
+    catch { this.logger.error('Administrative verification email delivery failed.'); }
+    return { id, accountStatus: 'pending_verification', mode: input.mode, deliveryConfirmed: false };
+  }
 
   async register(input: RegisterUserInput): Promise<RegisterUserResult> {
     const genericResponse: RegisterUserResult = {

@@ -2,7 +2,7 @@ import React, { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CircleAlert, UserRound } from 'lucide-react';
 import { roleLabel, scopeLabel } from '../../services/academicRoleLabels';
-import { AcademicCatalogSelectors, type AcademicCatalogSelection } from '../../components/academic/AcademicCatalogSelectors';
+import { AcademicRoleScopeSelector } from '../../components/academic/AcademicRoleScopeSelector';
 import { AcademicStudentPlacementEditor } from '../../components/academic/AcademicStudentPlacementEditor';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { ConfirmationDialog } from '../../components/ui/dialog/ConfirmationDialog';
@@ -34,6 +34,17 @@ const isAdministrationRoleCode = (value: string): value is AdministrationRoleCod
 const isAdministrationScopeType = (value: string): value is AdministrationScopeType =>
   ['global', 'department', 'program', 'course_offering'].includes(value);
 
+
+const ROLE_SCOPES: Record<
+  AdministrationRoleCode,
+  readonly AdministrationScopeType[]
+> = {
+  system_admin: ['global'],
+  department_head: ['department'],
+  instructor: ['department'],
+  student: ['global', 'department', 'program'],
+};
+
 export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale }) => {
   const { isAr, t, formatDate } = useTranslation();
   const { toast } = useToast();
@@ -46,11 +57,8 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
   const [roleCode, setRoleCode] = useState<AdministrationRoleCode>('student');
   const [scopeType, setScopeType] = useState<AdministrationScopeType>('global');
   const [scopeId, setScopeId] = useState('');
-  const [scopeSelection, setScopeSelection] = useState<AcademicCatalogSelection>({
-    universityId: null, collegeId: null, departmentId: null, programId: null,
-  });
-  const namedScope = import.meta.env.VITE_ACADEMIC_CATALOG_READS_ENABLED === 'true' && (scopeType === 'department' || scopeType === 'program');
-  const resolvedScopeId = namedScope ? (scopeType === 'department' ? scopeSelection.departmentId : scopeSelection.programId) ?? '' : scopeId.trim();
+  const namedScope = scopeType === 'department' || scopeType === 'program';
+  const resolvedScopeId = scopeId;
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
   const refreshAccount = useCallback(async () => {
@@ -76,7 +84,23 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
 
   const submitRole = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!account) return;
+    if (!account || isSaving) return;
+
+    if (!ROLE_SCOPES[roleCode].includes(scopeType)) {
+      toast.error(isAr
+        ? 'النطاق غير متوافق مع الدور'
+        : 'The scope is incompatible with this role');
+      return;
+    }
+
+
+    if (scopeType !== 'global' && !resolvedScopeId) {
+      toast.error(isAr
+        ? 'يرجى تحديد نطاق الصلاحية'
+        : 'Please select a role scope');
+      return;
+    }
+
     setIsSaving(true);
     try {
       await assignAdministrationUserRole(account.id, {
@@ -84,7 +108,6 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
         scopeType,
         scopeId: scopeType === 'global' ? null : resolvedScopeId,
       });
-      setScopeId('');
       toast.success(t('views.admin.adminPortalStatus.roleAssigned'));
       await refreshAccount();
     } catch (cause) {
@@ -120,9 +143,15 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
 
   const displayRole = (role: AccountRole) => {
     const roleName = isAr ? role.nameAr || role.nameEn : role.nameEn || role.nameAr;
+    const scopeName = isAr
+      ? role.scopeNameAr || role.scopeNameEn
+      : role.scopeNameEn || role.scopeNameAr;
+
     const scope = role.scopeType === 'global'
       ? t('views.admin.adminPortalStatus.globalScope')
-      : `${scopeLabel(role.scopeType, isAr)}: ${role.scopeId || '—'}`;
+      : `${scopeLabel(role.scopeType, isAr)}: ${
+          scopeName || (isAr ? 'النطاق غير متاح' : 'Scope unavailable')
+        }`;
     return `${roleName || roleLabel(role.code, isAr)} · ${scope}`;
   };
 
@@ -216,23 +245,31 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
           <form onSubmit={submitRole} className="mt-6 grid gap-3 border-t border-[#DCE3EB] pt-5 sm:grid-cols-3">
             <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
               <span>{t('views.admin.adminPortalStatus.role')}</span>
-              <select value={roleCode} onChange={(event) => setRoleCode(event.target.value as AdministrationRoleCode)} className={inputClassName}>
+              <select value={roleCode} onChange={(event) => {
+                  const nextRole = event.target.value;
+                  if (!isAdministrationRoleCode(nextRole)) return;
+                  setRoleCode(nextRole);
+                  setScopeType(ROLE_SCOPES[nextRole][0]);
+                  setScopeId('');
+
+                }} className={inputClassName}>
                 {(['system_admin', 'department_head', 'instructor', 'student'] as const).map((role) => <option key={role} value={role}>{roleLabel(role, isAr)}</option>)}
               </select>
             </label>
             <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
               <span>{t('views.admin.adminPortalStatus.scope')}</span>
-              <select value={scopeType} onChange={(event) => { setScopeType(event.target.value as AdministrationScopeType); setScopeId(''); setScopeSelection({ universityId: null, collegeId: null, departmentId: null, programId: null }); }} className={inputClassName}>
-                {(['global', 'department', 'program', 'course_offering'] as const).map((scope) => <option key={scope} value={scope}>{scopeLabel(scope, isAr)}</option>)}
+              <select value={scopeType} onChange={(event) => { setScopeType(event.target.value as AdministrationScopeType); setScopeId('');  }} className={inputClassName}>
+                {ROLE_SCOPES[roleCode].map((scope) => <option key={scope} value={scope}>{scopeLabel(scope, isAr)}</option>)}
               </select>
             </label>
             {namedScope && <div className="sm:col-span-3">
-              <AcademicCatalogSelectors value={scopeSelection} onChange={setScopeSelection} includeProgram={scopeType === 'program'} autoSelectSingle selectionOnlyNotice={false}/>
+              <AcademicRoleScopeSelector
+                key={`${account.id}-${roleCode}-${scopeType}`}
+                isAr={isAr}
+                includeProgram={scopeType === 'program'}
+                onChange={setScopeId}
+              />
             </div>}
-            {scopeType !== 'global' && !namedScope && <label className="space-y-1.5 text-xs font-semibold text-[#334155]">
-              <span>{t('views.admin.adminPortalStatus.scopeId')}</span>
-              <input required value={scopeId} onChange={(event) => setScopeId(event.target.value)} className={inputClassName} />
-            </label>}
             <button type="submit" disabled={isSaving || (scopeType !== 'global' && !resolvedScopeId)} className="min-h-10 rounded-lg bg-[#082B50] px-4 py-2 text-sm font-bold text-white disabled:opacity-50 sm:col-span-3 sm:justify-self-start">
               {t('views.admin.adminPortalStatus.assignRole')}
             </button>

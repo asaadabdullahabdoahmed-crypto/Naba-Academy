@@ -17,8 +17,8 @@ export class UserEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ type: 'varchar', length: 20, unique: true, name: 'national_id' })
-  nationalId!: string;
+  @Column({ type: 'varchar', length: 20, unique: true, nullable: true, name: 'national_id' })
+  nationalId!: string | null;
 
   @Column({ type: 'varchar', length: 255, name: 'name_ar' })
   nameAr!: string;

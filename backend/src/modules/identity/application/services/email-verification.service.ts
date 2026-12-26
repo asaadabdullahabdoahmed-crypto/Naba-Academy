@@ -1,6 +1,6 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource, MoreThanOrEqual } from 'typeorm';
+import { Repository, DataSource, MoreThanOrEqual, IsNull } from 'typeorm';
 import { UserEntity } from '../../infrastructure/persistence/entities/user.entity';
 import { EmailVerificationTokenEntity } from '../../infrastructure/persistence/entities/email-verification-token.entity';
 import { UserAccountStatusEventEntity } from '../../infrastructure/persistence/entities/user-account-status-event.entity';
@@ -50,44 +50,29 @@ export class EmailVerificationService {
 
     const tokenHash = this.secureTokenService.hashToken(rawToken.trim());
 
-    // 1. Locate token by hash
-    const tokenRecord = await this.tokenRepository.findOne({
-      where: { tokenHash },
-    });
-
-    if (!tokenRecord) {
-      throw new InvalidVerificationTokenException();
-    }
-
-    // 2. Validate token state
-    if (tokenRecord.usedAt !== null) {
-      throw new VerificationTokenAlreadyUsedException();
-    }
-
-    if (tokenRecord.expiresAt < new Date()) {
-      throw new VerificationTokenExpiredException();
-    }
-
-    // 3. Locate user
-    const user = await this.userRepository.findOne({
-      where: { id: tokenRecord.userId },
-    });
-
-    if (!user) {
-      throw new InvalidVerificationTokenException();
-    }
-
-    if (user.accountStatus === 'disabled') {
-      throw new AccountDisabledException();
-    }
-
-    // 4. Update token and user state inside atomic transaction
-    await this.dataSource.transaction(async (manager) => {
+    const snapshot = await this.tokenRepository.findOne({ where: { tokenHash } });
+    if (!snapshot) throw new InvalidVerificationTokenException();
+    if (snapshot.usedAt !== null) throw new VerificationTokenAlreadyUsedException();
+    if (snapshot.expiresAt <= new Date()) throw new VerificationTokenExpiredException();
+    const user = await this.dataSource.transaction(async (manager) => {
+      const user = await manager.findOne(UserEntity, {
+        where: { id: snapshot.userId }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!user) throw new InvalidVerificationTokenException();
+      if (user.accountStatus === 'disabled') throw new AccountDisabledException();
+      const tokenRecord = await manager.findOne(EmailVerificationTokenEntity, {
+        where: { tokenHash, userId: user.id }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!tokenRecord) throw new InvalidVerificationTokenException();
+      if (tokenRecord.usedAt !== null) throw new VerificationTokenAlreadyUsedException();
       const now = new Date();
+      if (tokenRecord.expiresAt <= now) throw new VerificationTokenExpiredException();
 
       // Mark token as used
       tokenRecord.usedAt = now;
       await manager.save(EmailVerificationTokenEntity, tokenRecord);
+      await manager.update(EmailVerificationTokenEntity,
+        { userId: user.id, usedAt: IsNull() }, { usedAt: now });
 
       // Transition user to active if currently pending verification
       const previousStatus = user.accountStatus;
@@ -106,6 +91,7 @@ export class EmailVerificationService {
         });
         await manager.save(UserAccountStatusEventEntity, event);
       }
+      return user;
     });
 
     return {
@@ -128,63 +114,37 @@ export class EmailVerificationService {
 
     const { normalizedEmail } = normalizeEmail(email);
 
-    const user = await this.userRepository.findOne({
-      where: { normalizedEmail },
-    });
-
-    // Anti-enumeration: return standard success message if user does not exist,
-    // is disabled, or is already verified, without leaking account state.
-    // Execute dummy crypto token generation to balance CPU execution time.
-    if (
-      !user ||
-      user.accountStatus === 'disabled' ||
-      user.emailVerifiedAt !== null ||
-      user.accountStatus !== 'pending_verification'
-    ) {
-      this.secureTokenService.generateToken();
-      return genericResponse;
-    }
-
-    // Cooldown check (60 seconds) and rolling hourly limit (5 tokens/hour) per STEP 07E
-    const latestToken = await this.tokenRepository.findOne({
-      where: { userId: user.id },
-      order: { createdAt: 'DESC' },
-    });
-    if (latestToken && Date.now() - latestToken.createdAt.getTime() < 60 * 1000) {
-      this.logger.warn(`Verification email requested within 60s cooldown for user ${user.id}. Suppressing email.`);
-      return genericResponse;
-    }
-
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const hourlyCount = await this.tokenRepository.count({
-      where: {
-        userId: user.id,
-        createdAt: MoreThanOrEqual(oneHourAgo),
-      },
-    });
-    if (hourlyCount >= 5) {
-      this.logger.warn(`Verification email hourly limit (5) reached for user ${user.id}. Suppressing email.`);
-      return genericResponse;
-    }
-
-    // Generate new verification token
-    const { rawToken, tokenHash } = this.secureTokenService.generateToken();
-    const tokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-
-    // Save token in database
-    await this.dataSource.transaction(async (manager) => {
+    const delivery = await this.dataSource.transaction(async (manager) => {
+      const user = await manager.findOne(UserEntity, {
+        where: { normalizedEmail }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!user || user.accountStatus !== 'pending_verification' || user.emailVerifiedAt !== null) {
+        this.secureTokenService.generateToken();
+        return null;
+      }
+      const now = new Date();
+      const latestToken = await manager.findOne(EmailVerificationTokenEntity, {
+        where: { userId: user.id }, order: { createdAt: 'DESC' },
+      });
+      if (latestToken && now.getTime() - latestToken.createdAt.getTime() < 60000) return null;
+      const hourlyCount = await manager.count(EmailVerificationTokenEntity, {
+        where: { userId: user.id, createdAt: MoreThanOrEqual(new Date(now.getTime() - 3600000)) },
+      });
+      if (hourlyCount >= 5) return null;
+      const { rawToken, tokenHash } = this.secureTokenService.generateToken();
+      await manager.update(EmailVerificationTokenEntity,
+        { userId: user.id, usedAt: IsNull() }, { usedAt: now });
       const token = manager.create(EmailVerificationTokenEntity, {
-        userId: user.id,
-        tokenHash,
-        expiresAt: tokenExpiresAt,
-        usedAt: null,
+        userId: user.id, tokenHash, expiresAt: new Date(now.getTime() + 86400000), usedAt: null,
       });
       await manager.save(EmailVerificationTokenEntity, token);
+      return { email: user.email, rawToken };
     });
+    if (!delivery) return genericResponse;
 
     // Send email
     try {
-      await this.emailSender.sendVerificationEmail(user.email, rawToken);
+      await this.emailSender.sendVerificationEmail(delivery.email, delivery.rawToken);
     } catch {
       this.logger.error(
         'Verification email resend failed. Check the email provider configuration and provider logs.',

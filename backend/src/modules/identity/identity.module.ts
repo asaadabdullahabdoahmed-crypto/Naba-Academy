@@ -22,6 +22,7 @@ import { SessionService } from './application/services/session.service';
 import { PasswordResetService } from './application/services/password-reset.service';
 import { IdentityRateLimiterService } from './infrastructure/security/rate-limiter.service';
 import { AuthController } from './presentation/controllers/auth.controller';
+import { AdminAccountController } from './presentation/controllers/admin-account.controller';
 import { SessionAuthGuard } from './presentation/guards/session-auth.guard';
 import { CsrfGuard } from './presentation/guards/csrf.guard';
 import { OriginRefererGuard } from './presentation/guards/origin-referer.guard';
@@ -47,7 +48,7 @@ export const IDENTITY_ENTITIES = [
     ConfigModule,
     TypeOrmModule.forFeature(IDENTITY_ENTITIES),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AdminAccountController],
   providers: [
     Argon2PasswordHasherService,
     {

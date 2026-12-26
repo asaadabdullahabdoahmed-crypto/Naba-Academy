@@ -74,6 +74,52 @@ describe('RegistrationService', () => {
     );
   });
 
+  describe('administrative account tests', () => {
+    const actor = { id: 'administrator-id' } as UserEntity;
+    const input = { email: 'NewUser@example.test', fullNameAr: 'اسم', fullNameEn: 'New User', mode: 'direct' as const, password: 'StrongPassword2026!' };
+    it('creates a pending account without national ID or automatic roles', async () => {
+      const result = await service.createAdministrativeAccount(input, actor);
+      expect(result).toEqual({ id: 'user-uuid-1234', accountStatus: 'pending_verification', mode: 'direct', deliveryConfirmed: false });
+      expect(passwordHasher.hash).toHaveBeenCalledWith(input.password);
+      expect(entityManager.create).toHaveBeenCalledWith(UserEntity, expect.objectContaining({ nationalId: null, normalizedEmail: 'newuser@example.test', passwordHash: 'argon2id$hashedpassword' }));
+      expect(entityManager.create).not.toHaveBeenCalledWith(UserRoleAssignmentEntity, expect.anything());
+      expect(entityManager.create).toHaveBeenCalledWith(UserAccountStatusEventEntity, expect.objectContaining({ actorUserId: actor.id }));
+      expect(entityManager.create).toHaveBeenCalledWith(EmailVerificationTokenEntity, expect.objectContaining({ tokenHash: expect.any(String), usedAt: null }));
+      expect(emailSender.sendVerificationEmail).toHaveBeenCalledWith(input.email, expect.any(String));
+    });
+    it('generates an unknown password for invitation accounts', async () => {
+      const result = await service.createAdministrativeAccount({ ...input, mode: 'invite', password: undefined }, actor);
+      expect(result.mode).toBe('invite');
+      expect(passwordHasher.hash).toHaveBeenCalledWith(expect.stringMatching(/^Aa1![a-f0-9]{64}$/));
+    });
+    it('rejects weak direct passwords before persistence', async () => {
+      await expect(service.createAdministrativeAccount({ ...input, password: 'short' }, actor)).rejects.toThrow();
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+    it('rejects missing direct passwords', async () => {
+      await expect(service.createAdministrativeAccount({ ...input, password: undefined }, actor)).rejects.toThrow('Password required');
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+    it('rejects passwords supplied with invitations', async () => {
+      await expect(service.createAdministrativeAccount({ ...input, mode: 'invite' }, actor)).rejects.toThrow('Invitation must not include a password');
+    });
+    it('rejects duplicate accounts without sending email', async () => {
+      (dataSource.transaction as jest.Mock).mockRejectedValue({ code: '23505' });
+      await expect(service.createAdministrativeAccount(input, actor)).rejects.toThrow('Email or national ID already exists');
+      expect(emailSender.sendVerificationEmail).not.toHaveBeenCalled();
+    });
+    it('does not claim email delivery on provider failure', async () => {
+      (emailSender.sendVerificationEmail as jest.Mock).mockRejectedValue(new Error('provider failure'));
+      const result = await service.createAdministrativeAccount(input, actor);
+      expect(result.deliveryConfirmed).toBe(false);
+    });
+    it('propagates unexpected transaction failures without sending email', async () => {
+      (dataSource.transaction as jest.Mock).mockRejectedValue(new Error('database failure'));
+      await expect(service.createAdministrativeAccount(input, actor)).rejects.toThrow('database failure');
+      expect(emailSender.sendVerificationEmail).not.toHaveBeenCalled();
+    });
+  });
+
   it('should be defined', () => {
     expect(service).toBeDefined();
   });

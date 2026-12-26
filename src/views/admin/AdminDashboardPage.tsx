@@ -1,3 +1,4 @@
+import { getVisiblePortalItems } from '../../config/portalNavigation';
 import { getDemoDisplayName } from '../../services/demoDisplayName';
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -29,16 +30,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
     || t('views.admin.adminPortalStatus.profileFallback');
 
 
-  const managementLinks = [
-    {
-      href: `/${locale}/admin/departments`,
-      title: isAr ? 'إدارة الكليات والعمداء' : 'Colleges and deans',
-      description: isAr
-        ? 'إضافة الكليات وتعديل بياناتها وتعيين العمداء'
-        : 'Manage colleges and appoint deans',
-      icon: BookOpen,
-    },
-  ];
+  const managementLinks = getVisiblePortalItems('admin')
+    .filter(item => item.id !== 'adm-dash');
 
 
   const renderDependencyStatus = (status: 'up' | 'down' | 'unconfigured' | 'degraded') => {
@@ -97,18 +90,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ locale }
             {isAr ? 'الوحدات الإدارية' : 'Administration Areas'}
           </h3>
           <div className="grid gap-4 lg:grid-cols-3">
-            {managementLinks.map(({ href, title, description, icon: Icon }) => (
+            {managementLinks.map(item => (
               <Link
-                key={href}
-                to={href}
-                className="rounded-2xl border border-[#DCE3EB] bg-white p-5 shadow-xs transition-colors hover:border-[#082B50]/40"
+                key={item.id}
+                to={`/${locale}${item.path}`}
+                className="rounded-xl border border-[#DCE3EB] bg-white p-5 transition-colors hover:border-[#082B50]"
               >
-                <div className="flex items-center justify-between gap-3">
-                  <Icon size={20} className="text-[#082B50]" />
-
-                </div>
-                <h4 className="mt-4 text-sm font-bold text-[#102033]">{title}</h4>
-                <p className="mt-2 text-xs leading-5 text-[#607086]">{description}</p>
+                <h4 className="text-sm font-bold text-[#102033]">
+                  {isAr ? item.titleAr : item.titleEn}
+                </h4>
               </Link>
             ))}
           </div>

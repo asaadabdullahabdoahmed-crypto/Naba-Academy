@@ -172,3 +172,26 @@ export const PORTAL_CONFIGS: Record<string, PortalConfig> = {
     ],
   },
 };
+
+
+export const ADMIN_VISIBLE_NAV_IDS: ReadonlySet<string> = new Set([
+  'adm-dash',
+  'adm-users',
+  'adm-roles',
+  'adm-students',
+  'adm-dept',
+  'adm-courses',
+  'adm-terms',
+  'adm-rep',
+  'adm-audit',
+  'adm-status',
+]);
+
+export function getVisiblePortalItems(portalKey: string): NavItem[] {
+  const config = PORTAL_CONFIGS[portalKey] || PORTAL_CONFIGS.student;
+
+  return config.items.filter(item =>
+    item.availability !== 'pending' &&
+    (portalKey !== 'admin' || ADMIN_VISIBLE_NAV_IDS.has(item.id))
+  );
+}

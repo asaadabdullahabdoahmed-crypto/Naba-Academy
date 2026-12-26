@@ -28,3 +28,32 @@ describe('Administration student directory', () => {
     await waitFor(() => expect(listAdministrationUsers).toHaveBeenCalledWith({ search: 'student@example.test', role: 'student' }, expect.any(AbortSignal)));
   });
 });
+
+describe('Administration role filters', () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('filters accounts by dean role', async () => {
+    vi.mocked(listAdministrationUsers).mockResolvedValue([]);
+
+    render(
+      <MemoryRouter initialEntries={['/en/admin/users']}>
+        <AdminUsersPage locale="en"/>
+      </MemoryRouter>
+    );
+
+    fireEvent.change(
+      screen.getByLabelText('Filter by role'),
+      { target: { value: 'college_dean' } }
+    );
+
+    await waitFor(() =>
+      expect(listAdministrationUsers).toHaveBeenCalledWith(
+        { search: '', role: 'college_dean' },
+        expect.any(AbortSignal)
+      )
+    );
+  });
+});

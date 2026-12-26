@@ -4,6 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminUserDetailPage } from './AdminUserDetailPage';
 
+vi.mock('../../components/academic/AcademicRoleScopeSelector', () => ({
+  AcademicRoleScopeSelector: ({ onChange }: { onChange: (id: string) => void }) => (
+    <button type="button" onClick={() => onChange('00000000-0000-4000-8000-000000000002')}>
+      Select department
+    </button>
+  ),
+}));
+
 const toast = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }));
 
 vi.mock('../../i18n/dictionaries', () => ({
@@ -61,7 +69,8 @@ describe('AdminUserDetailPage', () => {
     expect(getAdministrationUser).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000001');
     fireEvent.change(screen.getByLabelText('role'), { target: { value: 'instructor' } });
     fireEvent.change(screen.getByLabelText('scope'), { target: { value: 'department' } });
-    fireEvent.change(screen.getByLabelText('scopeId'), { target: { value: '00000000-0000-4000-8000-000000000002' } });
+    expect(screen.queryByLabelText('scopeId')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Select department' }));
     fireEvent.click(screen.getByRole('button', { name: 'assignRole' }));
 
     await waitFor(() => {
@@ -73,4 +82,39 @@ describe('AdminUserDetailPage', () => {
     });
     expect(toast.success).toHaveBeenCalledWith('roleAssigned');
   });
+
+  it('displays academic scope names instead of identifiers', async () => {
+    const scopeId = '00000000-0000-4000-8000-000000000099';
+
+    vi.mocked(getAdministrationUser).mockResolvedValue({
+      id: '00000000-0000-4000-8000-000000000001',
+      email: 'teacher@example.edu',
+      accountStatus: 'active',
+      emailVerifiedAt: null,
+      roles: [{
+        code: 'instructor',
+        nameEn: 'Instructor',
+        nameAr: 'مدرس',
+        scopeType: 'department',
+        scopeId,
+        scopeNameEn: 'Artificial Intelligence',
+        scopeNameAr: 'الذكاء الاصطناعي',
+      }],
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/en/admin/users/00000000-0000-4000-8000-000000000001']}>
+        <Routes>
+          <Route
+            path="/en/admin/users/:userId"
+            element={<AdminUserDetailPage locale="en" />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Artificial Intelligence/)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(scopeId))).toBeNull();
+  });
+
 });

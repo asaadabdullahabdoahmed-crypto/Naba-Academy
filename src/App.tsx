@@ -122,6 +122,7 @@ import { DepartmentSettingsPage } from './views/department/DepartmentSettingsPag
 // Admin views
 import { AdminCoursesPage } from './views/admin/AdminCoursesPage';
 import { AdminDashboardPage } from './views/admin/AdminDashboardPage';
+import { AdminLibraryPage } from './views/admin/AdminLibraryPage';
 import { AdminUsersPage } from './views/admin/AdminUsersPage';
 import { AdminUserDetailPage } from './views/admin/AdminUserDetailPage';
 import { AdminSystemHealthPage } from './views/admin/AdminSystemHealthPage';
@@ -381,7 +382,7 @@ export default function App() {
                     <Route path="admin/courses" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/courses/:courseId" element={<AdminCoursesPage locale={loc} />} />
                     <Route path="admin/terms" element={<AdminCoursesPage locale={loc} />} />
-                    <Route path="admin/library" element={<AdminCoursesPage locale={loc} />} />
+                    <Route path="admin/library" element={<AdminLibraryPage locale={loc} />} />
                     <Route path="admin/departments" element={<AdminAcademicStructurePage locale={loc} />} />
                     <Route path="admin/sections" element={<AdminAcademicOperationsPage locale={loc} />} />
                     <Route path="admin/admissions" element={<AdminAdmissionsPage locale={loc} />} />

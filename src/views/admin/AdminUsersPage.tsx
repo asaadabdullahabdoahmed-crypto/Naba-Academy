@@ -5,6 +5,7 @@ import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
 import { roleLabel } from '../../services/academicRoleLabels';
 import { listAdministrationUsers } from '../../services/completeAcademicClient';
+import { AdminAccountForm } from '../../components/academic/AdminAccountForm';
 
 interface AdminUsersPageProps {
   locale: Locale;
@@ -15,6 +16,9 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({ locale }) => {
   const location = useLocation();
   const isStudentsView = location.pathname.includes('/admin/students');
   const [users,setUsers]=useState<Array<{id:string;email:string;nameAr?:string;nameEn?:string;accountStatus:string;emailVerifiedAt:string|null;roles:Array<{code:string;nameEn?:string;nameAr?:string;scopeType:string;scopeId:string|null}>}>>([]);
+  const [selectedRole, setSelectedRole] = useState<
+    '' | 'system_admin' | 'college_dean' | 'department_head' | 'instructor' | 'student'
+  >('');
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
   const [error,setError]=useState<string|null>(null);
@@ -25,12 +29,14 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({ locale }) => {
     setIsLoading(true);
     setError(null);
     setUsers([]);
-    listAdministrationUsers({ search, ...(isStudentsView ? { role: 'student' as const } : {}) }, controller.signal)
+    listAdministrationUsers({ search, ...(isStudentsView
+        ? { role: 'student' as const }
+        : selectedRole ? { role: selectedRole } : {}) }, controller.signal)
       .then(rows => { if (!controller.signal.aborted) setUsers(rows); })
       .catch(() => { if (!controller.signal.aborted) setError(isAr ? 'تعذر تحميل الحسابات. تحقق من الصلاحية والاتصال.' : 'Unable to load accounts. Check access and connection.'); })
       .finally(() => { if (!controller.signal.aborted) setIsLoading(false); });
     return () => controller.abort();
-  }, [isStudentsView, search, revision, isAr]);
+  }, [isStudentsView, selectedRole, search, revision, isAr]);
   const pageTitle = isStudentsView
     ? t('views.admin.adminPortalStatus.studentsTitle')
     : t('views.admin.adminPortalStatus.usersTitle');
@@ -52,6 +58,28 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({ locale }) => {
         <h2 className="mt-4 text-base font-bold text-[#102033]">
           {isStudentsView ? pageTitle : (isAr ? 'دليل الحسابات' : 'Account Directory')}
         </h2>
+        {!isStudentsView && <AdminAccountForm isAr={isAr} onCreated={() => { setSelectedRole(''); setDraft(''); setSearch(''); setRevision(v => v + 1); }} />}
+        {!isStudentsView && (
+          <label className="mt-4 block text-sm font-semibold">
+            {isAr ? 'تصفية حسب الدور' : 'Filter by role'}
+            <select
+              value={selectedRole}
+              onChange={event => setSelectedRole(
+                event.target.value as typeof selectedRole
+              )}
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3"
+            >
+              <option value="">
+                {isAr ? 'جميع الأدوار' : 'All roles'}
+              </option>
+              {(['system_admin', 'college_dean', 'department_head', 'instructor', 'student'] as const).map(role => (
+                <option key={role} value={role}>
+                  {roleLabel(role, isAr)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <form className="mt-4 flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); setSearch(draft.trim()); setRevision(value => value + 1); }}>
           <label className="flex-1 min-w-[12rem] text-sm font-semibold">{isAr ? 'البحث بالاسم أو البريد' : 'Search name or email'}
             <input value={draft} maxLength={254} onChange={event => setDraft(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-3" />
