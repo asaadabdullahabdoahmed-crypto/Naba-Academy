@@ -615,6 +615,44 @@ export class CompleteAcademicService {
     return { id: userId, roleCode, scopeType, scopeId, revoked: true };
   }
 
+  /** Explicit, audited administrator action; never runs during startup or migration. */
+  async enableInstructorTeaching(policyVersion: string, actor: UserEntity) {
+    this.assertEnabled();
+    this.assertActive(actor);
+    if (policyVersion !== 'instructor-teaching-v1') throw new BadRequestException('Unknown permission policy');
+    const permissionCodes = ['academic.sections.read', 'academic.sections.manage',
+      'academic.assessments.manage', 'academic.grades.manage'];
+    return this.dataSource.transaction(async manager => {
+      const administrators = await manager.query(`
+        SELECT ura.id FROM user_role_assignments ura
+        JOIN roles r ON r.id=ura.role_id
+        JOIN role_permissions rp ON rp.role_id=r.id
+        JOIN permissions p ON p.id=rp.permission_id
+        WHERE ura.user_id=$1 AND ura.revoked_at IS NULL AND ura.assigned_at<=now()
+          AND r.code='system_admin' AND ura.scope_type='global' AND ura.scope_id IS NULL
+          AND p.code='academic.roles.manage'
+        LIMIT 1`, [actor.id]);
+      if (!administrators.length) throw new ForbiddenException('A global permission administrator is required');
+      const roles = await manager.query(`SELECT id FROM roles WHERE code='instructor' FOR UPDATE`);
+      const permissions = await manager.query(`SELECT id,code FROM permissions WHERE code=ANY($1::text[])`, [permissionCodes]);
+      if (roles.length !== 1 || permissions.length !== permissionCodes.length) {
+        throw new BadRequestException('Instructor role or required permission definitions are missing');
+      }
+      let added = 0;
+      for (const permission of permissions) {
+        const rows = await manager.query(`INSERT INTO role_permissions (role_id,permission_id,approval_reference)
+          VALUES ($1,$2,$3) ON CONFLICT (role_id,permission_id) DO NOTHING RETURNING role_id`,
+          [roles[0].id, permission.id, `UI:${actor.id}:${policyVersion}`]);
+        added += rows.length;
+      }
+      await manager.query(`INSERT INTO complete_academic_audit_events
+        (actor_user_id,action,entity_type,entity_id,details) VALUES ($1,$2,$3,$4,$5)`,
+        [actor.id, 'INSTRUCTOR_TEACHING_PERMISSIONS_APPROVED', 'role', roles[0].id,
+          JSON.stringify({ policyVersion, permissionCodes, added })]);
+      return { added, alreadyPresent: permissionCodes.length - added };
+    });
+  }
+
   async listRolePermissions() {
     this.assertEnabled();
     return this.dataSource.query(`

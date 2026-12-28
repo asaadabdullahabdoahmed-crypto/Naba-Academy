@@ -8,6 +8,7 @@ export interface AcademicSectionMeeting {
 }
 
 export interface AcademicSection {
+  instructors?: Array<{ nameAr: string; nameEn: string }>;
   id: string;
   courseOfferingId: string;
   code: string;

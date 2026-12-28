@@ -31,7 +31,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
 
   return (
     <div id={id} className="portal-page-header mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-      <div>
+      <div className="min-w-0">
         {breadcrumbs.length > 0 && (
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-[#64748B] mb-1.5 flex-wrap">
             {breadcrumbs.map((crumb, idx) => (
@@ -54,7 +54,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
           </nav>
         )}
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h1 className="portal-page-header__title text-xl md:text-2xl font-bold text-[#09294D] tracking-tight">{title}</h1>
           {badge}
         </div>
@@ -65,7 +65,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
       </div>
 
       {actions && (
-        <div className="flex items-center gap-2.5 shrink-0 self-start md:self-auto">
+        <div className="flex flex-wrap max-w-full items-center gap-2.5 shrink-0 self-start md:self-auto">
           {actions}
         </div>
       )}

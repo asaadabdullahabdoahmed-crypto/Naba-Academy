@@ -211,3 +211,10 @@ export async function createAdministrationAccount(input: {
     method: 'POST', body: JSON.stringify(input),
   });
 }
+
+/** Explicit administrator approval of the fixed instructor teaching policy. */
+export function enableInstructorTeaching() {
+  return apiRequest<{ added: number; alreadyPresent: number }>('/admin/roles/instructor/teaching-permissions', {
+    method: 'POST', body: JSON.stringify({ policyVersion: 'instructor-teaching-v1' }),
+  });
+}

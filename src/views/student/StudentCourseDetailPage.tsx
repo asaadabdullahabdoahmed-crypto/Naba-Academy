@@ -132,6 +132,9 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
                 <p className="text-sm font-bold text-[#0284C7]">{section.course.code} · {text('Section', 'الشعبة')} {section.code}</p>
                 <h2 className="mt-1 break-words text-xl font-bold text-[#09294D]">{isAr ? section.course.nameAr : section.course.nameEn}</h2>
                 <p className="mt-2 break-words text-sm text-[#64748B]">{isAr ? section.term.nameAr : section.term.nameEn} · {section.term.code}</p>
+                <p className="mt-2 break-words text-sm text-[#64748B]">{text('Instructors: ', 'المدرسون: ')}{section.instructors?.length
+                  ? section.instructors.map(teacher => isAr ? teacher.nameAr || teacher.nameEn : teacher.nameEn || teacher.nameAr).join(' · ')
+                  : text('No instructor names available.', 'لا تتوفر أسماء المدرسين حاليًا.')}</p>
               </div>
             </div>
           </section>

@@ -88,7 +88,7 @@ export class RolesGuard implements CanActivate {
     );
 
     if (eligibleAssignments.length === 0) {
-      throw new ForbiddenException('Insufficient role');
+      throw new ForbiddenException({ code: 'ACTIVE_ROLE_REQUIRED', message: 'The active session role cannot access this endpoint.' });
     }
 
     if (requiredPermissions !== undefined) {
@@ -108,7 +108,7 @@ export class RolesGuard implements CanActivate {
         .filter((assignment) => assignment.role && allowedRoles.has(assignment.role.code))
         .map((assignment) => assignment.roleId);
       if (roleIds.length === 0) {
-        throw new ForbiddenException('Insufficient role');
+        throw new ForbiddenException({ code: 'ACTIVE_ROLE_REQUIRED', message: 'The active session role cannot access this endpoint.' });
       }
       const grants = await this.rolePermissionRepository.find({
         where: roleIds.map((roleId) => ({ roleId })),
@@ -120,7 +120,7 @@ export class RolesGuard implements CanActivate {
           .filter((code): code is string => Boolean(code)),
       );
       if (!requiredPermissions.every((permission) => granted.has(permission))) {
-        throw new ForbiddenException('Missing required permission');
+        throw new ForbiddenException({ code: 'ROLE_PERMISSION_MISSING', message: 'Missing required permission' });
       }
     }
 

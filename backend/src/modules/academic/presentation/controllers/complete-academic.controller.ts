@@ -8,7 +8,7 @@ import { Permissions } from '../../../identity/presentation/decorators/permissio
 import { CurrentUser } from '../../../identity/presentation/decorators/current-user.decorator';
 import { UserEntity } from '../../../identity/infrastructure/persistence/entities/user.entity';
 import {
-  SubmitAdmissionDto, DecideAdmissionDto, PostFinanceDto, RequestDocumentDto,
+  EnableInstructorTeachingDto, SubmitAdmissionDto, DecideAdmissionDto, PostFinanceDto, RequestDocumentDto,
   SendMessageDto, OpenSurveyDto, SurveyResponseDto, SubmitClearanceDto, LibraryResourceQueryDto,
   CreateLibraryResourceDto, UpdateUserAccountStatusDto, UserRoleAssignmentDto, AdminUsersQueryDto,
 } from '../dto/complete-academic.dto';
@@ -209,6 +209,14 @@ export class CompleteAcademicController {
     @CurrentUser() user: UserEntity,
   ) {
     return this.academic.revokeUserRole(userId, dto.roleCode, dto.scopeType, dto.scopeId ?? null, user);
+  }
+
+  @Post('admin/roles/instructor/teaching-permissions')
+  @Roles('system_admin')
+  @RequireGlobalAdmin()
+  @Permissions('academic.roles.manage')
+  enableInstructorTeaching(@Body() dto: EnableInstructorTeachingDto, @CurrentUser() user: UserEntity) {
+    return this.academic.enableInstructorTeaching(dto.policyVersion, user);
   }
 
   @Get('admin/roles/permissions')

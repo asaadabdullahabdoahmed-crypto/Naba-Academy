@@ -199,7 +199,7 @@ export const en: Dictionary = {
       dashboard: 'Dashboard',
       courses: 'Course Catalog',
       terms: 'Academic Terms',
-      sections: 'Sections',
+      sections: 'My courses',
       students: 'Students Roster',
       assignments: 'Assignments & Grading',
       exams: 'Exams Management',

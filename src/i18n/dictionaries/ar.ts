@@ -198,7 +198,7 @@ export const ar = {
       dashboard: 'لوحة التحكم',
       courses: 'دليل المقررات',
       terms: 'الفصول الدراسية',
-      sections: 'الشعب الدراسية',
+      sections: 'مقرراتي الدراسية',
       students: 'قوائم الطلاب',
       assignments: 'الواجبات والتصحيح',
       exams: 'إدارة الاختبارات',

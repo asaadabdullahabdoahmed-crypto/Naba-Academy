@@ -834,13 +834,29 @@ export class AcademicOperationsService {
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
+    // Fetch public instructor names in one batch, only for the caller's active enrollments.
+    const activeSectionIds = enrollments.filter(row => row.status === 'active').map(row => row.sectionId);
+    const teachers = activeSectionIds.length ? await this.dataSource
+      .getRepository(AcademicTeacherSectionAssignmentEntity)
+      .find({
+        where: { sectionId: In(activeSectionIds), status: 'active' },
+        relations: { teacher: true },
+        order: { assignedAt: 'ASC', id: 'ASC' },
+      }) : [];
+    const instructorNames = new Map<string, Array<{ nameAr: string; nameEn: string }>>();
+    for (const assignment of teachers) {
+      if (!assignment.teacher || assignment.teacher.accountStatus !== 'active') continue;
+      const names = instructorNames.get(assignment.sectionId) ?? [];
+      names.push({ nameAr: assignment.teacher.nameAr, nameEn: assignment.teacher.nameEn });
+      instructorNames.set(assignment.sectionId, names);
+    }
     return this.page(
       enrollments.map((enrollment) => ({
         enrollmentId: enrollment.id,
         status: enrollment.status,
         enrolledAt: enrollment.enrolledAt.toISOString(),
         cancelledAt: enrollment.cancelledAt?.toISOString() ?? null,
-        section: this.sectionSummary(enrollment.section),
+        section: { ...this.sectionSummary(enrollment.section), instructors: instructorNames.get(enrollment.sectionId) ?? [] },
       })),
       query,
       totalItems,

@@ -119,3 +119,9 @@ describe('StudentCourseDetailPage', () => {
     expect(getStudentLearningModules).not.toHaveBeenCalled();
   });
 });
+
+it('shows instructor names from the student enrollment response', async () => {
+  vi.mocked(listAllMyEnrollments).mockResolvedValue([{ ...enrollment, section: { ...section, instructors: [{ nameAr: 'مدرس', nameEn: 'Teacher One' }] } }]);
+  renderPage();
+  expect(await screen.findByText('Instructors: Teacher One')).toBeTruthy();
+});

@@ -211,7 +211,7 @@ export const AdminUserDetailPage: React.FC<AdminUserDetailPageProps> = ({ locale
               </button>
             </div>
             <dl className="mt-6 grid gap-4 sm:grid-cols-3">
-              <div><dt className="text-xs text-[#607086]">{t('views.admin.adminPortalStatus.accountStatus')}</dt><dd className="mt-1 text-sm font-semibold text-[#102033]">{account.accountStatus}</dd></div>
+              <div><dt className="text-xs text-[#607086]">{t('views.admin.adminPortalStatus.accountStatus')}</dt><dd className="mt-1 text-sm font-semibold text-[#102033]">{isAr ? ({ active: 'نشط', disabled: 'معطل', pending_verification: 'بانتظار التحقق' }[account.accountStatus] ?? account.accountStatus) : account.accountStatus}</dd></div>
               <div><dt className="text-xs text-[#607086]">{t('views.admin.adminPortalStatus.emailVerified')}</dt><dd className="mt-1 text-sm font-semibold text-[#102033]">{account.emailVerifiedAt ? formatDate(account.emailVerifiedAt) : t('views.admin.adminPortalStatus.notVerified')}</dd></div>
               <div><dt className="text-xs text-[#607086]">{t('views.admin.adminPortalStatus.accountId')}</dt><dd className="mt-1 break-all font-mono text-xs text-[#102033]">{account.id}</dd></div>
             </dl>

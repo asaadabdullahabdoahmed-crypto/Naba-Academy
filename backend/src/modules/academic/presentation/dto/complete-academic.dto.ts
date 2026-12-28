@@ -89,3 +89,8 @@ export class AdminUsersQueryDto {
   @IsIn(['system_admin', 'college_dean', 'department_head', 'instructor', 'student'])
   role?: 'system_admin' | 'college_dean' | 'department_head' | 'instructor' | 'student';
 }
+
+/** A fixed reviewed policy; callers cannot supply arbitrary grants. */
+export class EnableInstructorTeachingDto {
+  @IsIn(['instructor-teaching-v1']) policyVersion!: string;
+}

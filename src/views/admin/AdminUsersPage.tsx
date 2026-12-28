@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Search, UserRound, Users } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { Locale, useTranslation } from '../../i18n/dictionaries';
-import { roleLabel } from '../../services/academicRoleLabels';
+import { roleLabel, uniqueDisplayRoles } from '../../services/academicRoleLabels';
 import { listAdministrationUsers } from '../../services/completeAcademicClient';
 import { AdminAccountForm } from '../../components/academic/AdminAccountForm';
 
@@ -94,7 +94,7 @@ export const AdminUsersPage: React.FC<AdminUsersPageProps> = ({ locale }) => {
           {users.map(user => <Link key={user.id} to={`/${locale}/admin/users/${user.id}`} className="block rounded-xl border border-slate-200 p-4 hover:bg-slate-50">
             <div className="flex items-center gap-2"><UserRound size={18} aria-hidden="true"/><span className="min-w-0 break-words font-bold text-[#082B50]">{(isAr ? user.nameAr || user.nameEn : user.nameEn || user.nameAr) || user.email}</span></div>
             <p className="mt-1 text-xs text-slate-600 break-all">{user.email}</p>
-            <p className="mt-1 text-xs text-slate-600">{user.roles.map(role => roleLabel(role.code, isAr)).join(' · ')}</p>
+            <p className="mt-1 text-xs text-slate-600">{uniqueDisplayRoles(user.roles).map(role => roleLabel(role.code, isAr)).join(' · ')}</p>
             <p className="mt-1 text-xs text-slate-600">{isAr ? (user.accountStatus === 'active' ? 'نشط' : user.accountStatus === 'disabled' ? 'معطل' : 'بانتظار التحقق') : user.accountStatus}</p>
           </Link>)}
         </div>}

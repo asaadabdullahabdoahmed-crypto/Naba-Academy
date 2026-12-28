@@ -28,7 +28,7 @@ export const PortalPage: React.FC<PortalPageProps> = ({
   children,
 }) => {
   return (
-    <div className="portal-page space-y-6">
+    <div className="portal-page min-w-0 max-w-full space-y-6">
       {/* Header */}
       <PageHeader
         title={title}

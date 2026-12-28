@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
@@ -24,7 +25,11 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
   const text = (en: string, ar: string) => isAr ? ar : en;
 
   const message = (cause: unknown) =>
-    cause instanceof ApiError && cause.status === 403
+    cause instanceof ApiError && cause.code === 'ROLE_PERMISSION_MISSING'
+      ? text('Your instructor role is missing a required permission. Ask the administrator to review instructor permissions.', 'دور المدرس يفتقد صلاحية مطلوبة. اطلب من مدير النظام مراجعة صلاحيات المدرس.')
+      : cause instanceof ApiError && cause.code === 'ACTIVE_ROLE_REQUIRED'
+      ? text('Choose the instructor role when signing in, then retry.', 'اختر دور المدرس عند تسجيل الدخول ثم أعد المحاولة.')
+      : cause instanceof ApiError && cause.status === 403
       ? text('Access denied. Only currently assigned sections are visible.', 'تم رفض الوصول. تظهر الشعب المسندة إليك فقط.')
       : cause instanceof ApiError && cause.status === 503
         ? text('Academic operations are disabled in this environment.', 'العمليات الأكاديمية غير مفعّلة في هذه البيئة.')
@@ -36,11 +41,15 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
     setError('');
     listAllMySections(controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setSections(result);
+        if (!controller.signal.aborted) {
+          setSections(result);
+          setSelectedId(current => result.some(section => section.id === current) ? current : result[0]?.id ?? '');
+        }
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
           setSections([]);
+          setSelectedId('');
           setError(message(cause));
         }
       })
@@ -57,6 +66,7 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
       return;
     }
     const controller = new AbortController();
+    setStudents([]);
     setRosterLoading(true);
     setRosterError('');
     listAllStudentsInSection(selectedId, controller.signal)
@@ -77,18 +87,23 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
 
   return (
     <PortalPage
-      title={text('My assigned sections', 'الشعب المسندة إليّ')}
+      title={text('My courses', 'مقرراتي الدراسية')}
       subtitle={text('Only active assignments and the enrolled students for those sections are shown.', 'تظهر التعيينات النشطة والطلاب المسجلون في تلك الشعب فقط.')}
       breadcrumbs={[
         { label: text('Instructor Portal', 'بوابة المحاضر'), path: `/${locale}/instructor/dashboard` },
-        { label: text('My sections', 'شعبي') },
+        { label: text('My courses', 'مقرراتي') },
       ]}
       locale={locale}
     >
+      {!loading && !error && sections.length > 0 && <nav aria-label={text('Teaching tools', 'أدوات التدريس')} className="flex flex-wrap gap-3">
+        <Link className="rounded-lg border px-4 py-2 text-sm" to={`/${locale}/instructor/content`}>{text('Content and lessons', 'المحتوى والدروس')}</Link>
+        <Link className="rounded-lg border px-4 py-2 text-sm" to={`/${locale}/instructor/assignments`}>{text('Assignments', 'الواجبات')}</Link>
+        <Link className="rounded-lg border px-4 py-2 text-sm" to={`/${locale}/instructor/grades`}>{text('Grades', 'الدرجات')}</Link>
+      </nav>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <section className="rounded-2xl border border-[#DCE3EB] bg-white p-4 shadow-xs">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-[#102033]">{text('Assigned sections', 'الشعب المكلف بها')}</h2>
+            <h2 className="text-sm font-bold text-[#102033]">{text('Assigned courses', 'المقررات المسندة')}</h2>
             <button type="button" onClick={() => setRetry((value) => value + 1)} aria-label={text('Retry', 'إعادة المحاولة')} className="text-[#607086]"><RefreshCw size={17} /></button>
           </div>
           {loading ? (

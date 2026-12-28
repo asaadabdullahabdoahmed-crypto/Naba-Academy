@@ -10,7 +10,7 @@ import { CompleteAcademicController } from './complete-academic.controller';
 import { RemainingAcademicController } from './remaining-academic.controller';
 import { AssessmentController } from './assessment.controller';
 describe('Central administrator endpoint policy', () => {
-  it('requires global scope and permissions for all 18 admin methods', () => {
+  it('requires global scope and permissions for all 19 admin methods', () => {
     let count = 0;
 
     for (const controller of [CompleteAcademicController, RemainingAcademicController, AssessmentController]) {
@@ -42,6 +42,6 @@ describe('Central administrator endpoint policy', () => {
       }
     }
 
-    expect(count).toBe(18);
+    expect(count).toBe(19);
   });
 });
