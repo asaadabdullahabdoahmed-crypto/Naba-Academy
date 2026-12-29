@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -73,7 +74,7 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
       .then((items) => {
         if (controller.signal.aborted) return;
         setSections(items);
-        setSectionId((current) => items.some((section) => section.id === current) ? current : items[0]?.id ?? '');
+        setSectionId((current) => selectAssignedCourse(items, current));
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : (isAr ? 'تعذر تحميل الشعب المسندة.' : 'Unable to load assigned sections.'));
@@ -135,6 +136,7 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
         { label: isAr ? 'إدارة الاختبارات' : 'Exams' },
       ]}
       locale={locale}
+      courseWorkspace={{ sectionId: sectionId }}
       actions={
         <button
           type="button"

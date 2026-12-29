@@ -1,3 +1,4 @@
+import { CourseWorkspaceLinks } from '../academic/CourseWorkspaceLinks';
 import React from 'react';
 import { PageHeader } from '../layout/PageHeader';
 import { StatCard } from '../ui/StatCard';
@@ -7,6 +8,7 @@ import type { StatItem, BreadcrumbItem } from '../../types';
 export type { StatItem };
 
 interface PortalPageProps {
+  courseWorkspace?: { sectionId: string };
   title: string;
   subtitle?: string;
   breadcrumbs?: BreadcrumbItem[];
@@ -26,6 +28,7 @@ export const PortalPage: React.FC<PortalPageProps> = ({
   badge,
   locale = 'ar',
   children,
+  courseWorkspace,
 }) => {
   return (
     <div className="portal-page min-w-0 max-w-full space-y-6">
@@ -38,6 +41,13 @@ export const PortalPage: React.FC<PortalPageProps> = ({
         badge={badge}
         locale={locale}
       />
+
+      {courseWorkspace?.sectionId && (
+        <CourseWorkspaceLinks
+          sectionId={courseWorkspace.sectionId}
+          locale={locale}
+        />
+      )}
 
       {/* KPI Stats Row */}
       {stats && stats.length > 0 && (

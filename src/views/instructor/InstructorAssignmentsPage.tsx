@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Calendar, FileText, LoaderCircle, Plus, Search } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -76,7 +77,7 @@ export const InstructorAssignmentsPage: React.FC<InstructorAssignmentsPageProps>
         setSections(mySections);
         setAssignments(perSection.flat());
         setSelectedSectionId((current) =>
-          mySections.some((section) => section.id === current) ? current : '',
+          selectAssignedCourse(mySections, current, false),
         );
       })
       .catch((cause: unknown) => {
@@ -216,6 +217,7 @@ export const InstructorAssignmentsPage: React.FC<InstructorAssignmentsPageProps>
         { label: text('Assignments', 'التكليفات') },
       ]}
       locale={locale}
+      courseWorkspace={{ sectionId: selectedSectionId }}
       actions={!gradingOnly ? (
         <Link to={`/${locale}/instructor/grading`} className="inline-flex min-h-10 items-center rounded-lg border border-[#DCE3EB] bg-white px-3 text-xs font-bold text-[#082B50]">
           {text('Grade Center', 'مركز رصد الدرجات')}

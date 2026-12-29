@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, Plus } from 'lucide-react';
 import {
@@ -60,7 +61,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
         if (controller.signal.aborted) return;
         setSections(result);
         setSelectedSectionId((current) =>
-          result.some((section) => section.id === current) ? current : result[0]?.id ?? '',
+          selectAssignedCourse(result, current),
         );
         setSectionState('ready');
       })
@@ -226,16 +227,17 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
 
   return (
     <PortalPage
-      title={text('Course Content & Syllabus Builder', 'منشئ المحتوى والخطة الدراسية')}
+      title={text('Course Content & Syllabus Builder', 'الدروس')}
       subtitle={text(
         'Manage published course modules and text lessons for sections assigned to you.',
-        'إدارة الوحدات والدروس النصية المنشورة للشعب المسندة إليك.',
+        'أنشئ وحدة، انشرها، ثم أضف الدروس وانشرها للطلاب.',
       )}
       breadcrumbs={[
         { label: text('Faculty Portal', 'بوابة المحاضر'), path: `/${locale}/instructor/dashboard` },
         { label: text('Content Builder', 'المحتوى والدروس') },
       ]}
       locale={locale}
+      courseWorkspace={{ sectionId: selectedSectionId }}
     >
       <div className="space-y-5">
         <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm">
@@ -243,17 +245,17 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
             <AcademicDataStateMessage
               state={sectionState}
               locale={locale}
-              resource={text('assigned course sections', 'الشعب المسندة')}
+              resource={text('assigned course sections', 'المقررات المسندة')}
               onRetry={sectionState === 'error' ? () => setSectionRetry((value) => value + 1) : undefined}
             />
           ) : sections.length === 0 ? (
             <p role="status" className="text-sm text-[#64748B]">
-              {text('No active course sections are assigned to your instructor account.', 'لا توجد شعب دراسية نشطة مسندة إلى حساب المحاضر.')}
+              {text('No active course sections are assigned to your instructor account.', 'لا توجد مقررات مسندة إليك.')}
             </p>
           ) : (
             <div className="max-w-2xl">
               <label htmlFor="content-section" className="mb-2 block text-sm font-semibold text-[#1E293B]">
-                {text('Assigned course section', 'الشعبة المسندة')}
+                {text('Assigned course section', 'المقرر')}
               </label>
               <select
                 id="content-section"
@@ -263,7 +265,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
               >
                 {sections.map((section) => (
                   <option key={section.id} value={section.id}>
-                    {section.course.code} · {isAr ? section.course.nameAr : section.course.nameEn} · {text('Section', 'الشعبة')} {section.code}
+                    {section.course.code} · {isAr ? section.course.nameAr : section.course.nameEn} · {section.term.code}
                   </option>
                 ))}
               </select>
@@ -289,7 +291,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                 <>
                   {modules.length === 0 ? (
                     <p role="status" className="py-4 text-sm text-[#64748B]">
-                      {text('No modules have been created for this section yet.', 'لم يتم إنشاء وحدات لهذه الشعبة بعد.')}
+                      {text('No modules have been created for this section yet.', 'أضف أول وحدة لهذا المقرر.')}
                     </p>
                   ) : (
                     <ul className="divide-y divide-[#E2E8F0]">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PORTAL_CONFIGS } from '../config/portalNavigation';
+import { PORTAL_CONFIGS, getVisiblePortalItems } from '../config/portalNavigation';
 import { CANONICAL_ROUTES } from './routeManifest';
 
 describe('academic structure route integration', () => {
@@ -19,14 +19,22 @@ describe('academic structure route integration', () => {
     });
   });
 
-  it('labels teacher courses as reference data and exposes the term browser without enabling restricted workflows', () => {
+  it('keeps reference browsers hidden and exposes the implemented instructor roster', () => {
     expect(PORTAL_CONFIGS.instructor.items.find((item) => item.path === '/instructor/courses'))
       .toMatchObject({ titleEn: 'Course Catalog', availability: 'pending' });
     expect(PORTAL_CONFIGS.instructor.items.find((item) => item.path === '/instructor/terms'))
       .toMatchObject({ titleEn: 'Academic Terms', availability: 'pending' });
     expect(CANONICAL_ROUTES.find((route) => route.path === '/instructor/terms'))
       .toMatchObject({ area: 'INSTRUCTOR', titleEn: 'Academic Terms' });
-    expect(PORTAL_CONFIGS.instructor.items.find((item) => item.path === '/instructor/students'))
-      .toMatchObject({ availability: 'pending' });
+    const roster = PORTAL_CONFIGS.instructor.items.find(
+      item => item.path === '/instructor/students',
+    );
+    expect(roster).toBeDefined();
+    expect(roster?.availability).not.toBe('pending');
+    expect(getVisiblePortalItems('instructor').map(item => item.path))
+      .toContain('/instructor/students');
+    expect(CANONICAL_ROUTES.find(
+      route => route.path === '/instructor/students',
+    )).toMatchObject({ area: 'INSTRUCTOR' });
   });
 });

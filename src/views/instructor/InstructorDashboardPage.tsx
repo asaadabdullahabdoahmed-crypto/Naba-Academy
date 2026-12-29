@@ -41,10 +41,10 @@ export const InstructorDashboardPage: React.FC<InstructorDashboardPageProps> = (
   }, [retry]);
 
   const pendingWorkflows = [
-    { label: t('views.instructor.instructorPortalStatus.assignedCourses'), icon: BookOpen, path: 'courses' },
-    { label: isAr ? 'قوائم الطلاب والشُعب' : 'Student & Section Rosters', icon: GraduationCap, path: 'sections' },
+    { label: t('views.instructor.instructorPortalStatus.assignedCourses'), icon: BookOpen, path: 'sections' },
+    { label: isAr ? 'الطلاب' : 'Students', icon: GraduationCap, path: 'students' },
     { label: isAr ? 'التكليفات ورصد الدرجات' : 'Assignments & Grading', icon: ClipboardCheck, path: 'assignments' },
-    { label: isAr ? 'الحضور والشُعب' : 'Attendance', icon: Calendar, path: 'attendance' },
+    { label: isAr ? 'الحضور' : 'Attendance', icon: Calendar, path: 'attendance' },
   ];
 
   return (

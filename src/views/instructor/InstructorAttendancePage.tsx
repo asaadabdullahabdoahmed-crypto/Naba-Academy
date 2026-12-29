@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle, Search, Filter, Calendar, Users, Clock, Download, ArrowRight, ArrowLeft } from 'lucide-react';
@@ -32,7 +33,7 @@ export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> =
       .then((items) => {
         if (controller.signal.aborted) return;
         setSections(items);
-        setSelectedSectionId((current) => items.some((section) => section.id === current) ? current : items[0]?.id ?? '');
+        setSelectedSectionId((current) => selectAssignedCourse(items, current));
       })
       .catch((error: unknown) => toast.error(error instanceof Error ? error.message : text('Unable to load assigned sections.', 'تعذر تحميل الشعب المسندة.')));
     return () => controller.abort();
@@ -121,6 +122,7 @@ export const InstructorAttendancePage: React.FC<InstructorAttendancePageProps> =
         { label: isAr ? 'سجل الحضور' : 'Attendance' },
       ]}
       locale={locale}
+      courseWorkspace={{ sectionId: selectedSectionId }}
       actions={
         <button
           type="button"

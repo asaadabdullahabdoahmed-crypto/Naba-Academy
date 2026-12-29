@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -35,6 +36,13 @@ export const InstructorStudentsPage: React.FC<InstructorStudentsPageProps> = ({ 
         })));
         if (controller.signal.aborted) return;
         setSections(mySections);
+        setSelectedSection(current =>
+          selectAssignedCourse(
+            mySections,
+            current === 'ALL' ? '' : current,
+            false,
+          ) || 'ALL',
+        );
         setRoster(sectionRosters.flatMap(({ section, students }) => students.map((student) => ({ student, section }))));
         setState('ready');
       })
@@ -76,6 +84,9 @@ export const InstructorStudentsPage: React.FC<InstructorStudentsPageProps> = ({ 
         { label: isAr ? 'قوائم الطلاب' : 'Students' },
       ]}
       locale={locale}
+      courseWorkspace={{
+        sectionId: selectedSection === 'ALL' ? '' : selectedSection,
+      }}
     >
       <div className="space-y-4">
         {/* Search & Course Filter */}

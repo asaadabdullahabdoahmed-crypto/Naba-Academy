@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, LoaderCircle, RefreshCw } from 'lucide-react';
@@ -43,7 +44,7 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
       .then((result) => {
         if (!controller.signal.aborted) {
           setSections(result);
-          setSelectedId(current => result.some(section => section.id === current) ? current : result[0]?.id ?? '');
+          setSelectedId(current => selectAssignedCourse(result, current));
         }
       })
       .catch((cause: unknown) => {
@@ -94,6 +95,7 @@ export const InstructorSectionsPage: React.FC<InstructorSectionsPageProps> = ({ 
         { label: text('My courses', 'مقرراتي') },
       ]}
       locale={locale}
+      courseWorkspace={{ sectionId: selectedId }}
     >
       {!loading && !error && sections.length > 0 && <nav aria-label={text('Teaching tools', 'أدوات التدريس')} className="flex flex-wrap gap-3">
         <Link className="rounded-lg border px-4 py-2 text-sm" to={`/${locale}/instructor/content`}>{text('Content and lessons', 'المحتوى والدروس')}</Link>

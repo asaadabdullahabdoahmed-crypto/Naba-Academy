@@ -68,7 +68,7 @@ export const PORTAL_CONFIGS: Record<string, PortalConfig> = {
       { id: 'inst-courses', path: '/instructor/courses', titleKey: 'navigation.instructor.courses', titleAr: 'دليل المقررات', titleEn: 'Course Catalog', icon: 'BookOpen', availability: 'pending' },
       { id: 'inst-terms', path: '/instructor/terms', titleKey: 'navigation.instructor.terms', titleAr: 'الفصول الدراسية', titleEn: 'Academic Terms', icon: 'CalendarRange', availability: 'pending' },
       { id: 'inst-sections', path: '/instructor/sections', titleKey: 'navigation.instructor.sections', titleAr: 'مقرراتي الدراسية', titleEn: 'My courses', icon: 'Layers' },
-      { id: 'inst-students', path: '/instructor/students', titleKey: 'navigation.instructor.students', titleAr: 'قوائم الطلاب', titleEn: 'Students', icon: 'Users', availability: 'pending' },
+      { id: 'inst-students', path: '/instructor/students', titleKey: 'navigation.instructor.students', titleAr: 'قوائم الطلاب', titleEn: 'Students', icon: 'Users' },
       { id: 'inst-assign', path: '/instructor/assignments', titleKey: 'navigation.instructor.assignments', titleAr: 'الواجبات والتصحيح', titleEn: 'Assignments', icon: 'ClipboardCheck' },
       { id: 'inst-exams', path: '/instructor/exams', titleKey: 'navigation.instructor.exams', titleAr: 'إدارة الاختبارات', titleEn: 'Exams', icon: 'Award' },
       { id: 'inst-qbank', path: '/instructor/question-bank', titleKey: 'navigation.instructor.questionBank', titleAr: 'بنك الأسئلة', titleEn: 'Question Bank', icon: 'Database' },

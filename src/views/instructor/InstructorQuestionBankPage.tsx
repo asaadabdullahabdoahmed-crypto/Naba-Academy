@@ -1,3 +1,4 @@
+import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { HelpCircle, Plus, Search, Layers } from 'lucide-react';
 import { PortalPage } from '../../components/scaffold/PortalPage';
@@ -37,7 +38,7 @@ export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProp
       .then((items) => {
         if (controller.signal.aborted) return;
         setSections(items);
-        setSectionId((current) => items.some((section) => section.id === current) ? current : items[0]?.id ?? '');
+        setSectionId((current) => selectAssignedCourse(items, current));
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) toast.error(error instanceof Error ? error.message : text('Unable to load assigned sections.', 'تعذر تحميل الشعب المسندة.'));
@@ -136,6 +137,7 @@ export const InstructorQuestionBankPage: React.FC<InstructorQuestionBankPageProp
         { label: isAr ? 'بنك الأسئلة' : 'Question Bank' },
       ]}
       locale={locale}
+      courseWorkspace={{ sectionId: sectionId }}
       actions={
         <button
           type="button"
