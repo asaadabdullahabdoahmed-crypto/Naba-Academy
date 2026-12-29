@@ -1,4 +1,15 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  OBJECT_STORAGE,
+  ObjectStorage,
+} from '../../../infrastructure/storage/storage.interface';
+import { AcademicSectionEntity } from '../infrastructure/persistence/academic-operations.entity';
+import {
+  LEARNING_MEDIA_MAX_BYTES,
+  LearningMediaFile,
+  validateLearningMedia,
+} from './learning-media.util';
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -32,6 +43,9 @@ export class RemainingAcademicService {
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly config: ConfigService,
     private readonly authorization: AcademicAuthorizationService,
+    @Optional()
+    @Inject(OBJECT_STORAGE)
+    private readonly learningStorage?: ObjectStorage,
   ) {}
 
   private assertEnabled(): void {
@@ -132,6 +146,14 @@ export class RemainingAcademicService {
   async createLesson(moduleId: string, input: {titleAr:string;titleEn:string;contentType:'text'|'video'|'document'|'link';textContent?:string;privateObjectKey?:string;displayOrder:number}, user: UserEntity) {
     this.assertEnabled(); const module=await this.modules.findOneBy({id:moduleId}); if(!module) throw new NotFoundException('Learning module not found.');
     await this.assertSectionTeacher(module.sectionId,user);
+    if (
+      input.privateObjectKey ||
+      input.contentType === 'video' ||
+      input.contentType === 'document'
+    ) {
+      throw new BadRequestException('Use the lesson media upload endpoint.');
+    }
+
     const saved=await this.lessons.save(this.lessons.create({moduleId,titleAr:input.titleAr,titleEn:input.titleEn,contentType:input.contentType,textContent:input.textContent||null,privateObjectKey:input.privateObjectKey||null,displayOrder:input.displayOrder,status:'draft'}));
     await this.audit(user,'LEARNING_LESSON_CREATED','learning_lesson',saved.id,{}); return saved;
   }
@@ -185,6 +207,199 @@ export class RemainingAcademicService {
     if(!row) row=this.progress.create({lessonId:id,studentUserId:user.id,status:'in_progress',progressPercent:0});
     row.progressPercent=progressPercent; row.status=progressPercent===100?'completed':'in_progress'; row.completedAt=progressPercent===100?new Date():null;
     const saved=await this.progress.save(row); await this.audit(user,'LEARNING_PROGRESS_UPDATED','learning_progress',saved.id,{progressPercent}); return saved;
+  }
+
+
+  private async assertMediaTeacher(
+    module: LearningModuleEntity,
+    user: UserEntity,
+  ): Promise<void> {
+    await this.assertSectionTeacher(module.sectionId, user);
+
+    const section = await this.dataSource
+      .getRepository(AcademicSectionEntity)
+      .findOne({
+        where: { id: module.sectionId },
+        relations: { courseOffering: { course: true } },
+      });
+
+    const departmentId = section?.courseOffering?.course?.departmentId;
+    if (!departmentId) {
+      throw new ForbiddenException('A valid course department is required.');
+    }
+
+    await this.authorization.assertScopedPermission(user, {
+      permissionCode: 'academic.sections.manage',
+      roleCodes: ['instructor'],
+      scopeType: 'department',
+      scopeId: departmentId,
+    });
+  }
+
+  async createMediaLesson(
+    moduleId: string,
+    input: { titleAr: string; titleEn: string; displayOrder: number },
+    file: LearningMediaFile | undefined,
+    user: UserEntity,
+  ) {
+    this.assertEnabled();
+    this.assertActive(user);
+
+    const module = await this.modules.findOneBy({ id: moduleId });
+    if (!module || module.status !== 'published') {
+      throw new NotFoundException('Publish the learning module first.');
+    }
+
+    await this.assertMediaTeacher(module, user);
+    const media = validateLearningMedia(file);
+
+    if (
+      !input.titleAr?.trim() ||
+      !input.titleEn?.trim() ||
+      input.titleAr.trim().length > 255 ||
+      input.titleEn.trim().length > 255 ||
+      !Number.isInteger(input.displayOrder) ||
+      input.displayOrder < 1
+    ) {
+      throw new BadRequestException('Valid lesson titles and order are required.');
+    }
+
+    const storage = this.learningStorage;
+    if (!storage || await storage.checkHealth() !== 'up') {
+      throw new ServiceUnavailableException({
+        code: 'LEARNING_STORAGE_UNAVAILABLE',
+        message: 'Private lesson storage is not available.',
+      });
+    }
+
+    const id = randomUUID();
+    const key = `learning/${module.id}/${id}`;
+    let uploaded = false;
+
+    try {
+      await storage.putObject(
+        key,
+        file!.buffer,
+        media.contentType,
+        { lessonId: id, uploadedBy: user.id },
+      );
+      uploaded = true;
+
+      // Recheck access after the upload and before saving the lesson.
+      await this.assertMediaTeacher(module, user);
+
+      await this.dataSource.transaction(async manager => {
+        await manager.save(
+          LearningLessonEntity,
+          this.lessons.create({
+            id,
+            moduleId,
+            titleAr: input.titleAr.trim(),
+            titleEn: input.titleEn.trim(),
+            contentType: media.lessonType,
+            privateObjectKey: key,
+            textContent: null,
+            displayOrder: input.displayOrder,
+            status: 'draft',
+          }),
+        );
+
+        await manager.query(
+          `INSERT INTO complete_academic_audit_events
+           (actor_user_id,action,entity_type,entity_id,details)
+           VALUES ($1,$2,$3,$4,$5)`,
+          [
+            user.id,
+            'LEARNING_MEDIA_UPLOADED',
+            'learning_lesson',
+            id,
+            JSON.stringify({
+              moduleId,
+              contentType: media.contentType,
+              size: file!.size,
+            }),
+          ],
+        );
+      });
+
+      return { id, moduleId, contentType: media.lessonType, status: 'draft' };
+    } catch (error) {
+      if (uploaded) {
+        await storage.deleteObject(key).catch(() => undefined);
+      }
+      throw error;
+    }
+  }
+
+  async getStudentLessonMedia(lessonId: string, user: UserEntity) {
+    this.assertEnabled();
+    this.assertActive(user);
+
+    const lesson = await this.lessons.findOneBy({
+      id: lessonId,
+      status: 'published',
+    });
+    if (!lesson || !['document', 'video'].includes(lesson.contentType)) {
+      throw new NotFoundException('Published lesson media not found.');
+    }
+
+    const module = await this.modules.findOneBy({
+      id: lesson.moduleId,
+      status: 'published',
+    });
+    if (!module) {
+      throw new NotFoundException('Published learning module not found.');
+    }
+
+    const enrollment = await this.dataSource
+      .getRepository(AcademicStudentEnrollmentEntity)
+      .findOne({
+        where: {
+          sectionId: module.sectionId,
+          studentUserId: user.id,
+          status: 'active',
+        },
+      });
+
+    if (!enrollment) {
+      throw new ForbiddenException('Active course enrollment is required.');
+    }
+
+    const expectedKey = `learning/${module.id}/${lesson.id}`;
+    if (lesson.privateObjectKey !== expectedKey) {
+      throw new ForbiddenException('The lesson media reference is not supported.');
+    }
+
+    const storage = this.learningStorage;
+    if (!storage) {
+      throw new ServiceUnavailableException('Private lesson storage is unavailable.');
+    }
+
+    const object = await storage.headObject(expectedKey);
+    const contentType = object.metadata?.contentType;
+    const size = object.metadata?.size;
+
+    const allowedTypes = lesson.contentType === 'document'
+      ? ['application/pdf']
+      : ['video/mp4', 'video/webm'];
+
+    if (
+      !object.exists ||
+      !contentType ||
+      !allowedTypes.includes(contentType) ||
+      !size ||
+      size > LEARNING_MEDIA_MAX_BYTES
+    ) {
+      throw new NotFoundException('The lesson file is missing or invalid.');
+    }
+
+    const expiresInSeconds = 120;
+    const url = await storage.createSignedDownloadUrl(
+      expectedKey,
+      expiresInSeconds,
+    );
+
+    return { url, contentType, expiresInSeconds };
   }
 
   async createProject(titleAr:string,titleEn:string,proposal:string|undefined,user:UserEntity) {

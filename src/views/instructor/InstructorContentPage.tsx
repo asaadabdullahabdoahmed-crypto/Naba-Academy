@@ -1,3 +1,4 @@
+import { LessonMediaUploadForm } from '../../components/academic/LessonMedia';
 import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, CheckCircle2, Plus } from 'lucide-react';
@@ -259,6 +260,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
               </label>
               <select
                 id="content-section"
+                disabled={saving}
                 value={selectedSectionId}
                 onChange={(event) => setSelectedSectionId(event.target.value)}
                 className="min-h-11 w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm text-[#1E293B] focus:border-[#0284C7] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/20"
@@ -300,6 +302,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                           <button
                             type="button"
                             aria-pressed={selectedModuleId === module.id}
+                            disabled={saving}
                             onClick={() => setSelectedModuleId(module.id)}
                             className="min-h-11 min-w-0 flex-1 text-start font-semibold text-[#09294D] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
                           >
@@ -406,6 +409,16 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                         ))}
                       </ul>
                     )}
+
+                    <LessonMediaUploadForm
+                      key={selectedModule.id}
+                      moduleId={selectedModule.id}
+                      displayOrder={Math.max(0,...lessons.map(item=>item.displayOrder))+1}
+                      locale={locale}
+                      disabled={saving}
+                      onBusyChange={setSaving}
+                      onCreated={created=>setLessons(current=>[...current,created])}
+                    />
                     <form onSubmit={handleCreateLesson} className="mt-4 grid gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
                       <label className="text-sm font-semibold text-[#334155]">
                         {text('Arabic lesson title', 'عنوان الدرس بالعربية')}

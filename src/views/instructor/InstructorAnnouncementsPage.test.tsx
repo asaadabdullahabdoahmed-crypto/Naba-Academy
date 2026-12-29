@@ -42,7 +42,7 @@ describe('InstructorAnnouncementsPage', () => {
     );
 
     const sectionSelect = await screen.findByLabelText('Target Section');
-    expect(screen.getByRole('option', { name: 'CS1 · SEC-1' })).toBeTruthy();
+    expect(await screen.findByRole('option', { name: 'CS1 · SEC-1' })).toBeTruthy();
     fireEvent.change(sectionSelect, { target: { value: section.id } });
     fireEvent.change(screen.getByLabelText('Announcement Title'), { target: { value: 'Schedule update' } });
     fireEvent.change(screen.getByLabelText('Message Body'), { target: { value: 'Class begins at 10.' } });

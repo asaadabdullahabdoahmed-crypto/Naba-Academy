@@ -149,3 +149,36 @@ export async function saveStudentLearningProgress(lessonId: string, progressPerc
     { method: 'POST', body: JSON.stringify({ progressPercent }) },
   );
 }
+
+export async function uploadLearningMedia(
+  moduleId: string,
+  input: { titleAr: string; titleEn: string; displayOrder: number },
+  file: File,
+): Promise<InstructorLearningLesson> {
+  const types: Record<string,string> = {
+    pdf: 'application/pdf', mp4: 'video/mp4', webm: 'video/webm',
+  };
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const body = new FormData();
+  body.append('titleAr', input.titleAr);
+  body.append('titleEn', input.titleEn);
+  body.append('displayOrder', String(input.displayOrder));
+  body.append('file', new Blob([file], {
+    type: file.type || types[extension] || '',
+  }), file.name);
+  const result = await apiRequest<{
+    id: string; moduleId: string;
+    contentType: 'document'|'video'; status: 'draft';
+  }>(
+    `/academic/learning/modules/${encodeURIComponent(moduleId)}/media-lessons`,
+    { method: 'POST', body },
+  );
+  return { ...result, ...input };
+}
+
+export function getStudentLessonMedia(lessonId: string, signal?: AbortSignal) {
+  return apiRequest<{url:string;contentType:string;expiresInSeconds:number}>(
+    `/academic/learning/lessons/${encodeURIComponent(lessonId)}/media`,
+    { signal, cache: 'no-store' },
+  );
+}

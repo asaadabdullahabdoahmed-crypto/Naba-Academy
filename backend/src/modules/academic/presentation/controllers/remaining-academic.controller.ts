@@ -1,3 +1,10 @@
+import { Header, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { LearningMediaUploadDto } from '../dto/learning-media.dto';
+import {
+  LEARNING_MEDIA_MAX_BYTES,
+  LearningMediaFile,
+} from '../../application/learning-media.util';
 import { RequireGlobalAdmin } from '../../../identity/presentation/decorators/global-admin.decorator';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, UseGuards } from '@nestjs/common';
 import { RemainingAcademicService } from '../../application/remaining-academic.service';
@@ -20,6 +27,39 @@ import {
 @UseGuards(SessionAuthGuard, RolesGuard)
 export class RemainingAcademicController {
   constructor(private readonly academic: RemainingAcademicService) {}
+
+
+  @Post('academic/learning/modules/:moduleId/media-lessons')
+  @Roles('instructor')
+  @Permissions('academic.sections.manage')
+  @Header('Cache-Control', 'no-store')
+  @UseInterceptors(FileInterceptor('file', {
+    limits: {
+      fileSize: LEARNING_MEDIA_MAX_BYTES,
+      files: 1,
+      fields: 3,
+      parts: 4,
+      fieldSize: 2048,
+    },
+  }))
+  uploadLessonMedia(
+    @Param('moduleId', new ParseUUIDPipe({ version: '4' })) moduleId: string,
+    @Body() input: LearningMediaUploadDto,
+    @UploadedFile() file: LearningMediaFile | undefined,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.createMediaLesson(moduleId, input, file, user);
+  }
+
+  @Get('academic/learning/lessons/:lessonId/media')
+  @Roles('student')
+  @Header('Cache-Control', 'no-store')
+  studentLessonMedia(
+    @Param('lessonId', new ParseUUIDPipe({ version: '4' })) lessonId: string,
+    @CurrentUser() user: UserEntity,
+  ) {
+    return this.academic.getStudentLessonMedia(lessonId, user);
+  }
 
   @Post('academic/learning/modules') @Roles('instructor') @Permissions('academic.sections.manage')
   createModule(@Body() dto: CreateLearningModuleDto, @CurrentUser() user: UserEntity) { return this.academic.createModule(dto.sectionId,dto.titleAr,dto.titleEn,dto.displayOrder,user); }

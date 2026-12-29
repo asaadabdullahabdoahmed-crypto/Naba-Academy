@@ -1,6 +1,7 @@
+import { LessonMediaViewer } from '../../components/academic/LessonMedia';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, ExternalLink, FileText, Video } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, ExternalLink, FileText } from 'lucide-react';
 import { AcademicDataStateMessage, getAcademicDataState, type AcademicDataState } from '../../components/academic/AcademicDataState';
 import { PortalPage } from '../../components/scaffold/PortalPage';
 import { useToast } from '../../components/ui/toast';
@@ -192,6 +193,14 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
               <article className="whitespace-pre-wrap break-words text-base leading-8 text-[#1E293B]">
                 {lesson.textContent}
               </article>
+
+            ) : lesson.contentType === 'document' || lesson.contentType === 'video' ? (
+              <LessonMediaViewer
+                key={lesson.id}
+                lessonId={lesson.id}
+                kind={lesson.contentType}
+                locale={locale}
+              />
             ) : lesson.contentType === 'link' && safeUrl ? (
               <a
                 href={safeUrl}
@@ -204,15 +213,11 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
               </a>
             ) : (
               <div className="flex min-h-44 flex-col items-center justify-center text-center">
-                {lesson.contentType === 'video' ? (
-                  <Video size={28} className="text-[#0284C7]" aria-hidden="true" />
-                ) : (
-                  <FileText size={28} className="text-[#0284C7]" aria-hidden="true" />
-                )}
+                <FileText size={28} className="text-[#0284C7]" aria-hidden="true" />
                 <p className="mt-3 max-w-xl text-sm leading-6 text-[#64748B]">
                   {lesson.contentType === 'link'
                     ? text('This resource link is unavailable or uses an unsupported protocol.', 'رابط المورد غير متاح أو يستخدم بروتوكولاً غير مدعوم.')
-                    : text('Private media delivery is not configured for this lesson yet.', 'لم يتم إعداد تسليم الوسائط الخاصة لهذا الدرس بعد.')}
+                    : text('No lesson text is available.', 'لا يتوفر نص لهذا الدرس.')}
                 </p>
               </div>
             )}

@@ -25,6 +25,7 @@ vi.mock('../../services/academicOperationsClient', () => ({
 }));
 vi.mock('../../services/remainingAcademicClient', () => ({
   createLearningLesson: vi.fn(),
+  uploadLearningMedia: vi.fn(),
   createLearningModule: vi.fn(),
   getInstructorLearningLessons: vi.fn(),
   getInstructorLearningModules: vi.fn(),

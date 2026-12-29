@@ -23,6 +23,7 @@ vi.mock('../../services/remainingAcademicClient', () => ({
   getStudentLearningLessons: vi.fn(),
   getStudentLearningModules: vi.fn(),
   saveStudentLearningProgress: vi.fn(),
+  getStudentLessonMedia: vi.fn(),
 }));
 
 const section = {
