@@ -118,17 +118,12 @@ export class AssessmentService {
     if (user.accountStatus !== 'active') throw new ForbiddenException('Student account is not active.');
     if (!consent?.consentAccepted) throw new BadRequestException('Explicit proctoring consent is required.');
     if (!consent.consentVersion) throw new BadRequestException('A consent version is required.');
-    if (!consent.readiness || (
-      consent.readiness.camera !== true ||
-      consent.readiness.microphone !== true ||
-      consent.readiness.network !== true
-    )) {
-      throw new BadRequestException('Camera, microphone, and network readiness are required.');
-    }
-
     const examination = await this.examinations.findOne({ where: { id: examinationId } });
     if (!examination) throw new NotFoundException('Examination not found.');
     if (examination.status !== 'scheduled') throw new BadRequestException('Examination is not available.');
+    if (examination.requiresProctoring && (!consent.readiness || consent.readiness.camera !== true || consent.readiness.microphone !== true || consent.readiness.network !== true)) {
+      throw new BadRequestException('Camera, microphone, and network readiness are required.');
+    }
 
     const now = new Date();
     if (now < examination.startsAt) throw new BadRequestException('Examination has not started.');
@@ -195,6 +190,7 @@ export class AssessmentService {
       examId: attempt.examinationId,
       startTime: attempt.startedAt,
       durationMinutes: examination.durationMinutes,
+      requiresProctoring: examination.requiresProctoring === true,
       remainingSeconds,
       serverEndsAt: attempt.serverEndsAt,
       savedAnswers: savedAnswerRows.map((answer) => ({
@@ -458,6 +454,13 @@ export class AssessmentService {
       ...bank,
       questions: await repo.find({ where: { bankId: bank.id }, order: { displayOrder: 'ASC' } }),
     })));
+  }
+
+  async getInstructorExamination(examinationId: string, user: UserEntity) {
+    this.assertEnabled();
+    const examination = await this.assertExaminationInstructor(examinationId, user);
+    const questions = await this.questions.find({where:{examinationId},order:{displayOrder:'ASC'}});
+    return {examination, questions};
   }
 
   async listGradingAttempts(examinationId: string, user: UserEntity) {

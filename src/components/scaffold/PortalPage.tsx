@@ -1,4 +1,4 @@
-import { CourseWorkspaceLinks } from '../academic/CourseWorkspaceLinks';
+import { CourseWorkspaceLinks, type CourseCreateKind } from '../academic/CourseWorkspaceLinks';
 import React from 'react';
 import { PageHeader } from '../layout/PageHeader';
 import { StatCard } from '../ui/StatCard';
@@ -8,7 +8,7 @@ import type { StatItem, BreadcrumbItem } from '../../types';
 export type { StatItem };
 
 interface PortalPageProps {
-  courseWorkspace?: { sectionId: string };
+  courseWorkspace?: { sectionId: string; onCreate?: (kind: CourseCreateKind) => boolean };
   title: string;
   subtitle?: string;
   breadcrumbs?: BreadcrumbItem[];
@@ -45,6 +45,7 @@ export const PortalPage: React.FC<PortalPageProps> = ({
       {courseWorkspace?.sectionId && (
         <CourseWorkspaceLinks
           sectionId={courseWorkspace.sectionId}
+          onCreate={courseWorkspace.onCreate}
           locale={locale}
         />
       )}

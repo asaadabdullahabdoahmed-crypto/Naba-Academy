@@ -13,9 +13,10 @@ import {
 } from '../../services/remainingAcademicClient';
 import { InstructorContentPage } from './InstructorContentPage';
 
-vi.mock('../../components/scaffold/PortalPage', () => ({
-  PortalPage: ({ children }: { children?: React.ReactNode }) => <main>{children}</main>,
-}));
+vi.mock('../../components/scaffold/PortalPage', async () => {
+  const {CourseWorkspaceLinks}=await import('../../components/academic/CourseWorkspaceLinks');
+  return {PortalPage: ({children,title,courseWorkspace}:{children?:React.ReactNode;title?:string;courseWorkspace?:React.ComponentProps<typeof CourseWorkspaceLinks>}) => <main><h1>{title}</h1>{courseWorkspace&&<CourseWorkspaceLinks {...courseWorkspace} locale="en"/>}{children}</main>};
+});
 vi.mock('../../components/ui/toast', () => ({
   useToast: () => ({ toast: { success: vi.fn(), error: vi.fn() } }),
 }));
@@ -75,6 +76,8 @@ describe('InstructorContentPage', () => {
 
     expect(await screen.findByText('Module Two')).toBeTruthy();
     expect(getInstructorLearningModules).toHaveBeenCalledWith(section.id, expect.any(AbortSignal));
+    fireEvent.click(await screen.findByText('Add',{selector:'summary'}));
+    fireEvent.click(screen.getByText('Text lesson',{selector:'a'}));
     await screen.findByRole('button', { name: 'Create text lesson' });
     fireEvent.change(screen.getByLabelText('Arabic lesson title'), { target: { value: 'درس الاختبار' } });
     fireEvent.change(screen.getByLabelText('English lesson title'), { target: { value: 'RC Learning Test' } });

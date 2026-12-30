@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect,useState} from 'react';
 import { Link } from 'react-router-dom';
 import type { StudentLearningLesson, StudentLearningModule } from '../../services/remainingAcademicClient';
 
@@ -19,12 +19,13 @@ export function learningSummary(units: LearningUnit[]) {
 }
 const linkStyle = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#09294D] hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
 
-export function CourseActivities({locale}:{locale:'ar'|'en'}) {
+export function CourseActivities({locale,compact=false}:{locale:'ar'|'en';compact?:boolean}) {
   const ar=locale==='ar';
-  return <nav aria-label={ar?'أنشطة المقرر':'Course activities'} className="flex flex-wrap gap-2">
+  const links=<nav aria-label={ar?'أنشطة المقرر':'Course activities'} className="flex flex-wrap gap-2">
     <Link className={linkStyle} to={`/${locale}/student/assignments`}>{ar?'الواجبات':'Assignments'}</Link>
     <Link className={linkStyle} to={`/${locale}/student/exams`}>{ar?'الاختبارات':'Exams'}</Link>
   </nav>;
+  return compact?<details className="rounded-xl border border-slate-300 bg-white p-3"><summary className="min-h-11 cursor-pointer content-center text-sm font-bold text-[#09294D]">{ar?'المزيد':'More activities'}</summary><div className="pt-2">{links}</div></details>:links;
 }
 
 export function LearningOutline({units, sectionId, lessonId, locale}:{
@@ -32,7 +33,13 @@ export function LearningOutline({units, sectionId, lessonId, locale}:{
 }) {
   const ar=locale==='ar';
   const summary=learningSummary(units);
-  return <details open className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
+  const [open,setOpen]=useState(()=>typeof window.matchMedia!=='function'||window.matchMedia('(min-width: 1024px)').matches);
+  useEffect(()=>{
+    if(typeof window.matchMedia!=='function')return;
+    const query=window.matchMedia('(min-width: 1024px)');const change=()=>setOpen(query.matches);
+    query.addEventListener('change',change);return()=>query.removeEventListener('change',change);
+  },[]);
+  return <details open={open} onToggle={event=>setOpen(event.currentTarget.open)} className="rounded-2xl border border-slate-300 bg-white p-4 shadow-sm">
     <summary className="min-h-11 cursor-pointer content-center font-bold text-[#09294D]">
       {ar?'محتويات المقرر':'Course contents'} · {summary.completed}/{summary.total}
     </summary>

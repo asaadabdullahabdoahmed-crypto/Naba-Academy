@@ -209,3 +209,17 @@ describe('AssessmentService', () => {
     } as never)).rejects.toThrow('The instructor is not assigned');
   });
 });
+
+describe('Monitored examination readiness',()=>{
+ it('requires hardware readiness for a monitored exam',async()=>{
+  const repo=()=>({findOne:jest.fn(),find:jest.fn()});const exams=repo();exams.findOne.mockResolvedValue({id:'exam',status:'scheduled',requiresProctoring:true});
+  const service=new AssessmentService(exams as never,repo() as never,repo() as never,repo() as never,repo() as never,repo() as never,{get:()=>true} as never);
+  await expect(service.startAttempt('exam',{consentAccepted:true,consentVersion:'v1',readiness:{camera:false,microphone:false,network:true}},{id:'student',accountStatus:'active'} as never)).rejects.toThrow('Camera, microphone, and network readiness');
+ });
+ it('does not gate a normal exam on camera access',async()=>{
+  const repo=()=>({findOne:jest.fn(),find:jest.fn()});const exams=repo();exams.findOne.mockResolvedValue({id:'exam',status:'scheduled',requiresProctoring:false,startsAt:new Date(Date.now()-1000),endsAt:new Date(Date.now()+60000)});
+  const enrollments=repo();enrollments.findOne.mockResolvedValue(null);
+  const service=new AssessmentService(exams as never,repo() as never,repo() as never,repo() as never,repo() as never,enrollments as never,{get:()=>true} as never);
+  await expect(service.startAttempt('exam',{consentAccepted:true,consentVersion:'v1',readiness:{camera:false,microphone:false,network:true}},{id:'student',accountStatus:'active'} as never)).rejects.toThrow('Student is not enrolled');
+ });
+});

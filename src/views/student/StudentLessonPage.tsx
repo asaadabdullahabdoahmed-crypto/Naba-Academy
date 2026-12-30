@@ -1,7 +1,7 @@
 import { CourseActivities, LearningOutline, LessonArticle, orderLearningUnits, type LearningUnit } from '../../components/academic/LearningWorkspace';
 import { LessonMediaViewer } from '../../components/academic/LessonMedia';
-import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, ExternalLink, FileText } from 'lucide-react';
 import { AcademicDataStateMessage, getAcademicDataState, type AcademicDataState } from '../../components/academic/AcademicDataState';
 import { PortalPage } from '../../components/scaffold/PortalPage';
@@ -38,6 +38,8 @@ function safeExternalUrl(value: string | null): string | null {
 export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) => {
   const { courseId: sectionId, lessonId } = useParams<{ courseId: string; lessonId: string }>();
   const { isAr } = useTranslation();
+  const navigate=useNavigate();
+  const activeLessonId=useRef(lessonId);activeLessonId.current=lessonId;
   const { toast } = useToast();
   const [section, setSection] = useState<AcademicSection | null>(null);
   const [lesson, setLesson] = useState<LearningLesson | null>(null);
@@ -98,7 +100,8 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
   }, [lessonId, retry, sectionId]);
 
   const markComplete = async () => {
-    if (!lesson || saving || lesson.progressPercent === 100) return;
+    if (!lesson || saving) return false;
+    if (lesson.progressPercent === 100) return true;
     setSaving(true);
     try {
       const progress = await saveStudentLearningProgress(lesson.id, 100);
@@ -106,8 +109,10 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
       setUnits(current => current.map(unit => ({...unit, lessons: unit.lessons.map(item =>
         item.id === lesson.id ? {...item, progressPercent: progress.progressPercent} : item)})));
       toast.success(text('Lesson progress saved.', 'تم حفظ تقدم الدرس.'));
+      return progress.progressPercent===100;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : text('Unable to save lesson progress.', 'تعذر حفظ تقدم الدرس.'));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -137,15 +142,7 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
         { label: title },
       ]}
       locale={locale}
-      actions={
-        <Link
-          to={sectionId ? `/${locale}/student/courses/${sectionId}` : `/${locale}/student/courses`}
-          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2 text-sm font-bold text-[#09294D] hover:bg-[#F1F5F9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
-        >
-          <BackIcon size={16} aria-hidden="true" />
-          {text('Back to course', 'العودة إلى المقرر')}
-        </Link>
-      }
+
     >
       {state === 'loading' ? (
         <section className="rounded-2xl border border-[#CBD5E1] bg-white px-5 shadow-sm" aria-live="polite" aria-busy="true">
@@ -172,7 +169,7 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
             <LearningOutline units={units} sectionId={sectionId!} lessonId={lesson.id} locale={locale} />
           </aside>
           <div className="min-w-0 space-y-5">
-          <CourseActivities locale={locale} />
+          <CourseActivities locale={locale} compact />
           <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-4">
@@ -238,28 +235,19 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
             )}
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#CBD5E1] bg-white p-4 shadow-sm">
-            <p className="text-sm text-[#64748B]" role="status" aria-live="polite">
-              {lesson.progressPercent === 100
-                ? text('This lesson is marked complete.', 'تم تحديد هذا الدرس كمكتمل.')
-                : text('Progress is saved to your enrolled course.', 'يُحفظ التقدم ضمن المقرر المسجل به الطالب.')}
-            </p>
-            <button
-              type="button"
-              onClick={() => void markComplete()}
-              disabled={saving || lesson.progressPercent === 100}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#09294D] px-4 py-2 text-sm font-bold text-white hover:bg-[#061C35] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0284C7]"
-            >
-              <CheckCircle2 size={17} aria-hidden="true" />
-              {saving ? text('Saving…', 'جارٍ الحفظ…') : lesson.progressPercent === 100
-                ? text('Completed', 'مكتمل')
-                : text('Mark lesson complete', 'تحديد الدرس كمكتمل')}
-            </button>
-          </div>
           <nav aria-label={text('Lesson navigation', 'التنقل بين الدروس')} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-300 bg-white p-4">
-            {previous ? <Link className="min-h-11 content-center font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}/lessons/${previous.id}`}>{text('Previous lesson', 'الدرس السابق')}</Link> : <span />}
-            <span className="text-sm text-slate-600">{position+1} / {curriculum.length}</span>
-            {next ? <Link className="min-h-11 content-center font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}/lessons/${next.id}`}>{text('Next lesson', 'الدرس التالي')}</Link> : <Link className="min-h-11 content-center font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}`}>{text('Back to course', 'العودة إلى المقرر')}</Link>}
+            {previous ? <Link className="min-h-11 content-center text-sm font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}/lessons/${previous.id}`}>{text('Previous lesson','السابق')}</Link>:<span/>}
+            <span dir="ltr" className="text-sm text-slate-600">{position+1} / {curriculum.length}</span>
+            <button type="button" disabled={saving} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#09294D] px-4 py-2 text-sm font-bold text-white disabled:opacity-60" onClick={async()=>{
+              const id=lesson.id;
+              if(lesson.progressPercent===100&&!next){navigate(`/${locale}/student/courses/${sectionId}`);return;}
+              const saved=await markComplete();
+              if(saved&&next&&activeLessonId.current===id)navigate(`/${locale}/student/courses/${sectionId}/lessons/${next.id}`);
+            }}>
+              <CheckCircle2 size={17} aria-hidden="true"/>
+              {saving?text('Saving…','جارٍ الحفظ…'):lesson.progressPercent===100?(next?text('Next lesson','التالي'):text('Back to course','العودة للمقرر')):(next?text('Complete and continue','أكملت الدرس — التالي'):text('Complete lesson','إكمال الدرس'))}
+            </button>
+            <p className="w-full text-xs text-slate-600" role="status" aria-live="polite">{lesson.progressPercent===100?text('This lesson is marked complete.','تم تحديد هذا الدرس كمكتمل.'):text('Your progress must be saved before continuing.','يُحفظ إكمال الدرس قبل الانتقال إلى التالي.')}</p>
           </nav>
           </div>
         </div>

@@ -17,6 +17,7 @@ export interface ExaminationAttemptBootstrap {
   startTime: string;
   durationMinutes: number;
   remainingSeconds: number;
+  requiresProctoring: boolean;
   serverEndsAt: string;
   savedAnswers?: Array<{ questionId: string; answerPayload: Record<string, unknown> }>;
   questions: AssessmentQuestion[];
@@ -87,13 +88,13 @@ export async function saveExaminationAnswer(
   );
 }
 
-export async function submitExaminationAttempt(attemptId: string) {
+export async function submitExaminationAttempt(attemptId: string, answers?: Array<{questionId:string; answerPayload:Record<string,unknown>}>) {
   return apiRequest<{
     attemptId: string;
     submittedAt: string;
     status: string;
     scorePublished: boolean;
-  }>(`/assessments/attempts/${attemptId}/submit`, { method: 'POST', body: '{}' });
+  }>(`/assessments/attempts/${attemptId}/submit`, { method: 'POST', body: JSON.stringify(answers ? {answers} : {}) });
 }
 
 export async function recordProctorEvent(
@@ -256,4 +257,16 @@ export async function reviewProctorEvent(eventId: string, reviewStatus: 'reviewe
     method: 'POST',
     body: JSON.stringify({ reviewStatus, reviewNotes }),
   });
+}
+
+export interface InstructorExamQuestion {
+ id:string;questionType:'multiple_choice'|'true_false'|'short_answer';textAr:string;textEn:string;
+ optionsAr:string[]|null;optionsEn:string[]|null;correctAnswer:Record<string,unknown>|null;points:number;displayOrder:number;
+}
+export function getInstructorExamination(examId:string){
+ return apiRequest<{examination:ScheduledExamination;questions:InstructorExamQuestion[]}>(`/assessments/instructor/examinations/${encodeURIComponent(examId)}`,{cache:'no-store'});
+}
+export interface GradingAttempt {id:string;studentUserId:string;status:string;score:number|null;startedAt:string;serverEndsAt:string}
+export function getExaminationAttempts(examId:string){
+ return apiRequest<GradingAttempt[]>(`/assessments/examinations/${encodeURIComponent(examId)}/grading`,{cache:'no-store'});
 }

@@ -33,6 +33,7 @@ export class AssessmentController {
 
   @Post('assessments/proctoring-ticket')
   @Roles('student', 'instructor', 'department_head', 'system_admin')
+  @Header('Cache-Control', 'no-store')
   issueProctoringTicket(@Req() request: Request) {
     const rawSessionToken = extractSessionToken(request);
     if (!rawSessionToken) throw new ForbiddenException('Authentication required');
@@ -70,6 +71,15 @@ export class AssessmentController {
   listInstructor(@CurrentUser() user: UserEntity) {
     return this.assessments.listForInstructor(user);
   }
+
+  @Get('assessments/instructor/examinations/:examId')
+  @Roles('instructor')
+  @Permissions('academic.assessments.manage')
+  @Header('Cache-Control', 'no-store')
+  instructorDetail(
+    @Param('examId', new ParseUUIDPipe({ version: '4' })) examId: string,
+    @CurrentUser() user: UserEntity,
+  ) { return this.assessments.getInstructorExamination(examId, user); }
 
   @Post('assessments/exams/:examId/start')
   @Roles('student')

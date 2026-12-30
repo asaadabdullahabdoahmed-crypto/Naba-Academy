@@ -95,22 +95,32 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('StudentLessonPage', () => {
-  it('shows ordered curriculum and routes to the next published lesson', async () => {
+  it('saves completion before navigating to the next lesson',async()=>{
     vi.mocked(getStudentLearningLessons).mockResolvedValue([
-      {...lesson, id:'lesson-2', titleEn:'Second lesson', displayOrder:2}, lesson,
+      {...lesson,id:'lesson-2',titleEn:'Second lesson',textContent:'Next body',displayOrder:2},lesson,
     ]);
     renderPage();
-    const next = await screen.findByRole('link', {name:'Next lesson'});
-    expect(next.getAttribute('href')).toBe('/en/student/courses/section-1/lessons/lesson-2');
-    expect(screen.getByRole('link',{name:/1. Lesson One/}).getAttribute('aria-current')).toBe('page');
+    fireEvent.click(await screen.findByRole('button',{name:'Complete and continue'}));
+    await waitFor(()=>expect(saveStudentLearningProgress).toHaveBeenCalledWith('lesson-1',100));
+    expect(await screen.findByText('Next body')).toBeTruthy();
+  });
+  it('stays in the current lesson if completing it fails',async()=>{
+    vi.mocked(getStudentLearningLessons).mockResolvedValue([
+      lesson,{...lesson,id:'lesson-2',titleEn:'Second lesson',textContent:'Next body',displayOrder:2},
+    ]);
+    vi.mocked(saveStudentLearningProgress).mockRejectedValue(new Error('Unavailable'));
+    renderPage();fireEvent.click(await screen.findByRole('button',{name:'Complete and continue'}));
+    await waitFor(()=>expect(saveStudentLearningProgress).toHaveBeenCalled());
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Complete and continue'}).hasAttribute('disabled')).toBe(false));
+    expect(screen.getByText('Server-backed lesson body.')).toBeTruthy();expect(screen.queryByText('Next body')).toBeNull();
   });
   it('does not mark a lesson complete when persistence fails', async () => {
     vi.mocked(saveStudentLearningProgress).mockRejectedValue(new Error('Unavailable'));
     renderPage();
     await screen.findByText('Server-backed lesson body.');
-    fireEvent.click(screen.getByRole('button',{name:'Mark lesson complete'}));
+    fireEvent.click(screen.getByRole('button',{name:'Complete lesson'}));
     await waitFor(()=>expect(saveStudentLearningProgress).toHaveBeenCalled());
-    await waitFor(()=>expect(screen.getByRole('button',{name:'Mark lesson complete'}).hasAttribute('disabled')).toBe(false));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Complete lesson'}).hasAttribute('disabled')).toBe(false));
     expect(screen.getByRole('progressbar',{name:'Lesson progress'}).getAttribute('aria-valuenow')).toBe('35');
   });
   it('loads published lesson content and persists completion through the API', async () => {
@@ -118,7 +128,7 @@ describe('StudentLessonPage', () => {
 
     expect(await screen.findByText('Server-backed lesson body.')).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Lesson progress' }).getAttribute('aria-valuenow')).toBe('35');
-    fireEvent.click(screen.getByRole('button', { name: 'Mark lesson complete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Complete lesson' }));
 
     await waitFor(() => expect(saveStudentLearningProgress).toHaveBeenCalledWith('lesson-1', 100));
     expect(await screen.findByText('This lesson is marked complete.')).toBeTruthy();

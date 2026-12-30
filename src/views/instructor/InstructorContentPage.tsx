@@ -48,6 +48,10 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
   const [lessonTitleEn, setLessonTitleEn] = useState('');
   const [lessonContent, setLessonContent] = useState('');
   const [saving, setSaving] = useState(false);
+  const [creation,setCreation]=useState<'unit'|'text'|'file'|null>(()=>{
+    const value=new URLSearchParams(window.location.search).get('create');
+    return value==='unit'||value==='text'||value==='file'?value:null;
+  });
   const text = (en: string, ar: string) => isAr ? ar : en;
 
   const selectedModule = useMemo(
@@ -239,7 +243,13 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
         { label: text('Content Builder', 'المحتوى والدروس') },
       ]}
       locale={locale}
-      courseWorkspace={{ sectionId: selectedSectionId }}
+      courseWorkspace={{ sectionId: selectedSectionId, onCreate: kind=>{
+        if(kind!=='unit'&&kind!=='text'&&kind!=='file')return false;
+        if(saving)return true;
+        setCreation(current=>current===kind?null:kind);
+        window.requestAnimationFrame(()=>document.getElementById('course-create-panel')?.scrollIntoView?.({behavior:'smooth',block:'start'}));
+        return true;
+      } }}
     >
       <div className="space-y-5">
         <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm">
@@ -326,7 +336,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                       ))}
                     </ul>
                   )}
-                  <form onSubmit={handleCreateModule} className="mt-4 grid gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+                  {creation==='unit'&&<form id="course-create-panel" onSubmit={handleCreateModule} className="mt-4 grid gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
                     <label className="text-sm font-semibold text-[#334155]">
                       {text('Arabic module title', 'عنوان الوحدة بالعربية')}
                       <input
@@ -355,7 +365,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                       <Plus size={16} aria-hidden="true" />
                       {text('Create module', 'إنشاء وحدة')}
                     </button>
-                  </form>
+                  </form>}
                 </>
               )}
             </section>
@@ -414,7 +424,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                     <p className="my-4 rounded-xl bg-slate-50 p-3 text-sm leading-7 text-slate-600">
                       {text('1. Add text or a file. 2. Publish the lesson. 3. Open it with an enrolled student account.', '١. أضف الشرح أو الملف. ٢. انشر الدرس. ٣. افتحه بحساب طالب مسجل بالمقرر.')}
                     </p>
-                    <LessonMediaUploadForm
+                    {creation==='file'&&<div id="course-create-panel"><LessonMediaUploadForm
                       key={selectedModule.id}
                       moduleId={selectedModule.id}
                       displayOrder={Math.max(0,...lessons.map(item=>item.displayOrder))+1}
@@ -422,8 +432,8 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                       disabled={saving}
                       onBusyChange={setSaving}
                       onCreated={created=>setLessons(current=>[...current,created])}
-                    />
-                    <form onSubmit={handleCreateLesson} className="mt-4 grid gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
+                    /></div>}
+                    {creation==='text'&&<form id="course-create-panel" onSubmit={handleCreateLesson} className="mt-4 grid gap-3 border-t border-[#E2E8F0] pt-4 sm:grid-cols-2">
                       <label className="text-sm font-semibold text-[#334155]">
                         {text('Arabic lesson title', 'عنوان الدرس بالعربية')}
                         <input
@@ -469,7 +479,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                         <Plus size={16} aria-hidden="true" />
                         {text('Create text lesson', 'إنشاء درس نصي')}
                       </button>
-                    </form>
+                    </form>}
                   </>
                 ) : null}
               </section>

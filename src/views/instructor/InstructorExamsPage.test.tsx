@@ -7,11 +7,10 @@ import { listAllMySections } from '../../services/academicOperationsClient';
 import { createExamination, listInstructorExaminations } from '../../services/assessmentClient';
 import { InstructorExamsPage } from './InstructorExamsPage';
 
-vi.mock('../../components/scaffold/PortalPage', () => ({
-  PortalPage: ({ title, children, actions }: { title: string; children?: React.ReactNode; actions?: React.ReactNode }) => (
-    <div><h1>{title}</h1>{actions}{children}</div>
-  ),
-}));
+vi.mock('../../components/scaffold/PortalPage', async () => {
+  const {CourseWorkspaceLinks}=await import('../../components/academic/CourseWorkspaceLinks');
+  return {PortalPage: ({children,title,courseWorkspace}:{children?:React.ReactNode;title?:string;courseWorkspace?:React.ComponentProps<typeof CourseWorkspaceLinks>}) => <main><h1>{title}</h1>{courseWorkspace&&<CourseWorkspaceLinks {...courseWorkspace} locale="en"/>}{children}</main>};
+});
 vi.mock('../../components/ui/toast', () => ({ useToast: vi.fn() }));
 vi.mock('../../i18n/dictionaries', () => ({ useTranslation: () => ({ isAr: false }) }));
 vi.mock('../../services/academicOperationsClient', () => ({ listAllMySections: vi.fn() }));
@@ -45,7 +44,8 @@ describe('InstructorExamsPage', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Exam' }));
+    fireEvent.click(await screen.findByText('Add',{selector:'summary'}));
+    fireEvent.click(screen.getByText('Examination',{selector:'a'}));
     fireEvent.change(await screen.findByLabelText('Examination type'), { target: { value: 'final' } });
     fireEvent.change(screen.getByLabelText('Exam title (Arabic)'), { target: { value: 'الاختبار النهائي' } });
     fireEvent.change(screen.getByLabelText('Exam title (English)'), { target: { value: 'Final Exam' } });

@@ -1,7 +1,8 @@
+import {CompactPortalNavigation} from './CompactPortalNavigation';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
-import { PORTAL_CONFIGS, NavItem, getVisiblePortalItems } from '../../config/portalNavigation';
+import { PORTAL_CONFIGS, getVisiblePortalItems } from '../../config/portalNavigation';
 import { useTranslation } from '../../i18n/useTranslation';
 import { NabaLogo } from '../common/NabaLogo';
 
@@ -34,7 +35,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {isOpenMobile && (
         <div
           onClick={onCloseMobile}
-          className="fixed inset-0 bg-[#061E38]/60 backdrop-blur-xs z-40 lg:hidden"
+          className="fixed inset-0 bg-[#061E38]/60 backdrop-blur-xs z-[60] lg:hidden"
           aria-hidden="true"
         />
       )}
@@ -42,7 +43,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Sidebar Aside Container - Deep Navy Institutional Sidebar */}
       <aside
         id="portal-navigation"
-        className={`portal-sidebar fixed top-0 bottom-0 start-0 z-40 w-64 bg-[#09294D] text-white border-e border-[#061C35] flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 shadow-lg ${
+        className={`portal-sidebar fixed top-0 bottom-0 start-0 z-[70] lg:z-40 w-64 bg-[#09294D] text-white border-e border-[#061C35] flex flex-col transition-transform duration-200 ease-in-out lg:translate-x-0 shadow-lg ${
           isOpenMobile
             ? 'translate-x-0'
             : isAr
@@ -73,71 +74,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
         </div>
 
-        {/* Navigation List */}
-        <nav aria-label={isAr ? 'التنقل الرئيسي' : 'Primary navigation'} className="portal-sidebar__nav flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-3 space-y-1 scrollbar-thin">
-          {visibleItems.map((item: NavItem) => {
-            const translated = t(item.titleKey);
-            const label = portalKey === 'admin' && item.id === 'adm-dept'
-              ? (isAr ? 'إدارة الكليات' : 'Manage colleges')
-              : translated === item.titleKey ? (isAr ? item.titleAr : item.titleEn) : translated;
-            const targetUrl = `/${locale}${item.path}`;
-            const isActive =
-              currentPath === targetUrl ||
-              (item.path !== config.basePath && currentPath.startsWith(targetUrl + '/'));
-
-
-            return (
-              <Link
-                key={item.id}
-                to={targetUrl}
-                onClick={onCloseMobile}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-11 items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all group focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
-                  isActive
-                    ? 'bg-[#0284C7] text-white shadow-xs font-bold border-s-4 border-[#E0F2FE]'
-                    : 'text-white/80 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-
-                  <span className="min-w-0 whitespace-normal break-words leading-5">{label}</span>
-                </div>
-
-                {(item.badge || item.availability === 'pending') && (
-                  <span
-                    className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
-                      isActive
-                        ? 'bg-white/20 text-[#E0F2FE]'
-                        : item.availability === 'pending'
-                          ? 'bg-amber-100/15 text-amber-100'
-                          : 'bg-white/10 text-white/90'
-                    }`}
-                  >
-                    {item.availability === 'pending' ? t('common.unavailable') : item.badge}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Bottom Helper / Settings Area */}
-        {!settingsUnavailable && (
-        <div className="portal-sidebar__footer shrink-0 p-3 border-t border-white/10 bg-[#061E38]/70">
-          <Link
-            to={`/${locale}/${portalKey}/settings`}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-white/80 hover:bg-white/10 hover:text-white transition-colors"
-          >
-
-            <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
-            {settingsUnavailable && (
-              <span className="ms-auto rounded-md bg-amber-100/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-100">
-                {t('common.unavailable')}
-              </span>
-            )}
-          </Link>
-        </div>
-        )}
+        <CompactPortalNavigation portalKey={portalKey} locale={locale} items={visibleItems}
+          currentPath={currentPath} onNavigate={onCloseMobile} translate={t}
+          settingsPath={settingsUnavailable?undefined:`/${locale}/${portalKey}/settings`} />
       </aside>
     </>
   );

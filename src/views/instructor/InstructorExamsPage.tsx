@@ -1,3 +1,4 @@
+import { ExaminationWorkspace } from '../../components/academic/ExaminationWorkspace';
 import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -23,7 +24,7 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
   const { isAr } = useTranslation();
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(()=>new URLSearchParams(window.location.search).get('create')==='exam');
   const [sectionId, setSectionId] = useState('');
   const [titleAr, setTitleAr] = useState('');
   const [titleEn, setTitleEn] = useState('');
@@ -34,6 +35,7 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
   const [maxAttempts, setMaxAttempts] = useState(1);
   const [totalMarks, setTotalMarks] = useState(100);
   const [requiresProctoring, setRequiresProctoring] = useState(false);
+  const [workspaceExamId, setWorkspaceExamId] = useState('');
   const [saving, setSaving] = useState(false);
   const [exams, setExams] = useState<ScheduledExamination[]>([]);
   const [loading, setLoading] = useState(true);
@@ -136,17 +138,11 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
         { label: isAr ? 'إدارة الاختبارات' : 'Exams' },
       ]}
       locale={locale}
-      courseWorkspace={{ sectionId: sectionId }}
-      actions={
-        <button
-          type="button"
-          onClick={() => setShowCreate((value) => !value)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#082B50] text-white rounded-lg text-xs font-semibold border border-[#082B50]"
-        >
-          <Plus size={14} className="text-[#D6A53A]/60" />
-          <span>{isAr ? 'إنشاء اختبار جديد' : 'Create Exam'}</span>
-        </button>
-      }
+      courseWorkspace={{ sectionId: sectionId, onCreate: kind=>{
+        if(kind!=='exam')return false;
+        setShowCreate(value=>!value);return true;
+      } }}
+
     >
       <div className="space-y-4">
         {/* Search Filter */}
@@ -219,6 +215,7 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
           </form>
         )}
 
+        {workspaceExamId && <ExaminationWorkspace key={workspaceExamId} examId={workspaceExamId} locale={locale} onChanged={()=>setRetry(value=>value+1)} />}
         {/* Exams Content Container or Honest Empty State */}
         {loading ? (
           <div className="bg-white rounded-2xl border border-[#DCE3EB] p-10 text-center text-xs text-[#607086]">{isAr ? 'جاري تحميل الاختبارات…' : 'Loading examinations…'}</div>
@@ -231,6 +228,7 @@ export const InstructorExamsPage: React.FC<InstructorExamsPageProps> = ({ locale
           <div className="grid gap-3 md:grid-cols-2">
             {filteredExams.map((exam) => (
               <div key={exam.id} className="rounded-2xl border border-[#DCE3EB] bg-white p-5">
+                <button type="button" className="mb-3 min-h-11 rounded-xl border px-4 py-2 font-bold text-[#09294D]" onClick={()=>setWorkspaceExamId(current=>current===exam.id?'':exam.id)}>{isAr?'الأسئلة والجدولة والتصحيح':'Questions, schedule and grading'}</button>
                 <div className="text-sm font-bold text-[#102033]">{isAr ? exam.titleAr : exam.titleEn}</div>
                 <div className="mt-2 text-[11px] text-[#607086]">{sections.find((section) => section.id === exam.sectionId)?.course.code ?? exam.sectionId}</div>
                 <div className="mt-2 text-xs text-[#607086]">{new Date(exam.startsAt).toLocaleString(isAr ? 'ar' : 'en')} · {exam.status}</div>

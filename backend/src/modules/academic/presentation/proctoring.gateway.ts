@@ -1,243 +1,125 @@
-import { WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage } from '@nestjs/websockets';
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { Server, WebSocket } from 'ws';
-import { DataSource, IsNull } from 'typeorm';
-import { createHmac, randomBytes } from 'crypto';
+import { WebSocketGateway, OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage } from '@nestjs/websockets';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { WebSocket } from 'ws';
+import { DataSource } from 'typeorm';
+import { randomBytes } from 'crypto';
 import { SessionService } from '../../identity/application/services/session.service';
-import { UserRoleAssignmentEntity } from '../../identity/infrastructure/persistence/entities/user-role-assignment.entity';
 import { UserEntity } from '../../identity/infrastructure/persistence/entities/user.entity';
 import { AssessmentService } from '../application/assessment.service';
 
-type ProctoringRole = 'student' | 'proctor';
-interface ProctoringPeer {
-  socket: WebSocket;
-  role: ProctoringRole;
-  userId: string;
-  roomId: string;
-  attemptId?: string;
-}
-
-type IncomingWebSocket = WebSocket & {
-  upgradeReq?: { url?: string; headers?: Record<string, string | string[] | undefined> };
-  request?: { url?: string; headers?: Record<string, string | string[] | undefined> };
-  _socket?: { _httpMessage?: { url?: string; headers?: Record<string, string | string[] | undefined> } };
-  url?: string;
-  protocol?: string;
-  _protocol?: string;
-};
-
+type Role='student'|'proctor';
+interface Peer {socket:WebSocket;role:Role;user:UserEntity;token:string;attemptId:string;examinationId?:string; timer:ReturnType<typeof setInterval>;mediaWindow?:number;mediaBytes?:number;lastCamera?:number;lastAudio?:number}
 @Injectable()
-@WebSocketGateway({ path: '/proctoring' })
+@WebSocketGateway({path:'/proctoring',maxPayload:32768})
 export class ProctoringGateway implements OnGatewayConnection, OnGatewayDisconnect {
-  @WebSocketServer() server!: Server;
+ private readonly peers=new Map<WebSocket,Peer>();
+ private readonly tickets=new Map<string,{token:string;expiresAt:number}>();
+ private readonly waiting=new Map<WebSocket,ReturnType<typeof setTimeout>>();
+ private readonly joining=new Set<WebSocket>();
+ constructor(private readonly sessions:SessionService,private readonly assessments:AssessmentService,private readonly dataSource:DataSource){}
+ handleConnection(client:WebSocket):void {
+  const timer=setTimeout(()=>{if(!this.peers.has(client))client.close(4401,'Join timeout');this.waiting.delete(client);},10000);
+  timer.unref?.();this.waiting.set(client,timer);
+ }
+ handleDisconnect(client:WebSocket):void {
+  const timeout=this.waiting.get(client);if(timeout)clearTimeout(timeout);this.waiting.delete(client);
+  const peer=this.peers.get(client);if(peer){clearInterval(peer.timer);this.peers.delete(client);this.relay(peer,{type:'peer_left',role:peer.role,attemptId:peer.attemptId});}
+ }
+ issueTicket(rawSessionToken:string):{ticket:string;expiresAt:string;transport:'server';mediaTransport:'websocket-v1'}{
+  const now=Date.now();for(const [ticket,value] of this.tickets)if(value.expiresAt<=now)this.tickets.delete(ticket);
+  if(this.tickets.size>=10000)throw new ServiceUnavailableException('Monitoring ticket capacity reached.');
+  const ticket=randomBytes(32).toString('hex');const expiresAt=now+30000;
+  this.tickets.set(ticket,{token:rawSessionToken,expiresAt});
+  return {ticket,expiresAt:new Date(expiresAt).toISOString(),transport:'server',mediaTransport:'websocket-v1'};
+ }
+ @SubscribeMessage('join')
+ async onJoin(client:WebSocket,payload:Record<string,unknown>):Promise<void>{
+  if(this.peers.has(client)||this.joining.has(client)){client.close(4400,'Already joined');return;}
+  this.joining.add(client);
+  try{
+   const ticket=typeof payload.ticket==='string'?payload.ticket:'';
+   const issued=this.tickets.get(ticket);this.tickets.delete(ticket);
+   if(!issued||issued.expiresAt<=Date.now())throw new Error('Invalid ticket');
+   const user=(await this.sessions.validateSession(issued.token)).user;
+   const attemptId=typeof payload.attemptId==='string'?payload.attemptId:'';
+   const examinationId=typeof payload.examinationId==='string'?payload.examinationId:undefined;
+   if(!/^[a-f0-9-]{36}$/i.test(attemptId))throw new Error('Invalid attempt');
+   // Scope authorization determines the requested role, not the user's latest role assignment.
+   const role:Role=examinationId?'proctor':'student';
+   if(examinationId)await this.assessments.authorizeProctoringExamination(examinationId,attemptId,user);
+   else await this.assessments.authorizeProctoringAttempt(attemptId,user);
+   if(client.readyState!==WebSocket.OPEN)return;
+   const duplicate=[...this.peers.values()].find(p=>p.attemptId===attemptId&&p.role===role);
+   if(duplicate){
+    if(duplicate.user.id!==user.id)throw new Error('Monitoring seat is occupied');
+    duplicate.socket.close(4000,'Replaced by new connection');this.handleDisconnect(duplicate.socket);
+   }
+   const timer=setInterval(()=>{const p=this.peers.get(client);if(p)void this.authorize(p).catch(()=>client.close(4403,'Authorization expired'));},30000);
+   timer.unref?.();
+   const peer:Peer={socket:client,role,user,token:issued.token,attemptId,examinationId,timer};
+   this.peers.set(client,peer);const timeout=this.waiting.get(client);if(timeout)clearTimeout(timeout);this.waiting.delete(client);
+   this.send(client,{type:'joined',role,attemptId});
+   this.relay(peer,{type:'peer_joined',role,attemptId});
+  }catch{
+   this.send(client,{type:'error',code:'FORBIDDEN_JOIN'});client.close(4403,'Monitoring authorization failed');
+  }finally{this.joining.delete(client);}
+ }
+ @SubscribeMessage('signal')
+ async onSignal(client:WebSocket,payload:Record<string,unknown>):Promise<void>{
+  const peer=this.peers.get(client);if(!peer)return;
+  try{
+   await this.authorize(peer);
+   if(payload.attemptId!==peer.attemptId||!payload.payload||typeof payload.payload!=='object')return;
+   if(JSON.stringify(payload.payload).length>24000)return;
+   if(this.peers.get(client)!==peer)return;
+   this.relay(peer,{type:'signal',fromRole:peer.role,attemptId:peer.attemptId,payload:payload.payload});
+  }catch{client.close(4403,'Monitoring authorization expired');}
+ }
 
-  private readonly logger = new Logger(ProctoringGateway.name);
-  private readonly peers = new Map<WebSocket, ProctoringPeer>();
-  private readonly rooms = new Map<string, Set<ProctoringPeer>>();
-  private readonly tickets = new Map<string, { rawSessionToken: string; expiresAt: number }>();
-  private readonly authenticated = new Map<WebSocket, UserEntity>();
-
-  constructor(
-    private readonly sessions: SessionService,
-    private readonly assessments: AssessmentService,
-    private readonly dataSource: DataSource,
-  ) {}
-
-  async handleConnection(client: IncomingWebSocket): Promise<void> {
-    // Authentication is completed by the first join message using a short-lived ticket.
+ @SubscribeMessage('media')
+ onMedia(client:WebSocket,payload:Record<string,unknown>):void{
+  const peer=this.peers.get(client);
+  if(!peer||peer.role!=='student'||payload.attemptId!==peer.attemptId)return;
+  // Join and the periodic authorization timer bind media to one active owned attempt.
+  // Per-frame database lookups would make the capture rate depend on database latency.
+  const now=Date.now();
+  if(!peer.mediaWindow||now-peer.mediaWindow>=1000){peer.mediaWindow=now;peer.mediaBytes=0;}
+  const data=typeof payload.data==='string'?payload.data:'';
+  if(!data||data.length>24000||(peer.mediaBytes||0)+data.length>160000)return;
+  const kind=payload.kind;
+  if(kind==='camera'){
+   if(peer.lastCamera&&now-peer.lastCamera<450)return;
+   const prefix='data:image/jpeg;base64,';
+   if(!data.startsWith(prefix)||! /^[A-Za-z0-9+/]+={0,2}$/.test(data.slice(prefix.length)))return;
+   const bytes=Buffer.from(data.slice(prefix.length),'base64');
+   if(bytes.length<4||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)return;
+   peer.lastCamera=now;
+  }else if(kind==='audio'){
+   if(payload.sampleRate!==16000||data.length>10000||peer.lastAudio&&now-peer.lastAudio<40||! /^[A-Za-z0-9+/]+={0,2}$/.test(data))return;
+   const length=Buffer.from(data,'base64').length;
+   if(length<2||length%2!==0||length>7500)return;
+   peer.lastAudio=now;
+  }else return;
+  peer.mediaBytes=(peer.mediaBytes||0)+data.length;
+  for(const viewer of this.peers.values()){
+   if(viewer.attemptId===peer.attemptId&&viewer.role==='proctor'&&viewer.socket.bufferedAmount<131072){
+    this.send(viewer.socket,{type:'media',attemptId:peer.attemptId,kind,data,...(kind==='audio'?{sampleRate:16000}:{})});
+   }
   }
+ }
 
-  @SubscribeMessage('join')
-  async onJoin(client: WebSocket, payload: Record<string, unknown>): Promise<void> {
-    await this.join(client, payload);
-  }
-
-  @SubscribeMessage('signal')
-  onSignal(client: WebSocket, payload: Record<string, unknown>): void {
-    const peer = this.peers.get(client);
-    if (!peer) return;
-    const targetAttemptId = typeof payload.attemptId === 'string' ? payload.attemptId : peer.attemptId;
-    this.broadcast(peer.roomId, {
-      type: 'signal',
-      fromRole: peer.role,
-      attemptId: targetAttemptId,
-      payload: payload.payload,
-    }, peer.role === 'student' ? client : undefined);
-  }
-
-  @SubscribeMessage('status')
-  onStatus(client: WebSocket, payload: Record<string, unknown>): void {
-    const peer = this.peers.get(client);
-    if (!peer) return;
-    this.broadcast(peer.roomId, {
-      type: 'status',
-      role: peer.role,
-      attemptId: peer.attemptId,
-      media: payload.media,
-    });
-  }
-
-  handleDisconnect(client: WebSocket): void {
-    const peer = this.peers.get(client);
-    if (!peer) return;
-    const room = this.rooms.get(peer.roomId);
-    if (room) {
-      room.delete(peer);
-      if (room.size === 0) this.rooms.delete(peer.roomId);
-      else this.broadcast(peer.roomId, { type: 'peer_left', role: peer.role, attemptId: peer.attemptId }, client);
-    }
-    this.peers.delete(client);
-    this.authenticated.delete(client);
-  }
-
-  issueTicket(rawSessionToken: string): {
-    ticket: string;
-    expiresAt: string;
-    turn: { username: string; credential: string; urls: string[] };
-  } {
-    const secret = process.env.TURN_SHARED_SECRET;
-    if (!secret) {
-      throw new ServiceUnavailableException('TURN_SHARED_SECRET must be configured before issuing TURN credentials.');
-    }
-    const ticket = randomBytes(32).toString('hex');
-    const expiresAt = Date.now() + 30_000;
-    this.tickets.set(ticket, { rawSessionToken, expiresAt });
-    const turnUsername = String(Math.floor(expiresAt / 1000));
-    const turnCredential = createHmac('sha1', secret).update(turnUsername).digest('base64');
-    const urls = (process.env.TURN_URLS || 'turn:127.0.0.1:3478').split(',').map((url) => url.trim()).filter(Boolean);
-    return {
-      ticket,
-      expiresAt: new Date(expiresAt).toISOString(),
-      turn: { username: turnUsername, credential: turnCredential, urls },
-    };
-  }
-
-  private async handleMessage(client: WebSocket, rawMessage: string): Promise<void> {
-    this.logger.debug(`Proctoring socket message: ${rawMessage.slice(0, 200)}`);
-    let message: Record<string, unknown>;
-    try {
-      message = JSON.parse(rawMessage) as Record<string, unknown>;
-    } catch {
-      this.send(client, { type: 'error', code: 'INVALID_MESSAGE' });
-      return;
-    }
-
-    if (message.type === 'join') {
-      await this.join(client, message);
-      return;
-    }
-
-    const peer = this.peers.get(client);
-    if (!peer) {
-      this.send(client, { type: 'error', code: 'NOT_JOINED' });
-      return;
-    }
-    if (message.type === 'signal') {
-      const targetAttemptId = typeof message.attemptId === 'string' ? message.attemptId : peer.attemptId;
-      this.broadcast(peer.roomId, {
-        type: 'signal',
-        fromRole: peer.role,
-        attemptId: targetAttemptId,
-        payload: message.payload,
-      }, peer.role === 'student' ? client : undefined);
-      return;
-    }
-    if (message.type === 'status') {
-      this.broadcast(peer.roomId, {
-        type: 'status',
-        role: peer.role,
-        attemptId: peer.attemptId,
-        media: message.media,
-      });
-    }
-  }
-
-  private async join(client: WebSocket, message: Record<string, unknown>): Promise<void> {
-    let user = this.authenticated.get(client);
-    if (!user) {
-      const ticket = typeof message.ticket === 'string' ? message.ticket : null;
-      const issued = ticket ? this.tickets.get(ticket) : null;
-      if (!issued || issued.expiresAt <= Date.now()) {
-        if (ticket) this.tickets.delete(ticket);
-        this.send(client, { type: 'error', code: 'FORBIDDEN_JOIN' });
-        client.close(4401, 'Authentication required');
-        return;
-      }
-      if (ticket) this.tickets.delete(ticket);
-      try {
-        user = (await this.sessions.validateSession(issued.rawSessionToken)).user;
-        this.authenticated.set(client, user);
-      } catch {
-        this.send(client, { type: 'error', code: 'FORBIDDEN_JOIN' });
-        client.close(4401, 'Authentication required');
-        return;
-      }
-    }
-    if (!user) {
-      client.close(4401, 'Authentication required');
-      return;
-    }
-    try {
-      const role = await this.findRole(user.id);
-      const attemptId = typeof message.attemptId === 'string' ? message.attemptId : null;
-      const examinationId = typeof message.examinationId === 'string' ? message.examinationId : null;
-
-      if (role === 'student' && attemptId) {
-        await this.assessments.authorizeProctoringAttempt(attemptId, user);
-        this.addPeer(client, 'student', user.id, attemptId, attemptId);
-        return;
-      }
-      if (role === 'instructor' && attemptId && examinationId) {
-        await this.assessments.authorizeProctoringExamination(examinationId, attemptId, user);
-        this.addPeer(client, 'proctor', user.id, attemptId, attemptId);
-        return;
-      }
-      this.send(client, { type: 'error', code: 'FORBIDDEN_JOIN' });
-    } catch (error) {
-      this.send(client, { type: 'error', code: 'FORBIDDEN_JOIN', message: error instanceof Error ? error.message : 'Forbidden' });
-    }
-  }
-
-  private async findRole(userId: string): Promise<string | null> {
-    const assignment = await this.dataSource.getRepository(UserRoleAssignmentEntity).findOne({
-      where: { userId, revokedAt: IsNull() },
-      relations: ['role'],
-      order: { assignedAt: 'DESC' },
-    });
-    return assignment?.role?.code || null;
-  }
-
-  private addPeer(client: WebSocket, role: ProctoringRole, userId: string, roomId: string, attemptId: string): void {
-    const peer: ProctoringPeer = { socket: client, role, userId, roomId, attemptId };
-    const room = this.rooms.get(roomId) || new Set<ProctoringPeer>();
-    room.add(peer);
-    this.rooms.set(roomId, room);
-    this.peers.set(client, peer);
-    this.send(client, { type: 'joined', role, roomId, attemptId });
-    this.broadcast(roomId, { type: 'peer_joined', role, attemptId }, client);
-  }
-
-  private broadcast(roomId: string, message: Record<string, unknown>, excluded?: WebSocket): void {
-    const room = this.rooms.get(roomId);
-    if (!room) return;
-    for (const peer of room) {
-      if (peer.socket !== excluded && peer.socket.readyState === WebSocket.OPEN) {
-        peer.socket.send(JSON.stringify(message));
-      }
-    }
-  }
-
-  private send(client: WebSocket, message: Record<string, unknown>): void {
-    if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(message));
-  }
-
-  private readTicket(url: string | undefined): string | null {
-    if (!url) return null;
-    try {
-      const parsed = new URL(url, 'http://localhost');
-      return parsed.searchParams.get('ticket');
-    } catch {
-      return null;
-    }
-  }
+ @SubscribeMessage('status')
+ async onStatus(client:WebSocket,payload:Record<string,unknown>):Promise<void>{
+  const peer=this.peers.get(client);if(!peer||payload.attemptId!==peer.attemptId)return;
+  try{await this.authorize(peer);if(this.peers.get(client)!==peer)return;
+   this.relay(peer,{type:'status',role:peer.role,attemptId:peer.attemptId,media:payload.media});
+  }catch{client.close(4403,'Monitoring authorization expired');}
+ }
+ private async authorize(peer:Peer){
+  const user=(await this.sessions.validateSession(peer.token)).user;
+  if(peer.role==='proctor')await this.assessments.authorizeProctoringExamination(peer.examinationId!,peer.attemptId,user);
+  else await this.assessments.authorizeProctoringAttempt(peer.attemptId,user);
+ }
+ private relay(sender:Peer,message:Record<string,unknown>){for(const p of this.peers.values())if(p.attemptId===sender.attemptId&&p.role!==sender.role)this.send(p.socket,message);}
+ private send(client:WebSocket,message:Record<string,unknown>){if(client.readyState===WebSocket.OPEN)client.send(JSON.stringify(message));}
 }
