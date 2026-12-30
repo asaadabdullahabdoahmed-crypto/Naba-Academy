@@ -1,3 +1,4 @@
+import { CourseActivities, LearningOutline, LessonArticle, orderLearningUnits, type LearningUnit } from '../../components/academic/LearningWorkspace';
 import { LessonMediaViewer } from '../../components/academic/LessonMedia';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -43,6 +44,7 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
   const [state, setState] = useState<LessonPageState>('loading');
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [units, setUnits] = useState<LearningUnit[]>([]);
   const text = (en: string, ar: string) => isAr ? ar : en;
   const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
@@ -54,6 +56,7 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
     const controller = new AbortController();
     setSection(null);
     setLesson(null);
+    setUnits([]);
     setState('loading');
 
     listAllMyEnrollments(controller.signal)
@@ -61,6 +64,7 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
         const enrollment = enrollments.find(
           (item) => item.status === 'active' && item.section.id === sectionId,
         );
+        if (controller.signal.aborted) return;
         if (!enrollment) {
           setState('forbidden');
           return;
@@ -75,9 +79,10 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
           })),
         );
         if (controller.signal.aborted) return;
-        const match = lessonLists
-          .flatMap(({ module, lessons }) => lessons.map((item) => ({ ...item, module })))
-          .find((item) => item.id === lessonId);
+        const ordered = orderLearningUnits(lessonLists.map(({module, lessons}) => ({...module, lessons})));
+        setUnits(ordered);
+        const match = ordered.flatMap(module => module.lessons.map(item => ({...item, module})))
+          .find(item => item.id === lessonId);
         setSection(enrolledSection);
         setLesson(match || null);
         setState(match ? 'ready' : 'missing');
@@ -97,7 +102,9 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
     setSaving(true);
     try {
       const progress = await saveStudentLearningProgress(lesson.id, 100);
-      setLesson((current) => current ? { ...current, progressPercent: progress.progressPercent } : current);
+      setLesson(current => current?.id === lesson.id ? {...current, progressPercent: progress.progressPercent} : current);
+      setUnits(current => current.map(unit => ({...unit, lessons: unit.lessons.map(item =>
+        item.id === lesson.id ? {...item, progressPercent: progress.progressPercent} : item)})));
       toast.success(text('Lesson progress saved.', 'تم حفظ تقدم الدرس.'));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : text('Unable to save lesson progress.', 'تعذر حفظ تقدم الدرس.'));
@@ -108,6 +115,11 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
 
   const safeUrl = lesson?.contentType === 'link' ? safeExternalUrl(lesson.textContent) : null;
   const title = lesson ? (isAr ? lesson.titleAr : lesson.titleEn) : text('Learning lesson', 'الدرس التعليمي');
+
+  const curriculum = units.flatMap(unit => unit.lessons);
+  const position = curriculum.findIndex(item => item.id === lesson?.id);
+  const previous = position > 0 ? curriculum[position - 1] : undefined;
+  const next = position >= 0 ? curriculum[position + 1] : undefined;
 
   return (
     <PortalPage
@@ -155,7 +167,12 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
           </p>
         </section>
       ) : (
-        <div className="space-y-5">
+        <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <aside className="min-w-0 lg:sticky lg:top-24">
+            <LearningOutline units={units} sectionId={sectionId!} lessonId={lesson.id} locale={locale} />
+          </aside>
+          <div className="min-w-0 space-y-5">
+          <CourseActivities locale={locale} />
           <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex min-w-0 items-start gap-4">
@@ -190,9 +207,7 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
 
           <section className="min-h-56 rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
             {lesson.contentType === 'text' && lesson.textContent ? (
-              <article className="whitespace-pre-wrap break-words text-base leading-8 text-[#1E293B]">
-                {lesson.textContent}
-              </article>
+              <LessonArticle content={lesson.textContent} locale={locale} />
 
             ) : lesson.contentType === 'document' || lesson.contentType === 'video' ? (
               <LessonMediaViewer
@@ -240,6 +255,12 @@ export const StudentLessonPage: React.FC<StudentLessonPageProps> = ({ locale }) 
                 ? text('Completed', 'مكتمل')
                 : text('Mark lesson complete', 'تحديد الدرس كمكتمل')}
             </button>
+          </div>
+          <nav aria-label={text('Lesson navigation', 'التنقل بين الدروس')} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-300 bg-white p-4">
+            {previous ? <Link className="min-h-11 content-center font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}/lessons/${previous.id}`}>{text('Previous lesson', 'الدرس السابق')}</Link> : <span />}
+            <span className="text-sm text-slate-600">{position+1} / {curriculum.length}</span>
+            {next ? <Link className="min-h-11 content-center font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}/lessons/${next.id}`}>{text('Next lesson', 'الدرس التالي')}</Link> : <Link className="min-h-11 content-center font-bold text-[#0F766E] underline" to={`/${locale}/student/courses/${sectionId}`}>{text('Back to course', 'العودة إلى المقرر')}</Link>}
+          </nav>
           </div>
         </div>
       )}

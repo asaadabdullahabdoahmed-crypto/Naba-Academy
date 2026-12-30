@@ -1,3 +1,4 @@
+import { LessonArticle } from '../../components/academic/LearningWorkspace';
 import { LessonMediaUploadForm } from '../../components/academic/LessonMedia';
 import { selectAssignedCourse } from '../../services/courseWorkspace';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -364,7 +365,7 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                 <div className="flex items-center gap-2 border-b border-[#E2E8F0] pb-3">
                   <CheckCircle2 size={18} className="text-[#0F766E]" aria-hidden="true" />
                   <h2 className="font-bold text-[#09294D]">
-                    {text('Lessons in', 'دروس الوحدة')} {isAr ? selectedModule.titleAr : selectedModule.titleEn}
+                    {text('Lessons in', 'الدروس في')} {isAr ? selectedModule.titleAr : selectedModule.titleEn}
                   </h2>
                 </div>
                 {selectedModule.status !== 'published' && (
@@ -410,6 +411,9 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                       </ul>
                     )}
 
+                    <p className="my-4 rounded-xl bg-slate-50 p-3 text-sm leading-7 text-slate-600">
+                      {text('1. Add text or a file. 2. Publish the lesson. 3. Open it with an enrolled student account.', '١. أضف الشرح أو الملف. ٢. انشر الدرس. ٣. افتحه بحساب طالب مسجل بالمقرر.')}
+                    </p>
                     <LessonMediaUploadForm
                       key={selectedModule.id}
                       moduleId={selectedModule.id}
@@ -450,6 +454,13 @@ export const InstructorContentPage: React.FC<InstructorContentPageProps> = ({ lo
                           className="mt-1 w-full rounded-xl border border-[#CBD5E1] p-3 text-sm font-normal leading-6"
                         />
                       </label>
+                      <p className="text-xs leading-6 text-slate-600 sm:col-span-2">
+                        {text('Use # for a heading, blank lines between paragraphs, and three backticks around a code example. Examples are displayed as text.', 'استخدم # قبل العنوان، وسطرًا فارغًا بين الفقرات، وثلاث علامات backtick قبل المثال البرمجي وبعده. تُعرض الأمثلة كنص دون تنفيذ.')}
+                      </p>
+                      {lessonContent.trim() && <details className="rounded-xl border border-slate-300 p-4 sm:col-span-2">
+                        <summary className="min-h-11 cursor-pointer content-center font-bold text-[#09294D]">{text('Preview explanation', 'معاينة الشرح')}</summary>
+                        <LessonArticle content={lessonContent} locale={locale} />
+                      </details>}
                       <button
                         type="submit"
                         disabled={saving || !lessonTitleAr.trim() || !lessonTitleEn.trim() || !lessonContent.trim()}

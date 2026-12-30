@@ -1,3 +1,4 @@
+import { CourseActivities, learningSummary, orderLearningUnits } from '../../components/academic/LearningWorkspace';
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, Clock3, MapPin } from 'lucide-react';
@@ -76,7 +77,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
           })),
         );
         if (controller.signal.aborted) return;
-        setModules(withLessons);
+        setModules(orderLearningUnits(withLessons));
         setLearningState('ready');
       })
       .catch((error: unknown) => {
@@ -87,6 +88,7 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
     return () => controller.abort();
   }, [learningRetry, section, state]);
 
+  const summary = learningSummary(modules);
   const daysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const daysAr = ['أحد', 'إثن', 'ثلا', 'أرب', 'خمي', 'جمع', 'سبت'];
 
@@ -123,6 +125,18 @@ export const StudentCourseDetailPage: React.FC<StudentCourseDetailPageProps> = (
         </section>
       ) : (
         <div className="space-y-5">
+          <CourseActivities locale={locale} />
+          {learningState === 'ready' && summary.total > 0 && (
+            <section aria-label={text('Learning progress', 'التقدم الدراسي')} className="rounded-2xl border border-slate-300 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="font-bold text-[#09294D]">{text('Completed lessons', 'الدروس المكتملة')}: {summary.completed}/{summary.total}</p>
+                <Link to={`/${locale}/student/courses/${section.id}/lessons/${summary.next!.id}`} className="inline-flex min-h-11 items-center rounded-xl bg-[#0F766E] px-5 py-2 font-bold text-white">
+                  {summary.completed===summary.total?text('Review course','مراجعة المقرر'):text('Continue learning','متابعة التعلم')}
+                </Link>
+              </div>
+              <progress aria-label={text('Course completion', 'إكمال المقرر')} className="mt-4 h-3 w-full accent-[#0F766E]" max={100} value={summary.percent}>{summary.percent}%</progress>
+            </section>
+          )}
           <section className="rounded-2xl border border-[#CBD5E1] bg-white p-5 shadow-sm sm:p-7">
             <div className="flex items-start gap-4">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#E0F2FE] text-[#0284C7]">

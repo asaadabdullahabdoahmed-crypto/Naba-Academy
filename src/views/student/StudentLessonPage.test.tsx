@@ -95,6 +95,24 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('StudentLessonPage', () => {
+  it('shows ordered curriculum and routes to the next published lesson', async () => {
+    vi.mocked(getStudentLearningLessons).mockResolvedValue([
+      {...lesson, id:'lesson-2', titleEn:'Second lesson', displayOrder:2}, lesson,
+    ]);
+    renderPage();
+    const next = await screen.findByRole('link', {name:'Next lesson'});
+    expect(next.getAttribute('href')).toBe('/en/student/courses/section-1/lessons/lesson-2');
+    expect(screen.getByRole('link',{name:/1. Lesson One/}).getAttribute('aria-current')).toBe('page');
+  });
+  it('does not mark a lesson complete when persistence fails', async () => {
+    vi.mocked(saveStudentLearningProgress).mockRejectedValue(new Error('Unavailable'));
+    renderPage();
+    await screen.findByText('Server-backed lesson body.');
+    fireEvent.click(screen.getByRole('button',{name:'Mark lesson complete'}));
+    await waitFor(()=>expect(saveStudentLearningProgress).toHaveBeenCalled());
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Mark lesson complete'}).hasAttribute('disabled')).toBe(false));
+    expect(screen.getByRole('progressbar',{name:'Lesson progress'}).getAttribute('aria-valuenow')).toBe('35');
+  });
   it('loads published lesson content and persists completion through the API', async () => {
     renderPage();
 
